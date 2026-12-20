@@ -91,7 +91,7 @@ export function CoursePath({
   return <section className={styles.subjects} aria-labelledby="course-subjects-heading">
     <header className={styles.intro}>
       <h2 id="course-subjects-heading">Lộ trình môn học</h2>
-      <p>Chọn một môn và học từng bài. Hoàn thành bài kiểm tra AI 20 câu và đạt ít nhất {PASS_SCORE}% để mở bài tiếp theo.</p>
+      <p>Chọn một môn và học từng bài. Hoàn thành bài kiểm tra 20 câu và đạt ít nhất {PASS_SCORE}% để mở bài tiếp theo.</p>
     </header>
     <div className={styles.subjectGrid}>
       {subjectIds.map(id => {
@@ -289,6 +289,13 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     },
     { easy: 0, medium: 0, hard: 0 },
   );
+  const diffCorrect = (session?.questions ?? []).reduce(
+    (acc, item, index) => {
+      if (result?.results[index]?.correct) acc[item.difficulty] += 1;
+      return acc;
+    },
+    { easy: 0, medium: 0, hard: 0 },
+  );
   const passCount = Math.ceil((COURSE_EXAM_COUNT * PASS_SCORE) / 100);
   const ytId = resolvedVideo?.video.provider === "youtube" ? extractYouTubeVideoId(resolvedVideo.video.url) : null;
 
@@ -342,7 +349,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     </section>}
     {!loading && !lesson && !isPublished && <section className={styles.notice}>
       <strong>Bài giảng chính thức đang được biên soạn</strong>
-      <p>Bạn có thể nhờ trợ giảng giảng bài này dựa trên giáo trình trong kho chung, rồi làm bài kiểm tra AI 20 câu bên dưới để qua bài.</p>
+      <p>Bạn có thể nhờ trợ giảng giảng bài này dựa trên giáo trình trong kho chung, rồi làm bài kiểm tra 20 câu bên dưới để qua bài.</p>
     </section>}
 
     <div className={styles.actions}>
@@ -357,7 +364,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     <section className={styles.quiz} aria-labelledby="quiz-heading">
       <div className={styles.quizHeadingRow}>
         <div>
-          <h3 id="quiz-heading">Kiểm tra qua bài ({COURSE_EXAM_COUNT} câu AI)</h3>
+          <h3 id="quiz-heading">Kiểm tra qua bài ({COURSE_EXAM_COUNT} câu)</h3>
           <p className={styles.meta}>
             {session
               ? `${diffCounts.easy} Dễ · ${diffCounts.medium} Trung bình · ${diffCounts.hard} Khó · Đạt từ ${PASS_SCORE}% (${passCount}/${COURSE_EXAM_COUNT} câu) để qua bài.`
@@ -366,23 +373,23 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
         </div>
         {session && !generatingQuiz && (
           <button type="button" disabled={busy} onClick={generateExam}>
-            Tạo bộ đề mới ({COURSE_EXAM_COUNT} câu)
+            Tạo bộ câu hỏi mới ({COURSE_EXAM_COUNT} câu)
           </button>
         )}
       </div>
 
-      {loadingQuiz && <p className={styles.meta} role="status">Đang kiểm tra bộ đề đang làm…</p>}
+      {loadingQuiz && <p className={styles.meta} role="status">Đang kiểm tra bộ câu hỏi đang làm…</p>}
 
       {!loadingQuiz && !session && (
         <div className={styles.actions}>
           <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={generateExam}>
-            {generatingQuiz ? "AI đang tạo 20 câu hỏi…" : `Tạo đề kiểm tra AI (${COURSE_EXAM_COUNT} câu)`}
+            {generatingQuiz ? "Đang tạo 20 câu hỏi…" : `Tạo câu hỏi (${COURSE_EXAM_COUNT} câu)`}
           </button>
         </div>
       )}
 
       {generatingQuiz && session && (
-        <p className={styles.meta} role="status">AI đang tạo bộ đề 20 câu mới…</p>
+        <p className={styles.meta} role="status">Đang tạo bộ câu hỏi mới…</p>
       )}
 
       {quizError && <p className={styles.error} role="alert">{quizError}</p>}
@@ -391,6 +398,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
         <form className={styles.quizForm} onSubmit={submit}>
           {session.questions.map((item, index) => {
             const graded = result?.results[index];
+            const chosenIndex = answers[index];
             return <fieldset key={index} disabled={busy || Boolean(result)} data-result={graded ? (graded.correct ? "correct" : "wrong") : undefined}>
               <legend>
                 <span>Câu {index + 1}.</span>
@@ -399,29 +407,53 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                 </span>
                 <Markdown content={item.question} chatMath />
               </legend>
-              {item.options.map((option, optionIndex) => <label key={optionIndex} className={styles.option}
-                data-answer={graded && optionIndex === graded.answer ? "true" : undefined}>
-                <input type="radio" name={`q${index}`} checked={answers[index] === optionIndex}
-                  onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))} />
-                <span>{String.fromCharCode(65 + optionIndex)}.</span> <Markdown content={option} chatMath />
-              </label>)}
-              {graded && <p className={styles.feedback}>
-                {graded.correct ? "Đúng." : `Chưa đúng. Đáp án: ${String.fromCharCode(65 + graded.answer)}.`}
-                {graded.explanation && <> {graded.explanation}</>}
-              </p>}
+              {item.options.map((option, optionIndex) => {
+                const isAnswer = Boolean(graded && optionIndex === graded.answer);
+                const isWrongChoice = Boolean(graded && !graded.correct && chosenIndex === optionIndex);
+                const isChosen = Boolean(graded && chosenIndex === optionIndex);
+                return <label key={optionIndex} className={styles.option}
+                  data-answer={isAnswer ? "true" : undefined}
+                  data-wrong-choice={isWrongChoice ? "true" : undefined}>
+                  <input type="radio" name={`q${index}`} checked={chosenIndex === optionIndex}
+                    onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))} />
+                  <span>{String.fromCharCode(65 + optionIndex)}.</span> <Markdown content={option} chatMath />
+                  {isAnswer && <span className={styles.optionTag} data-tone="correct">Đáp án đúng</span>}
+                  {isChosen && !isAnswer && <span className={styles.optionTag} data-tone="wrong">Bạn chọn</span>}
+                </label>;
+              })}
+              {graded && (
+                <div className={styles.answerBox} data-correct={graded.correct}>
+                  <p className={styles.answerStatus}>
+                    {graded.correct
+                      ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`
+                      : `Chưa đúng · Bạn chọn ${chosenIndex !== null ? String.fromCharCode(65 + chosenIndex) : "—"} · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`}
+                  </p>
+                  {typeof item.options[graded.answer] === "string" && (
+                    <div className={styles.answerOptionText}>
+                      <strong>{String.fromCharCode(65 + graded.answer)}.</strong>{" "}
+                      <Markdown content={item.options[graded.answer]} chatMath />
+                    </div>
+                  )}
+                  {graded.explanation && (
+                    <div className={styles.feedback}>
+                      <Markdown content={graded.explanation} chatMath />
+                    </div>
+                  )}
+                </div>
+              )}
             </fieldset>;
           })}
           {result && <p className={styles.score} data-passed={result.passed} role="status">
             {result.passed
-              ? `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Đã mở bài tiếp theo.`
-              : `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Cần ${PASS_SCORE}% để qua bài, hãy tạo bộ đề mới và thử lại.`}
+              ? `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Đã mở bài tiếp theo.`
+              : `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Cần ${PASS_SCORE}% để qua bài, hãy tạo bộ câu hỏi mới và thử lại.`}
           </p>}
           <div className={styles.actions}>
             {!result && <button type="submit" className={styles.primary} disabled={busy || answers.some(answer => answer === null)}>
               {busy ? "Đang chấm…" : "Nộp bài"}
             </button>}
             {result && <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={generateExam}>
-              Tạo bộ đề mới ({COURSE_EXAM_COUNT} câu)
+              Tạo bộ câu hỏi mới ({COURSE_EXAM_COUNT} câu)
             </button>}
           </div>
         </form>

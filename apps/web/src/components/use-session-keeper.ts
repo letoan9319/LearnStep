@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { browserClient, isConfigured } from "@/core/supabase-browser";
 
 /**
@@ -10,8 +9,6 @@ import { browserClient, isConfigured } from "@/core/supabase-browser";
  * cleanly if an explicit sign-out or revoked session triggers SIGNED_OUT.
  */
 export function useSessionKeeper() {
-  const router = useRouter();
-
   useEffect(() => {
     if (!isConfigured) return;
     const client = browserClient();
@@ -31,8 +28,7 @@ export function useSessionKeeper() {
       data: { subscription },
     } = client.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
-        router.replace("/auth");
-        router.refresh();
+        window.location.replace("/auth");
       }
     });
 
@@ -41,5 +37,5 @@ export function useSessionKeeper() {
       subscription.unsubscribe();
       void client.auth.stopAutoRefresh();
     };
-  }, [router]);
+  }, []);
 }

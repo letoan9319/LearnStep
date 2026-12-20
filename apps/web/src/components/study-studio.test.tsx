@@ -271,6 +271,42 @@ describe("StudyStudio", () => {
     expect(quizHtml).toContain("Câu 1.");
     expect(quizHtml).toContain("Nộp bài");
     expect(quizHtml).toContain('class="katex"');
+
+    const submittedQuiz = makeItem({
+      id: "quiz-3",
+      kind: "quiz",
+      title: "Bài kiểm tra: Sóng cơ",
+      payload: {
+        items: [
+          {
+            question: "Bước sóng liên hệ với chu kỳ thế nào?",
+            options: ["vT", "v/T", "T/v", "v + T"],
+            correct: 0,
+            explanation: "Quãng đường sóng truyền trong một chu kỳ.",
+          },
+        ],
+        lastScore: { correct: 0, total: 1, answers: [1], updatedAt: "2026-12-20T00:00:00Z" },
+      },
+    });
+    const submittedHtml = renderToStaticMarkup(
+      <StudyStudio
+        conversationId="conv-1"
+        temporary={false}
+        selectedDocuments={[]}
+        chatSubject="physics"
+        defaultTopic=""
+        workerOnline
+        quotaBlocked={false}
+        onQuotaChanged={noop}
+        onCollapse={noop}
+        initialItems={[submittedQuiz]}
+        initialViewerItem={submittedQuiz}
+      />,
+    );
+    expect(submittedHtml).toContain("Đáp án đúng");
+    expect(submittedHtml).toContain("Bạn chọn");
+    expect(submittedHtml).toContain("Chưa đúng · Bạn chọn B · Đáp án đúng: A.");
+    expect(submittedHtml).toContain("Quãng đường sóng truyền trong một chu kỳ.");
   });
 
   it("formats durations, titles, and parses payloads safely", () => {

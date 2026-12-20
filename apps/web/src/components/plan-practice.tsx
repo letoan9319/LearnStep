@@ -84,7 +84,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
         isCancelled: () => cancelled.current,
       });
       const items = parseQuiz(answer.content, count);
-      if (!items.length) throw new Error("AI chưa trả về câu hỏi đúng định dạng. Hãy thử lại hoặc thu hẹp phạm vi.");
+      if (!items.length) throw new Error("Chưa tạo được câu hỏi đúng định dạng. Hãy thử lại hoặc thu hẹp phạm vi.");
       setQuiz({ scope: scope.trim(), items });
       setAnswers(items.map(() => null));
       setCardsAdded(false);
@@ -145,7 +145,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   if (!saved) {
     return <section className={styles.section} aria-labelledby="practice-heading">
       <h3 id="practice-heading">Luyện tập</h3>
-      <p className={styles.meta}>Lưu kế hoạch trước, sau đó AI có thể tạo đề luyện tập từ tài liệu của bạn.</p>
+      <p className={styles.meta}>Lưu kế hoạch trước để tạo bộ câu hỏi luyện tập từ tài liệu của bạn.</p>
     </section>;
   }
 
@@ -172,14 +172,14 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
         </label>
       </div>
       <div className={styles.actions}>
-        {!running && <button type="button" className={styles.primary} disabled={!scope.trim()} onClick={generate}>Tạo đề bằng AI</button>}
+        {!running && <button type="button" className={styles.primary} disabled={!scope.trim()} onClick={generate}>Tạo câu hỏi</button>}
         {running && <>
           <span role="status">
             {running.retrying
-              ? `AI gặp gián đoạn, đang thử lại… ${elapsed} giây`
+              ? `Gặp gián đoạn, đang thử lại… ${elapsed} giây`
               : running.drafted > 0
-                ? `AI đang soạn đề… (${running.drafted}/${count} câu · ${elapsed} giây)`
-                : `AI đang soạn đề… ${elapsed} giây`}
+                ? `Đang tạo câu hỏi… (${running.drafted}/${count} câu · ${elapsed} giây)`
+                : `Đang tạo câu hỏi… ${elapsed} giây`}
           </span>
           <button type="button" onClick={stop}>Dừng</button>
         </>}
@@ -238,9 +238,12 @@ function AttemptReview({ attempt }: { attempt: PracticeAttempt }) {
       return <li key={index} data-right={right}>
         <Markdown content={item.question} chatMath />
         <p className={styles.meta}>
-          {item.answer === null ? "Chưa trả lời" : `Bạn chọn ${letter(item.answer)}`} · Đáp án {letter(item.correct)}{right ? " · Đúng" : ""}
+          {item.answer === null ? "Chưa trả lời" : `Bạn chọn ${letter(item.answer)}`} · Đáp án đúng: {letter(item.correct)}{right ? " · Đúng" : " · Chưa đúng"}
         </p>
-        {!right && <Markdown content={`${letter(item.correct)}. ${item.options[item.correct]}`} chatMath />}
+        <div>
+          <strong>Đáp án đúng: {letter(item.correct)}.</strong>{" "}
+          <Markdown content={item.options[item.correct] ?? ""} chatMath />
+        </div>
         {item.explanation && <Markdown content={item.explanation} chatMath />}
       </li>;
     })}

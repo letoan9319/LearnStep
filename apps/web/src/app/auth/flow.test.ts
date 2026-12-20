@@ -6,7 +6,25 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   exchange: vi.fn(),
   verify: vi.fn(),
+  getUser: vi.fn(),
+  cookiesToSet: [] as Array<{ name: string; value: string; options?: Record<string, unknown> }>,
   searchParams: new URLSearchParams(),
+}));
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (
+    _url: string,
+    _key: string,
+    config: { cookies: { setAll: (items: Array<{ name: string; value: string; options?: Record<string, unknown> }>) => void } },
+  ) => ({
+    auth: {
+      getUser: async () => {
+        if (mocks.cookiesToSet.length) {
+          config.cookies.setAll(mocks.cookiesToSet);
+        }
+        return mocks.getUser();
+      },
+    },
+  }),
 }));
 vi.mock("@/core/supabase-server", () => ({
   sessionClient: async () => ({
@@ -33,6 +51,7 @@ import { GET as confirm } from "./confirm/route";
 import { config as proxyConfig, proxy } from "@/proxy";
 import { AuthForm } from "@/components/auth-form";
 import {
+  authenticatedGuestRedirectPath,
   PASSWORD_MISMATCH_MESSAGE,
   resolveSignupOutcome,
   rootAuthRedirectPath,
@@ -42,6 +61,8 @@ import {
 beforeEach(() => {
   mocks.exchange.mockResolvedValue({ data: { redirectType: null }, error: null });
   mocks.verify.mockResolvedValue({ error: null });
+  mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  mocks.cookiesToSet = [];
   mocks.searchParams = new URLSearchParams();
 });
 
@@ -152,6 +173,59 @@ describe("verification and recovery destinations", () => {
     expect(matcherRegex.test("/api/conversations/abc/messages")).toBe(false);
     expect(matcherRegex.test("/")).toBe(true);
     expect(matcherRegex.test("/study")).toBe(true);
+  });
+
+  it("redirects authenticated users away from guest routes while preserving refreshed cookies", async () => {
+    expect(authenticatedGuestRedirectPath(new URL("https://learnstep.example/"))).toBe("/study");
+    expect(authenticatedGuestRedirectPath(new URL("https://learnstep.example/auth"))).toBe("/study");
+    expect(authenticatedGuestRedirectPath(new URL("https://learnstep.example/auth?verified=1"))).toBe("/study");
+    expect(authenticatedGuestRedirectPath(new URL("https://learnstep.example/auth?mode=reset"))).toBeNull();
+    expect(authenticatedGuestRedirectPath(new URL("https://learnstep.example/onboarding"))).toBeNull();
+    expect(authenticatedGuestRedirectPath(new URL("https://learnstep.example/study"))).toBeNull();
+
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
+    try {
+      mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
+      mocks.cookiesToSet = [
+        { name: "sb-auth-token", value: "rotated-token", options: { path: "/" } },
+        { name: "sb-stale-token", value: "", options: { maxAge: 0, path: "/" } },
+      ];
+
+      const homeRedirect = await proxy(new NextRequest("https://learnstep.example/"));
+      expect(homeRedirect.headers.get("location")).toBe("https://learnstep.example/study");
+      expect(homeRedirect.headers.get("cache-control")).toBe("private, no-store");
+      expect(homeRedirect.cookies.get("sb-auth-token")?.value).toBe("rotated-token");
+      expect(homeRedirect.cookies.get("sb-stale-token")).toBeUndefined();
+
+      mocks.cookiesToSet = [];
+      const authRedirect = await proxy(new NextRequest("https://learnstep.example/auth"));
+      expect(authRedirect.headers.get("location")).toBe("https://learnstep.example/study");
+      expect(authRedirect.headers.get("cache-control")).toBe("private, no-store");
+
+      const resetRes = await proxy(new NextRequest("https://learnstep.example/auth?mode=reset"));
+      expect(resetRes.headers.get("location")).toBeNull();
+      expect(resetRes.headers.get("cache-control")).toBe("private, no-store");
+
+      const onboardingRes = await proxy(new NextRequest("https://learnstep.example/onboarding"));
+      expect(onboardingRes.headers.get("location")).toBeNull();
+
+      const studyRes = await proxy(new NextRequest("https://learnstep.example/study"));
+      expect(studyRes.headers.get("location")).toBeNull();
+
+      mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+      const guestHome = await proxy(new NextRequest("https://learnstep.example/"));
+      expect(guestHome.headers.get("location")).toBeNull();
+      const guestAuth = await proxy(new NextRequest("https://learnstep.example/auth"));
+      expect(guestAuth.headers.get("location")).toBeNull();
+    } finally {
+      if (prevUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      if (prevKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevKey;
+    }
   });
 });
 

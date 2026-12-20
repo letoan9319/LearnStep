@@ -41,6 +41,7 @@ export const subjects = {
   physics: "Vật lý đại cương",
 } as const;
 export const subjectSchema = z.enum(["calculus", "linear-algebra", "physics"]);
+export const documentSubjectSchema = z.enum(["calculus", "linear-algebra", "physics", "general"]);
 export type Subject = keyof typeof subjects;
 
 export const uploadSchema = z
@@ -52,7 +53,7 @@ export const uploadSchema = z
       .max(180)
       .regex(/\.(pdf|docx|png|jpe?g|webp)$/i, "Chỉ hỗ trợ PDF, DOCX hoặc ảnh câu hỏi PNG, JPEG, WebP."),
     size: z.number().int().min(1).max(MAX_FILE_SIZE),
-    subject: subjectSchema,
+    subject: documentSubjectSchema,
     key: uuid,
   })
   .superRefine((value, ctx) => {

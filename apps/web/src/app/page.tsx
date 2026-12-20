@@ -3,6 +3,7 @@ import { LearningScene } from "@/components/learning-scene";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-provider";
 import { ScrollReveal } from "@/components/scroll-reveal";
+import { GuestSessionRedirect } from "@/components/guest-session-redirect";
 
 const courses = [
   {
@@ -32,6 +33,7 @@ const courses = [
 export default function Home() {
   return (
     <ScrollReveal>
+      <GuestSessionRedirect />
       <main className="landing" id="dau-trang">
         <a href="#noi-dung" className="skip-link">
           Đến nội dung chính
@@ -42,7 +44,7 @@ export default function Home() {
             <ThemeToggle />
             <a href="#cach-hoc">Cách học</a>
             <a href="#mon-hoc">Môn học</a>
-            <Link className="button secondary small" href="/auth">
+            <Link className="button secondary small" href="/auth" prefetch={false}>
               Đăng nhập
             </Link>
           </nav>
@@ -61,7 +63,7 @@ export default function Home() {
               bước và kiểm tra các trích dẫn từ tài liệu.
             </p>
             <div className="hero-actions">
-              <Link className="button" href="/study">
+              <Link className="button" href="/study" prefetch={false}>
                 Bắt đầu học
               </Link>
               <a className="text-link" href="#cach-hoc">
@@ -100,6 +102,7 @@ export default function Home() {
             {courses.map((course, index) => (
               <Link
                 href="/study"
+                prefetch={false}
                 key={course.name}
                 className={`course-card course-${course.color}`}
                 data-reveal
@@ -174,7 +177,7 @@ export default function Home() {
               tài liệu đang học.
             </h2>
             <p>Tải giáo trình và đặt câu hỏi đầu tiên trên LearnStep.</p>
-            <Link href="/study" className="button">
+            <Link href="/study" prefetch={false} className="button">
               Bắt đầu học
             </Link>
           </div>

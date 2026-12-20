@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { DocumentDetail } from "@/core/types";
-import { isImageFileType, statuses, subjects } from "@/core/validation";
+import { sectionSubjects } from "@/core/course-sections";
+import { isImageFileType, statuses } from "@/core/validation";
 import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-provider";
 import { Markdown } from "./markdown";
@@ -80,15 +81,19 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
         : error ? <section className={styles.state} role="alert"><h1>Tài liệu chưa khả dụng</h1><p>{error}</p>
           <p>Tài liệu có thể đã được xóa, ngừng công bố hoặc bạn chưa có quyền truy cập.</p>
           <button onClick={() => setAttempt((value) => value + 1)}>Thử lại</button></section>
-          : document && <>
+          : document && (() => {
+            const fileAvailable =
+              document.status === "ready" ||
+              (document.scope === "course" && ["queued", "processing"].includes(document.status));
+            return <>
             <article className={styles.document}>
-              <div className={styles.tags}><span>{document.scope === "knowledge" ? "TÀI LIỆU CHUNG" : "TÀI LIỆU CỦA TÔI"}</span>
+              <div className={styles.tags}><span>{document.scope === "knowledge" ? "TÀI LIỆU CHUNG" : document.scope === "course" ? "TÀI LIỆU HỌC PHẦN" : "TÀI LIỆU CỦA TÔI"}</span>
                 <span className={`pill ${document.status}`}>{statuses[document.status] ?? document.status}</span></div>
               <h1>{document.name}</h1>
-              <p className={styles.metadata}>{subjects[document.subject as keyof typeof subjects] ?? document.subject}
+              <p className={styles.metadata}>{sectionSubjects[document.subject as keyof typeof sectionSubjects] ?? document.subject}
                 <span> · {document.file_type.toUpperCase()} · {formattedSize}{document.page_count ? ` · ${document.page_count} trang` : ""}</span></p>
               {document.description && <p>{document.description}</p>}
-              {document.status === "ready" && <a className={styles.openFile} href={fileUrl}
+              {fileAvailable && <a className={styles.openFile} href={fileUrl}
                 target="_blank" rel="noopener noreferrer">{document.file_type === "pdf" ? `Mở PDF${localPage ? " tại trang " + localPage : " gốc"}` : isImage ? "Mở ảnh gốc" : "Tải tệp DOCX"}
                 <span className="sr-only"> (mở trong tab mới)</span></a>}
               {document.error && <p className="inline-error">{document.error}</p>}
@@ -100,7 +105,7 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
               </figure>
             )}
             {chunk && !document.requested_chunk_available && <p role="status">Trích dẫn không còn ở phiên bản hiện tại. Bạn vẫn có thể mở tài liệu gốc để đối chiếu.</p>}
-            {document.status === "ready" && document.file_type === "pdf" &&
+            {fileAvailable && document.file_type === "pdf" &&
               <iframe className={styles.pdf} src={fileUrl} title={document.name} />}
             {document.status === "ready" && document.can_view_ocr && <section className={styles.ocr} aria-label="Nội dung OCR">
               {chunk && excerpt?.content && <div className={styles.excerpt}><Markdown content={excerpt.content} /></div>}
@@ -111,7 +116,8 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
               {ocrExpanded && ocrText && <div className={styles.ocrContent}><Markdown content={ocrText} /></div>}
               {ocrExpanded && !ocrText && !ocrLoading && !ocrError && <p>Chưa có nội dung OCR cho tài liệu này.</p>}
             </section>}
-          </>}
+          </>;
+          })()}
     </div>
   </main>;
 }

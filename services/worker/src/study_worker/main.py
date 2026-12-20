@@ -825,6 +825,25 @@ class Pipeline:
                 "update public.documents set upload_cleanup_done=true where id=%s and status='deleted' and upload_cleanup_after<now()",
                 (row["id"],),
             )
+        try:
+            with self.conn.transaction():
+                pending = self.conn.execute(
+                    "select id,storage_path,storage_provider from app_private.pending_storage_deletions order by created_at asc limit 100"
+                ).fetchall()
+        except Exception as exc:
+            if type(exc).__name__ == "UndefinedTable":
+                return
+            raise
+        for row in pending:
+            try:
+                self._delete_document_object(row)
+            except Exception as exc:
+                LOG.warning("pending_storage_delete_failed error_type=%s", type(exc).__name__)
+                continue
+            self.conn.execute(
+                "delete from app_private.pending_storage_deletions where id=%s",
+                (row["id"],),
+            )
 
     def _check_job_row(self, job, row):
         if job.get("kind") == "chat" and (not row or row.get("error") == "USER_STOPPED"):

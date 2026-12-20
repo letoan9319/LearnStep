@@ -24,7 +24,7 @@ export type PlanDocument = {
   name: string;
   status: string;
   subject?: string;
-  scope?: "personal" | "knowledge";
+  scope?: "personal" | "knowledge" | "course";
 };
 
 const wizardSteps = ["Chủ đề", "Mục tiêu", "Tài liệu"] as const;
@@ -335,7 +335,7 @@ export function LearningPlans({ documents, onAsk, onAskLesson, reviewRequest = 0
     <div className={styles.sources}>
       {visibleSources.map(item => {
         const subjectLabel = item.subject ? (subjects[item.subject as Subject] ?? item.subject) : "";
-        const scopeLabel = item.scope === "knowledge" ? "Kho chung" : item.scope === "personal" ? "Cá nhân" : "";
+        const scopeLabel = item.scope === "knowledge" ? "Kho chung" : item.scope === "course" ? "Học phần" : item.scope === "personal" ? "Cá nhân" : "";
         return <label className={styles.check} key={item.id}>
           <input type="checkbox" checked={content.documents.includes(item.id)}
             disabled={!content.documents.includes(item.id) && content.documents.length >= 5}

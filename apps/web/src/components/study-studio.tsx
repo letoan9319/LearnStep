@@ -1148,10 +1148,12 @@ export function StudyStudio({
                           </div>
                           <div className={styles.quizOptions}>
                             {qItem.options.map((opt, oIdx) => {
+                              const isCorrectOption = oIdx === qItem.correct;
+                              const isChosenOption = chosen === oIdx;
                               const state = quizSubmitted
-                                ? oIdx === qItem.correct
+                                ? isCorrectOption
                                   ? "correct"
-                                  : chosen === oIdx
+                                  : isChosenOption
                                     ? "wrong"
                                     : undefined
                                 : undefined;
@@ -1160,7 +1162,7 @@ export function StudyStudio({
                                   <input
                                     type="radio"
                                     name={`studio-quiz-${viewerItem.id}-${qIdx}`}
-                                    checked={chosen === oIdx}
+                                    checked={isChosenOption}
                                     disabled={quizSubmitted}
                                     onChange={() => {
                                       setQuizAnswers((current) => {
@@ -1172,13 +1174,37 @@ export function StudyStudio({
                                   />
                                   <span>{String.fromCharCode(65 + oIdx)}.</span>
                                   <Markdown content={opt} chatMath />
+                                  {quizSubmitted && isCorrectOption && (
+                                    <span className={styles.quizOptionBadge} data-tone="correct">
+                                      Đáp án đúng
+                                    </span>
+                                  )}
+                                  {quizSubmitted && isChosenOption && !isCorrectOption && (
+                                    <span className={styles.quizOptionBadge} data-tone="wrong">
+                                      Bạn chọn
+                                    </span>
+                                  )}
                                 </label>
                               );
                             })}
                           </div>
-                          {quizSubmitted && qItem.explanation && (
-                            <div className={styles.quizExplanation}>
-                              <Markdown content={qItem.explanation} chatMath />
+                          {quizSubmitted && (
+                            <div
+                              className={styles.quizExplanation}
+                              data-correct={chosen === qItem.correct}
+                            >
+                              <p className={styles.quizAnswerStatus}>
+                                {chosen === qItem.correct
+                                  ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + qItem.correct)}.`
+                                  : `${chosen === null ? "Chưa trả lời" : `Chưa đúng · Bạn chọn ${String.fromCharCode(65 + chosen)}`} · Đáp án đúng: ${String.fromCharCode(65 + qItem.correct)}.`}
+                              </p>
+                              <div className={styles.quizAnswerText}>
+                                <strong>{String.fromCharCode(65 + qItem.correct)}.</strong>{" "}
+                                <Markdown content={qItem.options[qItem.correct] ?? ""} chatMath />
+                              </div>
+                              {qItem.explanation && (
+                                <Markdown content={qItem.explanation} chatMath />
+                              )}
                             </div>
                           )}
                         </article>

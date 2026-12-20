@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { browserClient } from "@/core/supabase-browser";
 import { MAX_FILE_SIZE, isImageFileType, mimeForFilename, statuses, subjects, type Subject } from "@/core/validation";
@@ -29,6 +28,8 @@ import { ChatPromptBox } from "./chat-prompt-box";
 import { ChatMascot } from "./chat-mascot";
 import { readApproach, ThinkingProgress } from "./thinking-progress";
 import { StreamingAnswer } from "./streaming-answer";
+import type { CourseSection, SectionDocument } from "@/core/course-sections";
+import { CourseSectionMaterials } from "./course-section-materials";
 import { DocumentRepository } from "./document-repository";
 import { PixelNavigationIcon } from "./sidebar-icon";
 import { prepareChatImageFile, validateChatImage } from "@/core/chat-image";
@@ -212,7 +213,6 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   initialLibrary?: "knowledge" | "documents" | null;
   initialWelcome?: boolean;
 }) {
-  const router = useRouter();
   useSessionKeeper();
   const [guide, setGuide] = useState<StudyGuideMode | null>(initialWelcome ? "welcome" : null);
   const guideReturnFocus = useRef<HTMLElement | null>(null);
@@ -223,6 +223,11 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   const [knowledgeError, setKnowledgeError] = useState("");
   const currentKnowledge = useRef(knowledge);
   currentKnowledge.current = knowledge;
+  const [sections, setSections] = useState<CourseSection[]>([]);
+  const [sectionDocuments, setSectionDocuments] = useState<SectionDocument[]>([]);
+  const [sectionError, setSectionError] = useState("");
+  const currentSectionDocs = useRef(sectionDocuments);
+  currentSectionDocs.current = sectionDocuments;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
   const [temporary, setTemporary] = useState(false);
@@ -280,7 +285,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   const [tab, setTab] = useState<"chat" | "documents" | "sources" | "studio">(
     initialLibrary && !initialConversationId ? "documents" : "chat",
   );
-  const [libraryView, setLibraryView] = useState<"knowledge" | "documents">(initialLibrary ?? "knowledge");
+  const [libraryView, setLibraryView] = useState<"knowledge" | "course" | "documents">(initialLibrary ?? "knowledge");
   const [conversationMenu, setConversationMenu] = useState<{ item: Conversation; top: number; left: number } | null>(null);
   const [renamingConversation, setRenamingConversation] = useState<{ id: string; value: string } | null>(null);
   const renameCancelled = useRef(false);
@@ -389,7 +394,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
     const requestId = ++refreshRequest.current;
     refreshInFlight.current = requestId;
     try {
-      const [docs, convs, health, history, streakResult, knowledgeResult, quotaResult] = await Promise.allSettled([
+      const [docs, convs, health, history, streakResult, knowledgeResult, quotaResult, sectionsResult, sectionDocsResult] = await Promise.allSettled([
         !active || active.documents ? api<StudyDocument[]>("documents") : null,
         !active ? api<Conversation[]>("conversations") : null,
         api<WorkerStatus>("status"),
@@ -397,17 +402,31 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
         !active ? api<StudyStreak>("streak") : null,
         !active ? api<StudyDocument[]>("knowledge") : null,
         !active ? api<AiQuota>("quota") : null,
+        !active || active.documents ? api<CourseSection[]>("sections") : null,
+        !active || active.documents ? api<SectionDocument[]>("sections/documents") : null,
       ]);
       if (currentConversation.current !== conversationId || requestId !== refreshRequest.current) return;
       const errorMessage = (reason: unknown) => reason instanceof Error ? reason.message : "Không thể cập nhật dữ liệu.";
+      if (sectionsResult.status === "fulfilled" && sectionsResult.value) {
+        setSections(sectionsResult.value);
+      }
+      if (sectionDocsResult.status === "fulfilled" && sectionDocsResult.value) {
+        setSectionDocuments(sectionDocsResult.value);
+        setSectionError("");
+      } else if (sectionDocsResult.status === "rejected" && !active) {
+        setSectionError(errorMessage(sectionDocsResult.reason));
+      }
       if (docs.status === "fulfilled" && docs.value) {
         const readyDocuments = docs.value;
         const shared = knowledgeResult.status === "fulfilled" && knowledgeResult.value
           ? knowledgeResult.value : currentKnowledge.current;
+        const courseDocs = sectionDocsResult.status === "fulfilled" && sectionDocsResult.value
+          ? sectionDocsResult.value : currentSectionDocs.current;
         setDocuments(readyDocuments);
         setDataError("");
         setSelected(previous => previous.filter(id =>
-          [...readyDocuments, ...shared].some(doc => doc.id === id && doc.status === "ready")));
+          [...readyDocuments, ...shared].some(doc => doc.id === id && doc.status === "ready")
+          || courseDocs.some(doc => doc.document_id === id && doc.status === "ready")));
       } else if (docs.status === "rejected") {
         setDataError(errorMessage(docs.reason));
       }
@@ -1003,7 +1022,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
     || question
   ).trim().slice(0, 500);
 
-  function showLibrary(section: "knowledge" | "documents") {
+  function showLibrary(section: "knowledge" | "course" | "documents") {
     setView("library");
     setLibraryView(section);
     setTab("documents");
@@ -1101,8 +1120,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
       setNotice("Không thể đăng xuất. Vui lòng kiểm tra kết nối và thử lại.");
       return;
     }
-    router.replace("/auth");
-    router.refresh();
+    window.location.replace("/auth");
   }
 
   return (
@@ -1311,6 +1329,14 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
           <StudyGroups
             userId={userId}
             username={username}
+            permissions={permissions}
+            sections={sections}
+            sectionDocuments={sectionDocuments}
+            personalDocuments={documents}
+            selectedDocuments={selected}
+            online={worker.localWorkerOnline ?? worker.online}
+            onChooseDocument={choose}
+            onSectionsChanged={() => void refresh()}
             initialGroupId={groupToOpen}
             onSelectGroup={setGroupToOpen}
             initialDirectThreadId={directThreadToOpen}
@@ -1318,7 +1344,17 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
           />
         )}
         {plansOpened && <div className="learning-plans-panel" hidden={view !== "plans"}>
-          <LearningPlans documents={Array.from(new Map([...documents, ...knowledge].map(doc => [doc.id, doc])).values())}
+          <LearningPlans documents={Array.from(new Map([
+            ...documents,
+            ...knowledge,
+            ...sectionDocuments.map((doc) => ({
+              id: doc.document_id,
+              name: doc.name,
+              status: doc.status,
+              subject: doc.subject,
+              scope: "course" as const,
+            })),
+          ].map(doc => [doc.id, doc])).values())}
             onAsk={(ids, topic, subject) => {
               openConversation(null);
               const readyIds = ids.filter(id => [...documents, ...knowledge].some(doc => doc.id === id && doc.status === "ready"));
@@ -1348,12 +1384,20 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
           <aside id="panel-documents" className={styles.library} aria-label="Thư viện học tập">
             <div className={styles.libraryHeading}>
               <h2>Tất cả tài liệu</h2>
-              <span className={styles.counter}>{libraryView === "documents" ? `${documents.length}/20 tệp cá nhân` : `${knowledge.length} tài liệu chung`}</span>
+              <span className={styles.counter}>
+                {libraryView === "documents"
+                  ? `${documents.length} tệp cá nhân`
+                  : libraryView === "course"
+                    ? `${sectionDocuments.length} tài liệu học phần`
+                    : `${knowledge.length} tài liệu chung`}
+              </span>
               {view === "library" && <button className={styles.quietButton} onClick={goToStudy}>Vào học{selected.length > 0 ? ` · ${selected.length} tài liệu` : ""}</button>}
             </div>
             <nav className={styles.libraryNav} aria-label="Các khu vực kho tài liệu">
               <button aria-pressed={libraryView === "knowledge"} aria-controls="library-knowledge"
                 onClick={() => setLibraryView("knowledge")}>Tài liệu chung</button>
+              <button aria-pressed={libraryView === "course"} aria-controls="library-course"
+                onClick={() => setLibraryView("course")}>Tài liệu học phần</button>
               <button aria-pressed={libraryView === "documents"} aria-controls="library-documents"
                 onClick={() => setLibraryView("documents")}>Tài liệu của tôi</button>
             </nav>
@@ -1361,6 +1405,19 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
               <DocumentRepository mode="knowledge" documents={knowledge} selected={selected} loading={loading}
                 error={knowledgeError} online={worker.localWorkerOnline ?? worker.online} uploading={uploading}
                 onChoose={choose} onUpload={upload} onAction={documentAction} onRefresh={refresh} />
+            </section>
+            <section id="library-course" className={styles.librarySection} hidden={libraryView !== "course"} aria-label="Tài liệu học phần">
+              <CourseSectionMaterials
+                sections={sections}
+                documents={sectionDocuments}
+                personalDocuments={documents}
+                selected={selected}
+                loading={loading}
+                error={sectionError}
+                online={worker.localWorkerOnline ?? worker.online}
+                onChoose={choose}
+                onRefresh={() => refresh()}
+              />
             </section>
             <section id="library-documents" className={styles.librarySection} hidden={libraryView !== "documents"} aria-label="Tài liệu">
               <DocumentRepository documents={documents} selected={selected} loading={loading} error={dataError}

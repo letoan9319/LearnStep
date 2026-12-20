@@ -675,3 +675,197 @@
   .groupSearch input { font-size: 16px; }
   .pinnedBar { padding: 6px 10px; }
 }
+
+.joinCodeForm {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.joinCodeForm label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.joinCodeRow {
+  display: flex;
+  gap: 6px;
+}
+
+.joinCodeRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.joinCodeRow button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.nativeSelect,
+.roleSelect,
+.sectionAddRow select {
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.nativeSelect {
+  display: block;
+  width: 100%;
+}
+
+.joinCodePill {
+  flex-shrink: 0;
+  min-height: 33px;
+  padding: 5px 10px;
+  border: 1px solid var(--green-line);
+  border-radius: 9px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.classRoleTag {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--info-line);
+  border-radius: 999px;
+  background: var(--info-soft);
+  color: var(--info-ink);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.classRoleTag[data-role="lecturer"] {
+  border-color: var(--green-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.classRoleTag[data-role="class_monitor"] {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+}
+
+.classRoleTag[data-role="vice_monitor"],
+.classRoleTag[data-role="secretary"] {
+  border-color: var(--purple-line);
+  background: var(--secondary-soft);
+  color: var(--secondary-ink);
+}
+
+.sectionAddForm {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.sectionAddForm label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sectionAddForm textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.sectionAddRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.sectionAddRow button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
+.announcementPanel {
+  display: grid;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 10px 18px 0;
+  padding: 12px;
+  border: 1px solid var(--warning-line);
+  border-radius: 12px;
+  background: var(--warning-soft);
+}
+
+.announcementPanel strong {
+  font-size: 12px;
+  color: var(--warning-ink);
+}
+
+.announcementPanel input,
+.announcementPanel textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.embeddedMaterials {
+  flex-shrink: 0;
+  max-height: 55%;
+  margin: 10px 18px 0;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.staffOnlyNotice {
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--warning-line);
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  font-size: 12px;
+  font-weight: 600;
+}

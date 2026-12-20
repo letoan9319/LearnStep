@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { browserClient } from "@/core/supabase-browser";
 import { authErrorMessage } from "@/core/auth-errors";
 import { welcomeGuidePath } from "@/core/study-guide";
@@ -16,7 +15,6 @@ export function UsernameSetup({ email, verified, initialError = "" }: {
   verified: boolean;
   initialError?: string;
 }) {
-  const router = useRouter();
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(initialError);
@@ -31,6 +29,7 @@ export function UsernameSetup({ email, verified, initialError = "" }: {
     setBusy(true);
     setNotice("");
     saveUsernameDraft(email, parsed.data);
+    let redirecting = false;
     try {
       const { data: { user }, error } = await browserClient().auth.getUser();
       if (error && error.name !== "AuthSessionMissingError") throw error;
@@ -52,12 +51,32 @@ export function UsernameSetup({ email, verified, initialError = "" }: {
         return;
       }
       clearUsernameDraft(email);
-      router.replace(welcomeGuidePath);
-      router.refresh();
+      redirecting = true;
+      window.location.replace(welcomeGuidePath);
     } catch (error) {
       setFailed(true);
       setNotice(authErrorMessage(error));
-    } finally { setBusy(false); }
+    } finally {
+      if (!redirecting) setBusy(false);
+    }
+  }
+
+  async function switchAccount() {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    let redirecting = false;
+    try {
+      const { error } = await browserClient().auth.signOut();
+      if (error) throw error;
+      redirecting = true;
+      window.location.replace("/auth");
+    } catch {
+      setFailed(true);
+      setNotice("Không thể đăng xuất để đổi tài khoản. Vui lòng kiểm tra kết nối và thử lại.");
+    } finally {
+      if (!redirecting) setBusy(false);
+    }
   }
 
   return (
@@ -101,9 +120,20 @@ export function UsernameSetup({ email, verified, initialError = "" }: {
       </form>
       {notice && <p className={`notice ${failed ? "error" : "success"}`} role={failed ? "alert" : "status"}>{notice}</p>}
       <div className="auth-links">
-        <Link className="text-link" href="/auth">
-          {verified ? "Đăng nhập bằng tài khoản khác" : "Đã xác nhận email? Đăng nhập"}
-        </Link>
+        {verified ? (
+          <button
+            type="button"
+            className="text-link"
+            disabled={busy}
+            onClick={() => void switchAccount()}
+          >
+            Đăng nhập bằng tài khoản khác
+          </button>
+        ) : (
+          <Link className="text-link" href="/auth">
+            Đã xác nhận email? Đăng nhập
+          </Link>
+        )}
         {initialError && <Link className="text-link" href="/onboarding">Thử lại</Link>}
       </div>
     </>

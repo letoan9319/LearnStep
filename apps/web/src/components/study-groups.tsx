@@ -29,7 +29,21 @@ import {
   mergeChronologicalMessages,
   shouldGroupMessage,
 } from "@/core/chat-formatting";
+import {
+  assignableClassRoles,
+  classRoleLabels,
+  sectionSubjects,
+  subjectLabel,
+  type AssignableClassRole,
+  type ClassRole,
+  type CourseSection,
+  type SectionDocument,
+  type SectionSubject,
+} from "@/core/course-sections";
+import type { UserPermissions } from "@/core/roles";
+import type { StudyDocument } from "@/core/types";
 import { subjects } from "@/core/validation";
+import { CourseSectionMaterials } from "./course-section-materials";
 import { Markdown } from "./markdown";
 import { SelectField } from "./select-field";
 import styles from "./study-groups.module.css";
@@ -38,13 +52,24 @@ type Subject = keyof typeof subjects;
 type StudyGroup = {
   id: string;
   owner_id: string;
-  subject: Subject;
+  subject: SectionSubject;
   name: string;
   description: string;
   created_at: string;
   member_count: number;
   joined: boolean;
   owned?: boolean;
+  kind?: "community" | "class_section";
+  section_id?: string | null;
+  course_code?: string | null;
+  semester?: string | null;
+  join_code?: string | null;
+  join_code_enabled?: boolean;
+  only_staff_can_post?: boolean;
+  my_class_role?: ClassRole | null;
+  lecturer_id?: string | null;
+  lecturer_username?: string | null;
+  document_count?: number;
 };
 
 type ReplyPreview = {
@@ -68,6 +93,7 @@ type ChatMessage = {
   sticker_id?: StickerId | null;
   avatar_id?: AvatarId | null;
   is_lecturer?: boolean;
+  class_role?: ClassRole | null;
   reactions?: GroupReactionSummary[];
   reply_to_id?: string | null;
   reply_to?: ReplyPreview | null;
@@ -84,11 +110,14 @@ type GroupMember = {
   username: string;
   is_owner: boolean;
   is_lecturer?: boolean;
+  class_role?: ClassRole | null;
   avatar_id?: AvatarId | null;
 };
 
 type GroupRoster = {
   can_edit: boolean;
+  can_manage_section?: boolean;
+  can_add_members?: boolean;
   members: GroupMember[];
 };
 
@@ -155,7 +184,33 @@ export function snippetForMessage(message: {
 }
 
 const subjectOptions = Object.entries(subjects).map(([value, label]) => ({ value, label }));
+const sectionSubjectOptions = Object.entries(sectionSubjects).map(([value, label]) => ({ value, label }));
 const filterOptions = [{ value: "", label: "Tất cả môn học" }, ...subjectOptions];
+
+function sectionToGroup(section: CourseSection, userId: string): StudyGroup {
+  return {
+    id: section.group_id,
+    owner_id: section.lecturer_id,
+    subject: section.subject,
+    name: `${section.code} - ${section.title}`,
+    description: section.description,
+    created_at: section.created_at,
+    member_count: section.member_count,
+    joined: true,
+    owned: section.lecturer_id === userId,
+    kind: "class_section",
+    section_id: section.id,
+    course_code: section.code,
+    semester: section.semester,
+    join_code: section.join_code,
+    join_code_enabled: section.join_code_enabled,
+    only_staff_can_post: section.only_staff_can_post,
+    my_class_role: section.my_class_role,
+    lecturer_id: section.lecturer_id,
+    lecturer_username: section.lecturer_username,
+    document_count: section.document_count,
+  };
+}
 
 function ChatActionGlyph({ kind }: { kind: "reply" | "pin" | "edit" | "delete" | "direct" }) {
   return (
@@ -194,22 +249,55 @@ function ChatActionGlyph({ kind }: { kind: "reply" | "pin" | "edit" | "delete" |
   );
 }
 
-function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDirect, onSaved, onDeleted }: {
+function GroupMembers({
+  group,
+  userId,
+  section,
+  initialRoster,
+  onRosterLoaded,
+  onOpenDirect,
+  onSaved,
+  onDeleted,
+  onSectionChanged,
+}: {
   group: StudyGroup;
   userId: string;
+  section?: CourseSection | null;
   initialRoster: GroupRoster | null;
   onRosterLoaded: (roster: GroupRoster) => void;
   onOpenDirect: (targetUserId: string) => void;
   onSaved: (group: StudyGroup, notice: string) => void;
   onDeleted: () => void;
+  onSectionChanged?: () => void;
 }) {
   const [roster, setRoster] = useState<GroupRoster | null>(initialRoster);
   const [error, setError] = useState("");
+  const [panelNotice, setPanelNotice] = useState("");
   const [retry, setRetry] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [addInput, setAddInput] = useState("");
+  const [addRole, setAddRole] = useState<AssignableClassRole>("student");
+  const [secCode, setSecCode] = useState(section?.code ?? "");
+  const [secTitle, setSecTitle] = useState(section?.title ?? "");
+  const [secSubject, setSecSubject] = useState<SectionSubject>(section?.subject ?? "general");
+  const [secSemester, setSecSemester] = useState(section?.semester ?? "");
+  const [secDesc, setSecDesc] = useState(section?.description ?? "");
+  const [secJoinEnabled, setSecJoinEnabled] = useState(section?.join_code_enabled ?? true);
+  const [secStaffOnly, setSecStaffOnly] = useState(section?.only_staff_can_post ?? false);
   const pending = useRef<AbortController | null>(null);
   const id = useId();
+
+  useEffect(() => {
+    if (!section) return;
+    setSecCode(section.code);
+    setSecTitle(section.title);
+    setSecSubject(section.subject);
+    setSecSemester(section.semester);
+    setSecDesc(section.description);
+    setSecJoinEnabled(section.join_code_enabled);
+    setSecStaffOnly(section.only_staff_can_post);
+  }, [section]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -238,6 +326,7 @@ function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDire
     pending.current = controller;
     setSaving(true);
     setError("");
+    setPanelNotice("");
     const fields = new FormData(event.currentTarget);
     try {
       const updated = await responseData(await fetch(`/api/groups/${group.id}/settings`, {
@@ -256,31 +345,155 @@ function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDire
     }
   }
 
+  async function saveSectionSettings(event: FormEvent<HTMLFormElement>, regenerateCode = false) {
+    event.preventDefault();
+    if (pending.current || !section) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setSaving(true);
+    setError("");
+    setPanelNotice("");
+    try {
+      const updated: CourseSection = await responseData(await fetch(`/api/sections/${section.id}`, {
+        method: "PATCH",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: secCode.trim(),
+          title: secTitle.trim(),
+          subject: secSubject,
+          semester: secSemester.trim(),
+          description: secDesc.trim(),
+          joinCodeEnabled: secJoinEnabled,
+          onlyStaffCanPost: secStaffOnly,
+          regenerateCode,
+        }),
+      }));
+      if (!controller.signal.aborted) {
+        onSaved(
+          sectionToGroup(updated, userId),
+          regenerateCode ? `Đã tạo mã lớp mới: ${updated.join_code ?? ""}` : "Đã lưu cài đặt lớp học phần.",
+        );
+        onSectionChanged?.();
+        if (!regenerateCode) setEditing(false);
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) setError(errorText(err));
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  }
+
+  async function addMembers(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current || !section) return;
+    const usernames = addInput
+      .split(/[\n,;]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (usernames.length === 0) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setSaving(true);
+    setError("");
+    setPanelNotice("");
+    try {
+      const result = await responseData(await fetch(`/api/sections/${section.id}/members`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          usernames,
+          classRole: roster?.can_manage_section ? addRole : "student",
+        }),
+      }));
+      if (!controller.signal.aborted) {
+        const added = Array.isArray(result?.added) ? result.added.length : 0;
+        const already = Array.isArray(result?.already_enrolled) ? result.already_enrolled.length : 0;
+        const missing = Array.isArray(result?.not_found) ? (result.not_found as string[]) : [];
+        const parts = [`Đã thêm ${added} thành viên`];
+        if (already > 0) parts.push(`${already} đã ở trong lớp`);
+        if (missing.length > 0) parts.push(`không tìm thấy: ${missing.join(", ")}`);
+        setPanelNotice(parts.join(" · ") + ".");
+        setAddInput("");
+        setRetry((value) => value + 1);
+        onSectionChanged?.();
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) setError(errorText(err));
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  }
+
+  async function changeMemberRole(member: GroupMember, nextRole: AssignableClassRole) {
+    if (pending.current || !section || !roster?.can_manage_section) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setSaving(true);
+    setError("");
+    setPanelNotice("");
+    try {
+      await responseData(await fetch(`/api/sections/${section.id}/members/${member.id}`, {
+        method: "PATCH",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classRole: nextRole }),
+      }));
+      if (!controller.signal.aborted) {
+        const nextMembers = roster.members.map((item) =>
+          item.id === member.id ? { ...item, class_role: nextRole } : item,
+        );
+        const nextRoster = { ...roster, members: nextMembers };
+        setRoster(nextRoster);
+        onRosterLoaded(nextRoster);
+        setPanelNotice(`Đã cập nhật chức vụ của ${member.username}: ${classRoleLabels[nextRole]}.`);
+        onSectionChanged?.();
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) setError(errorText(err));
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  }
+
   async function moderate(member?: GroupMember) {
-    if (pending.current || !roster?.can_edit || member?.is_owner) return;
+    if (pending.current || (!roster?.can_edit && !roster?.can_manage_section) || member?.is_owner) return;
     const prompt = member
-      ? `Loại ${member.username} khỏi nhóm? Tin nhắn đã gửi của thành viên này sẽ được giữ lại.`
-      : `Xóa nhóm “${group.name}”? Tin nhắn và ảnh đính kèm trong nhóm sẽ bị xóa vĩnh viễn.`;
+      ? section
+        ? `Loại ${member.username} khỏi lớp học phần ${section.code}? Sinh viên sẽ mất quyền xem tài liệu riêng của lớp.`
+        : `Loại ${member.username} khỏi nhóm? Tin nhắn đã gửi của thành viên này sẽ được giữ lại.`
+      : section
+        ? `Xóa lớp học phần “${section.code} - ${section.title}”? Nhóm lớp, danh sách đăng ký và liên kết tài liệu sẽ bị gỡ.`
+        : `Xóa nhóm “${group.name}”? Tin nhắn và ảnh đính kèm trong nhóm sẽ bị xóa vĩnh viễn.`;
     if (!window.confirm(prompt)) return;
 
     const controller = new AbortController();
     pending.current = controller;
     setSaving(true);
     setError("");
-    const url = `/api/groups/${group.id}${member ? `/members/${member.id}` : ""}`;
+    const url = section
+      ? `/api/sections/${section.id}${member ? `/members/${member.id}` : ""}`
+      : `/api/groups/${group.id}${member ? `/members/${member.id}` : ""}`;
     try {
       const result = await responseData(await fetch(url, {
         method: "DELETE", signal: controller.signal, headers: { "Content-Type": "application/json" },
       }));
       if (controller.signal.aborted) return;
-      if (member) {
+      if (member && roster) {
         const nextRoster = { ...roster, members: roster.members.filter((item) => item.id !== member.id) };
         setRoster(nextRoster);
         onRosterLoaded(nextRoster);
         setRetry((value) => value + 1);
-        onSaved(result, `Đã loại ${member.username} khỏi nhóm.`);
+        onSaved(section ? sectionToGroup(result, userId) : result, `Đã loại ${member.username}.`);
+        if (section) onSectionChanged?.();
       } else {
         onDeleted();
+        if (section) onSectionChanged?.();
       }
     } catch (err) {
       if (!controller.signal.aborted) setError(errorText(err));
@@ -293,19 +506,70 @@ function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDire
   return (
     <section className={styles.membersPanel} aria-label="Thành viên và thông tin nhóm">
       {group.description && <p className={styles.memberDescription}>{group.description}</p>}
+      {panelNotice && <p className={styles.notice} role="status">{panelNotice}</p>}
       {error && <p role="alert">{error}</p>}
       {!roster && (error
         ? <button type="button" className={styles.leaveButton} onClick={() => setRetry(retry + 1)}>Thử lại</button>
         : <p role="status">Đang tải thành viên…</p>)}
       {roster && (
         <>
+          {section && roster.can_add_members && (
+            <form className={styles.sectionAddForm} onSubmit={(event) => void addMembers(event)}>
+              <label htmlFor={`${id}-add-users`}>Thêm sinh viên theo username (phẩy hoặc xuống dòng)</label>
+              <textarea
+                id={`${id}-add-users`}
+                rows={2}
+                value={addInput}
+                placeholder="nguyen_an, tran_binh"
+                disabled={saving}
+                onChange={(event) => setAddInput(event.target.value)}
+              />
+              <div className={styles.sectionAddRow}>
+                {roster.can_manage_section && (
+                  <select
+                    aria-label="Chức vụ khi thêm"
+                    value={addRole}
+                    disabled={saving}
+                    onChange={(event) => setAddRole(event.target.value as AssignableClassRole)}
+                  >
+                    {assignableClassRoles.map((role) => (
+                      <option key={role} value={role}>{classRoleLabels[role]}</option>
+                    ))}
+                  </select>
+                )}
+                <button type="submit" className={styles.primaryButton} disabled={saving || !addInput.trim()}>
+                  {saving ? "Đang thêm…" : "Thêm vào lớp"}
+                </button>
+              </div>
+            </form>
+          )}
           <ul className={styles.memberList}>
             {roster.members.map((member) => (
               <li key={member.id}>
                 <PixelAvatar className={styles.memberAvatar} avatar={member.avatar_id} username={member.username} />
                 <strong>{member.username}</strong>
-                {member.is_lecturer && <span className={styles.lecturerTag}>Giảng viên</span>}
-                {member.is_owner && <span className={styles.subjectTag}>Chủ nhóm</span>}
+                {member.class_role && member.class_role !== "student" && (
+                  <span className={styles.classRoleTag} data-role={member.class_role}>
+                    {classRoleLabels[member.class_role]}
+                  </span>
+                )}
+                {member.is_lecturer && member.class_role !== "lecturer" && (
+                  <span className={styles.lecturerTag}>Giảng viên</span>
+                )}
+                {!section && member.is_owner && <span className={styles.subjectTag}>Chủ nhóm</span>}
+                {section && roster.can_manage_section && !member.is_owner && member.id !== section.lecturer_id && (
+                  <select
+                    aria-label={`Chức vụ của ${member.username}`}
+                    className={styles.roleSelect}
+                    value={member.class_role && member.class_role !== "lecturer" ? member.class_role : "student"}
+                    disabled={saving || editing}
+                    onChange={(event) => void changeMemberRole(member, event.target.value as AssignableClassRole)}
+                  >
+                    {assignableClassRoles.map((role) => (
+                      <option key={role} value={role}>{classRoleLabels[role]}</option>
+                    ))}
+                  </select>
+                )}
                 {member.id !== userId && (
                   <button
                     type="button"
@@ -317,7 +581,7 @@ function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDire
                     Nhắn riêng
                   </button>
                 )}
-                {!member.is_owner && roster.can_edit && (
+                {!member.is_owner && (roster.can_edit || roster.can_manage_section) && (
                   <button
                     type="button"
                     className={styles.dangerButton}
@@ -331,17 +595,17 @@ function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDire
               </li>
             ))}
           </ul>
-          {roster.can_edit && !editing && (
+          {(roster.can_edit || roster.can_manage_section) && !editing && (
             <div className={styles.memberActions}>
               <button type="button" className={styles.leaveButton} disabled={saving} onClick={() => setEditing(true)}>
-                Sửa thông tin nhóm
+                {section ? "Cài đặt lớp học phần" : "Sửa thông tin nhóm"}
               </button>
               <button type="button" className={styles.dangerButton} disabled={saving} onClick={() => void moderate()}>
-                Xóa nhóm
+                {section ? "Xóa lớp học phần" : "Xóa nhóm"}
               </button>
             </div>
           )}
-          {editing && (
+          {editing && !section && (
             <form className={styles.createForm} onSubmit={save}>
               <label htmlFor={`${id}-name`}>Tên nhóm</label>
               <input id={`${id}-name`} name="name" defaultValue={group.name} minLength={3} maxLength={80} required disabled={saving} />
@@ -353,6 +617,43 @@ function GroupMembers({ group, userId, initialRoster, onRosterLoaded, onOpenDire
                 </button>
                 <button type="submit" className={styles.primaryButton} disabled={saving}>
                   {saving ? "Đang lưu…" : "Lưu thay đổi"}
+                </button>
+              </div>
+            </form>
+          )}
+          {editing && section && (
+            <form className={styles.createForm} onSubmit={(event) => void saveSectionSettings(event, false)}>
+              <label htmlFor={`${id}-sec-code`}>Mã học phần</label>
+              <input id={`${id}-sec-code`} value={secCode} onChange={(e) => setSecCode(e.target.value)} minLength={2} maxLength={32} required disabled={saving} />
+              <label htmlFor={`${id}-sec-title`}>Tên lớp học phần</label>
+              <input id={`${id}-sec-title`} value={secTitle} onChange={(e) => setSecTitle(e.target.value)} minLength={3} maxLength={120} required disabled={saving} />
+              <label htmlFor={`${id}-sec-subject`}>Môn học</label>
+              <select id={`${id}-sec-subject`} value={secSubject} onChange={(e) => setSecSubject(e.target.value as SectionSubject)} disabled={saving}>
+                {sectionSubjectOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+              <label htmlFor={`${id}-sec-sem`}>Học kỳ</label>
+              <input id={`${id}-sec-sem`} value={secSemester} onChange={(e) => setSecSemester(e.target.value)} maxLength={40} disabled={saving} />
+              <label htmlFor={`${id}-sec-desc`}>Mô tả</label>
+              <textarea id={`${id}-sec-desc`} value={secDesc} onChange={(e) => setSecDesc(e.target.value)} maxLength={500} disabled={saving} />
+              <label className={styles.joinedFilter}>
+                <input type="checkbox" checked={secJoinEnabled} onChange={(e) => setSecJoinEnabled(e.target.checked)} disabled={saving} />
+                Cho phép sinh viên tự tham gia bằng mã lớp
+              </label>
+              <label className={styles.joinedFilter}>
+                <input type="checkbox" checked={secStaffOnly} onChange={(e) => setSecStaffOnly(e.target.checked)} disabled={saving} />
+                Chỉ giảng viên và ban cán sự được gửi tin nhắn
+              </label>
+              <div className={styles.formActions}>
+                <button type="button" className={styles.secondaryButton} disabled={saving} onClick={(e) => void saveSectionSettings(e as unknown as FormEvent<HTMLFormElement>, true)}>
+                  Tạo mã lớp mới
+                </button>
+                <button type="button" className={styles.secondaryButton} disabled={saving} onClick={() => { setEditing(false); setError(""); }}>
+                  Hủy
+                </button>
+                <button type="submit" className={styles.primaryButton} disabled={saving}>
+                  {saving ? "Đang lưu…" : "Lưu cài đặt"}
                 </button>
               </div>
             </form>
@@ -370,6 +671,14 @@ export function StudyGroups({
   onSelectDirectThread,
   userId,
   username,
+  permissions,
+  sections = [],
+  sectionDocuments = [],
+  personalDocuments = [],
+  selectedDocuments = [],
+  online = true,
+  onChooseDocument,
+  onSectionsChanged,
 }: {
   initialGroupId?: string | null;
   onSelectGroup?: (id: string | null) => void;
@@ -377,8 +686,31 @@ export function StudyGroups({
   onSelectDirectThread?: (id: string | null) => void;
   username?: string;
   userId: string;
+  permissions?: UserPermissions;
+  sections?: CourseSection[];
+  sectionDocuments?: SectionDocument[];
+  personalDocuments?: StudyDocument[];
+  selectedDocuments?: string[];
+  online?: boolean;
+  onChooseDocument?: (id: string) => void;
+  onSectionsChanged?: () => void;
 }) {
-  const [sidebarMode, setSidebarMode] = useState<"groups" | "direct">(initialDirectThreadId ? "direct" : "groups");
+  const [sidebarMode, setSidebarMode] = useState<"classes" | "groups" | "direct">(initialDirectThreadId ? "direct" : "groups");
+  const [creatingSection, setCreatingSection] = useState(false);
+  const [sectionCode, setSectionCode] = useState("");
+  const [sectionTitle, setSectionTitle] = useState("");
+  const [sectionSubject, setSectionSubject] = useState<SectionSubject>("calculus");
+  const [sectionSemester, setSectionSemester] = useState("");
+  const [sectionDesc, setSectionDesc] = useState("");
+  const [sectionBusy, setSectionBusy] = useState(false);
+  const [sectionError, setSectionError] = useState("");
+  const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [joiningSection, setJoiningSection] = useState(false);
+  const [showClassMaterials, setShowClassMaterials] = useState(false);
+  const [showAnnouncementForm, setShowAnnouncementForm] = useState(false);
+  const [annTitle, setAnnTitle] = useState("");
+  const [annContent, setAnnContent] = useState("");
+  const [annBusy, setAnnBusy] = useState(false);
   const [subject, setSubject] = useState("");
   const [groupQuery, setGroupQuery] = useState("");
   const [joinedOnly, setJoinedOnly] = useState(false);
@@ -466,7 +798,10 @@ export function StudyGroups({
   const messageSearchId = useId();
   const messageSearchButton = useRef<HTMLButtonElement>(null);
 
-  const activeGroupId = sidebarMode === "groups" && selectedGroup?.joined ? selectedGroup.id : null;
+  const activeGroupId =
+    (sidebarMode === "groups" || sidebarMode === "classes") && selectedGroup?.joined
+      ? selectedGroup.id
+      : null;
   const activeDirectId = sidebarMode === "direct" && activeDirectThread ? activeDirectThread.id : null;
   const activeRoomKind: "group" | "direct" | null = activeGroupId ? "group" : activeDirectId ? "direct" : null;
   const activeRoomId = activeGroupId ?? activeDirectId;
@@ -475,10 +810,27 @@ export function StudyGroups({
     ? `/${activeRoomKind === "group" ? "groups" : "direct"}/${encodeURIComponent(activeRoomId)}`
     : null;
 
+  const activeSection = selectedGroup?.kind === "class_section"
+    ? (sections.find((item) => item.group_id === selectedGroup.id) ?? null)
+    : null;
+  const canCreateSection = Boolean(permissions?.isLecturer || permissions?.isAdmin);
+  const canPostAnnouncement = Boolean(
+    activeSection &&
+      (activeSection.can_manage ||
+        activeSection.my_class_role === "class_monitor" ||
+        activeSection.my_class_role === "vice_monitor"),
+  );
+  const composerLocked = Boolean(
+    activeRoomKind === "group" &&
+      activeSection?.only_staff_can_post &&
+      !permissions?.isAdmin &&
+      (activeSection.my_class_role === "student" || !activeSection.my_class_role),
+  );
+
   const groups = groupSnapshot?.subject === subject ? groupSnapshot.items : null;
   const messages = activeRoomKey && messageSnapshot?.roomKey === activeRoomKey ? messageSnapshot.items : null;
   const groupTerm = normalizeSearch(groupQuery);
-  const visibleGroups = groups?.filter((group) => (!joinedOnly || group.joined) &&
+  const visibleGroups = groups?.filter((group) => (group.kind ?? "community") === "community" && (!joinedOnly || group.joined) &&
     (!groupTerm || normalizeSearch(`${group.name} ${group.description}`).includes(groupTerm)));
 
   const showMembers = Boolean(activeGroupId && memberRoom === activeGroupId);
@@ -606,6 +958,9 @@ export function StudyGroups({
         if (selected) {
           setSelectedGroup(selected);
           setUnavailable(false);
+          if (selected.kind === "class_section") {
+            setSidebarMode("classes");
+          }
         } else if (selectedId.current && !subject) {
           setSelectedGroup(null);
           setUnavailable(true);
@@ -1335,13 +1690,112 @@ export function StudyGroups({
     }
   }
 
+  async function handleCreateSection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sectionBusy || sectionCode.trim().length < 2 || sectionTitle.trim().length < 3) return;
+    setSectionBusy(true);
+    setSectionError("");
+    try {
+      const created: CourseSection = await responseData(await fetch("/api/sections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: sectionCode.trim(),
+          title: sectionTitle.trim(),
+          subject: sectionSubject,
+          semester: sectionSemester.trim(),
+          description: sectionDesc.trim(),
+          key: crypto.randomUUID(),
+        }),
+      }));
+      const groupObj = sectionToGroup(created, userId);
+      setCreatingSection(false);
+      setSectionCode("");
+      setSectionTitle("");
+      setSectionSemester("");
+      setSectionDesc("");
+      setSelectedGroup(groupObj);
+      selectedId.current = groupObj.id;
+      setSidebarMode("classes");
+      setMobileRoom(true);
+      setShowClassMaterials(false);
+      setShowAnnouncementForm(false);
+      setNotice(`Đã tạo lớp học phần ${created.code}. Mã tham gia: ${created.join_code ?? ""}`);
+      onSelectGroup?.(groupObj.id);
+      onSectionsChanged?.();
+      setListRefresh((current) => current + 1);
+    } catch (err) {
+      setSectionError(errorText(err));
+    } finally {
+      setSectionBusy(false);
+    }
+  }
+
+  async function handleJoinSection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = joinCodeInput.trim().toUpperCase();
+    if (joiningSection || code.length < 6) return;
+    setJoiningSection(true);
+    setSectionError("");
+    try {
+      const joined: CourseSection = await responseData(await fetch("/api/sections/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ joinCode: code }),
+      }));
+      const groupObj = sectionToGroup(joined, userId);
+      setJoinCodeInput("");
+      setSelectedGroup(groupObj);
+      selectedId.current = groupObj.id;
+      setSidebarMode("classes");
+      setMobileRoom(true);
+      setShowClassMaterials(false);
+      setShowAnnouncementForm(false);
+      setNotice(`Đã tham gia lớp học phần ${joined.code} - ${joined.title}.`);
+      onSelectGroup?.(groupObj.id);
+      onSectionsChanged?.();
+      setListRefresh((current) => current + 1);
+    } catch (err) {
+      setSectionError(errorText(err));
+    } finally {
+      setJoiningSection(false);
+    }
+  }
+
+  async function handlePostAnnouncement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeSection || annBusy || annTitle.trim().length < 2 || annContent.trim().length < 2) return;
+    setAnnBusy(true);
+    setActionError("");
+    try {
+      await responseData(await fetch(`/api/sections/${activeSection.id}/announcements`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: annTitle.trim(),
+          content: annContent.trim(),
+          key: crypto.randomUUID(),
+        }),
+      }));
+      setAnnTitle("");
+      setAnnContent("");
+      setShowAnnouncementForm(false);
+      setNotice("Đã gửi thông báo tới toàn bộ lớp học phần.");
+      setMessageRefresh((current) => current + 1);
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setAnnBusy(false);
+    }
+  }
+
   return (
     <section className={styles.groups} data-mobile-room={mobileRoom} aria-label="Cộng đồng học tập">
-      <aside className={styles.library} aria-label={sidebarMode === "groups" ? "Danh sách nhóm học" : "Danh sách nhắn riêng"}>
+      <aside className={styles.library} aria-label={sidebarMode === "classes" ? "Danh sách lớp học phần" : sidebarMode === "groups" ? "Danh sách nhóm học" : "Danh sách nhắn riêng"}>
         <header className={styles.libraryHeading}>
           <div className={styles.groupBrand}>
             <PixelNavigationIcon name="groups" className={styles.pixel} />
-            <h2>{sidebarMode === "groups" ? "Nhóm học" : "Nhắn riêng"}</h2>
+            <h2>{sidebarMode === "classes" ? "Lớp học phần" : sidebarMode === "groups" ? "Nhóm tự học" : "Nhắn riêng"}</h2>
           </div>
           {sidebarMode === "groups" && (
             <button
@@ -1354,8 +1808,30 @@ export function StudyGroups({
               <PixelNavigationIcon name="new" className={styles.pixel} /> Tạo nhóm
             </button>
           )}
+          {sidebarMode === "classes" && canCreateSection && (
+            <button
+              type="button"
+              className={styles.createToggle}
+              aria-expanded={creatingSection}
+              onClick={() => { setCreatingSection((current) => !current); setSectionError(""); }}
+            >
+              <PixelNavigationIcon name="new" className={styles.pixel} /> Tạo lớp
+            </button>
+          )}
         </header>
         <div className={styles.modeSwitch} role="tablist" aria-label="Khu vực cộng đồng">
+          <button
+            type="button"
+            role="tab"
+            className={styles.modeTab}
+            aria-selected={sidebarMode === "classes"}
+            onClick={() => {
+              setSidebarMode("classes");
+              setActionError("");
+            }}
+          >
+            Lớp học phần
+          </button>
           <button
             type="button"
             role="tab"
@@ -1363,10 +1839,12 @@ export function StudyGroups({
             aria-selected={sidebarMode === "groups"}
             onClick={() => {
               setSidebarMode("groups");
+              setShowClassMaterials(false);
+              setShowAnnouncementForm(false);
               setActionError("");
             }}
           >
-            Nhóm học
+            Nhóm tự học
           </button>
           <button
             type="button"
@@ -1375,6 +1853,8 @@ export function StudyGroups({
             aria-selected={sidebarMode === "direct"}
             onClick={() => {
               setSidebarMode("direct");
+              setShowClassMaterials(false);
+              setShowAnnouncementForm(false);
               setActionError("");
               setDirectRefresh((value) => value + 1);
             }}
@@ -1391,7 +1871,101 @@ export function StudyGroups({
         <div className={styles.libraryScroll}>
           {!activeRoomKey && notice && <p className={styles.listNotice} role="status">{notice}</p>}
 
-          {sidebarMode === "groups" ? (
+          {sidebarMode === "classes" ? (
+            <>
+              <form className={styles.joinCodeForm} onSubmit={(event) => void handleJoinSection(event)}>
+                <label htmlFor={`${formId}-join-code`}>Tham gia bằng mã lớp học phần</label>
+                <div className={styles.joinCodeRow}>
+                  <input
+                    id={`${formId}-join-code`}
+                    value={joinCodeInput}
+                    onChange={(event) => setJoinCodeInput(event.target.value.toUpperCase())}
+                    maxLength={16}
+                    placeholder="VD: AB12CD34"
+                    disabled={joiningSection}
+                    autoComplete="off"
+                  />
+                  <button type="submit" className={styles.primaryButton} disabled={joiningSection || joinCodeInput.trim().length < 6}>
+                    {joiningSection ? "Đang vào…" : "Vào lớp"}
+                  </button>
+                </div>
+              </form>
+
+              {creatingSection && canCreateSection && (
+                <form className={styles.createForm} onSubmit={(event) => void handleCreateSection(event)}>
+                  <h3>Mở lớp học phần mới</h3>
+                  <p>Hệ thống tự tạo nhóm lớp, mã tham gia và kho tài liệu riêng theo tuần.</p>
+                  <label htmlFor={`${formId}-sec-code`}>Mã học phần</label>
+                  <input id={`${formId}-sec-code`} value={sectionCode} onChange={(e) => setSectionCode(e.target.value)} required minLength={2} maxLength={32} placeholder="VD: MI1111" disabled={sectionBusy} />
+                  <label htmlFor={`${formId}-sec-title`}>Tên học phần</label>
+                  <input id={`${formId}-sec-title`} value={sectionTitle} onChange={(e) => setSectionTitle(e.target.value)} required minLength={3} maxLength={120} placeholder="VD: Giải tích 1 - Nhóm 02" disabled={sectionBusy} />
+                  <label htmlFor={`${formId}-sec-subject`}>Môn học</label>
+                  <select id={`${formId}-sec-subject`} className={styles.nativeSelect} value={sectionSubject} onChange={(e) => setSectionSubject(e.target.value as SectionSubject)} disabled={sectionBusy}>
+                    {sectionSubjectOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                  <label htmlFor={`${formId}-sec-semester`}>Học kỳ <span>(tùy chọn)</span></label>
+                  <input id={`${formId}-sec-semester`} value={sectionSemester} onChange={(e) => setSectionSemester(e.target.value)} maxLength={40} placeholder="VD: 2026.1" disabled={sectionBusy} />
+                  <label htmlFor={`${formId}-sec-desc`}>Mô tả <span>(tùy chọn)</span></label>
+                  <textarea id={`${formId}-sec-desc`} rows={2} value={sectionDesc} onChange={(e) => setSectionDesc(e.target.value)} maxLength={500} disabled={sectionBusy} />
+                  <div className={styles.formActions}>
+                    <button type="button" className={styles.secondaryButton} disabled={sectionBusy} onClick={() => setCreatingSection(false)}>Hủy</button>
+                    <button type="submit" className={styles.primaryButton} disabled={sectionBusy || sectionCode.trim().length < 2 || sectionTitle.trim().length < 3}>
+                      {sectionBusy ? "Đang tạo…" : "Tạo lớp học phần"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {sectionError && <p role="alert" className={styles.listError}>{sectionError}</p>}
+
+              {sections.length === 0 ? (
+                <div className={styles.listEmpty}>
+                  <strong>Chưa có lớp học phần</strong>
+                  <p>
+                    {canCreateSection
+                      ? "Nhấn Tạo lớp để mở lớp học phần mới và cấp mã tham gia cho sinh viên."
+                      : "Nhập mã lớp học phần giảng viên cung cấp ở trên để tham gia lớp và xem tài liệu học phần."}
+                  </p>
+                </div>
+              ) : (
+                <ul className={styles.groupList}>
+                  {sections.map((section) => {
+                    const groupObj = sectionToGroup(section, userId);
+                    return (
+                      <li key={section.id}>
+                        <button
+                          type="button"
+                          className={styles.groupCard}
+                          aria-pressed={selectedGroup?.id === section.group_id}
+                          onClick={() => {
+                            setShowClassMaterials(false);
+                            setShowAnnouncementForm(false);
+                            setMemberRoom(null);
+                            selectGroup(groupObj);
+                          }}
+                        >
+                          <span className={styles.groupCardTop}>
+                            <span className={styles.subjectTag}>{section.code}{section.semester ? ` · ${section.semester}` : ""}</span>
+                            {section.my_class_role && (
+                              <span className={styles.joinedTag}>{classRoleLabels[section.my_class_role]}</span>
+                            )}
+                          </span>
+                          <strong>{section.title}</strong>
+                          <p>{subjectLabel(section.subject)} · GV: {section.lecturer_username}</p>
+                          <span className={styles.groupCardBottom}>
+                            {section.member_count} thành viên · {section.document_count} tài liệu
+                            <span>{selectedGroup?.id === section.group_id ? "Đang mở" : "Vào lớp"}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          ) : sidebarMode === "groups" ? (
             <>
               {creating && (
                 <form id={`${formId}-create`} className={styles.createForm} onSubmit={createGroup}>
@@ -1485,7 +2059,7 @@ export function StudyGroups({
                         onClick={() => selectGroup(group)}
                       >
                         <span className={styles.groupCardTop}>
-                          <span className={styles.subjectTag}>{subjects[group.subject] ?? group.subject}</span>
+                          <span className={styles.subjectTag}>{subjectLabel(group.subject)}</span>
                           {group.joined && <span className={styles.joinedTag}>{group.owned ? "Chủ nhóm" : "Đã tham gia"}</span>}
                         </span>
                         <strong>{group.name}</strong>
@@ -1617,21 +2191,69 @@ export function StudyGroups({
               </div>
             </header>
           </>
-        ) : sidebarMode === "groups" && selectedGroup ? (
+        ) : (sidebarMode === "groups" || sidebarMode === "classes") && selectedGroup ? (
           <>
             <header className={styles.roomHeading}>
               <button type="button" className={styles.backButton} aria-label="Danh sách nhóm" onClick={() => setMobileRoom(false)}>
-                Về nhóm
+                {sidebarMode === "classes" ? "Về lớp" : "Về nhóm"}
               </button>
               <div className={styles.roomIdentity}>
                 <h2 id={roomTitleId}>{selectedGroup.name}</h2>
                 <p>
-                  {subjects[selectedGroup.subject] ?? selectedGroup.subject} · {selectedGroup.member_count} thành viên
-                  {selectedGroup.owned ? " · Chủ nhóm" : ""}
+                  {activeSection ? `${activeSection.code}${activeSection.semester ? ` · ${activeSection.semester}` : ""} · ` : ""}
+                  {subjectLabel(selectedGroup.subject)} · {selectedGroup.member_count} thành viên
+                  {activeSection?.my_class_role
+                    ? ` · ${classRoleLabels[activeSection.my_class_role]}`
+                    : selectedGroup.owned
+                      ? " · Chủ nhóm"
+                      : ""}
                 </p>
               </div>
               {selectedGroup.joined && (
                 <div className={styles.roomActions}>
+                  {activeSection?.join_code && (
+                    <button
+                      type="button"
+                      className={styles.joinCodePill}
+                      title="Sao chép mã lớp"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(activeSection.join_code ?? "");
+                        setNotice(`Đã sao chép mã lớp: ${activeSection.join_code}`);
+                      }}
+                    >
+                      Mã: {activeSection.join_code}
+                    </button>
+                  )}
+                  {activeSection && (
+                    <button
+                      type="button"
+                      className={styles.leaveButton}
+                      aria-expanded={showClassMaterials}
+                      onClick={() => {
+                        setShowClassMaterials((open) => !open);
+                        setShowAnnouncementForm(false);
+                        setMemberRoom(null);
+                        setMessageSearch(null);
+                      }}
+                    >
+                      Tài liệu ({activeSection.document_count})
+                    </button>
+                  )}
+                  {activeSection && canPostAnnouncement && (
+                    <button
+                      type="button"
+                      className={styles.leaveButton}
+                      aria-expanded={showAnnouncementForm}
+                      onClick={() => {
+                        setShowAnnouncementForm((open) => !open);
+                        setShowClassMaterials(false);
+                        setMemberRoom(null);
+                        setMessageSearch(null);
+                      }}
+                    >
+                      Thông báo
+                    </button>
+                  )}
                   <button
                     ref={messageSearchButton}
                     type="button"
@@ -1642,6 +2264,8 @@ export function StudyGroups({
                     title="Tìm tin nhắn"
                     onClick={() => {
                       setMemberRoom(null);
+                      setShowClassMaterials(false);
+                      setShowAnnouncementForm(false);
                       setMessageSearch(showMessageSearch ? null : { room: activeRoomKey!, query: "" });
                     }}
                   >
@@ -1653,6 +2277,8 @@ export function StudyGroups({
                     aria-expanded={showMembers}
                     onClick={() => {
                       setMessageSearch(null);
+                      setShowClassMaterials(false);
+                      setShowAnnouncementForm(false);
                       setMemberRoom(showMembers ? null : selectedGroup.id);
                     }}
                   >
@@ -1665,7 +2291,7 @@ export function StudyGroups({
                       disabled={membershipBusy !== null}
                       onClick={() => void changeMembership(false)}
                     >
-                      {membershipBusy === selectedGroup.id ? "Đang lưu..." : "Rời nhóm"}
+                      {membershipBusy === selectedGroup.id ? "Đang lưu..." : activeSection ? "Rời lớp" : "Rời nhóm"}
                     </button>
                   )}
                 </div>
@@ -1687,14 +2313,65 @@ export function StudyGroups({
               </div>
             )}
 
+            {activeRoomKind === "group" && activeSection && showAnnouncementForm && (
+              <form className={styles.announcementPanel} onSubmit={(event) => void handlePostAnnouncement(event)}>
+                <strong>Gửi thông báo tới cả lớp {activeSection.code}</strong>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={annTitle}
+                  placeholder="Tiêu đề thông báo"
+                  disabled={annBusy}
+                  onChange={(event) => setAnnTitle(event.target.value)}
+                />
+                <textarea
+                  rows={3}
+                  required
+                  minLength={2}
+                  maxLength={1800}
+                  value={annContent}
+                  placeholder="Nội dung thông báo, lịch học hoặc bài tập..."
+                  disabled={annBusy}
+                  onChange={(event) => setAnnContent(event.target.value)}
+                />
+                <div className={styles.formActions}>
+                  <button type="button" className={styles.secondaryButton} disabled={annBusy} onClick={() => setShowAnnouncementForm(false)}>Hủy</button>
+                  <button type="submit" className={styles.primaryButton} disabled={annBusy || annTitle.trim().length < 2 || annContent.trim().length < 2}>
+                    {annBusy ? "Đang gửi…" : "Gửi thông báo"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {activeRoomKind === "group" && activeSection && showClassMaterials && (
+              <section className={styles.embeddedMaterials} aria-label="Tài liệu lớp học phần">
+                <CourseSectionMaterials
+                  sections={sections}
+                  documents={sectionDocuments}
+                  personalDocuments={personalDocuments}
+                  lockedSectionId={activeSection.id}
+                  selected={selectedDocuments}
+                  loading={false}
+                  error=""
+                  online={online}
+                  onChoose={onChooseDocument ?? (() => {})}
+                  onRefresh={async () => { onSectionsChanged?.(); }}
+                />
+              </section>
+            )}
+
             {activeRoomKind === "group" && selectedGroup && showMembers && (
               <GroupMembers
                 key={selectedGroup.id}
                 group={selectedGroup}
                 userId={userId}
+                section={activeSection}
                 initialRoster={rosterCache[selectedGroup.id] ?? null}
                 onRosterLoaded={(roster) => setRosterCache((previous) => ({ ...previous, [selectedGroup.id]: roster }))}
                 onOpenDirect={(targetId) => void openDirectWithUser(targetId)}
+                onSectionChanged={onSectionsChanged}
                 onSaved={(updated, feedback) => {
                   setSelectedGroup((current) => current?.id === updated.id ? { ...current, ...updated } : current);
                   setListRefresh((value) => value + 1);
@@ -1707,11 +2384,14 @@ export function StudyGroups({
                   setSelectedGroup(null);
                   setGroupSnapshot((current) => current && { ...current, items: current.items.filter((item) => item.id !== deletedId) });
                   setMemberRoom(null);
+                  setShowClassMaterials(false);
+                  setShowAnnouncementForm(false);
                   resetComposerTransientState();
                   setMobileRoom(false);
                   setListRefresh((value) => value + 1);
-                  setNotice("Đã xóa nhóm học.");
+                  setNotice(activeSection ? "Đã xóa lớp học phần." : "Đã xóa nhóm học.");
                   onSelectGroup?.(null);
+                  if (activeSection) onSectionsChanged?.();
                 }}
               />
             )}
@@ -1847,7 +2527,20 @@ export function StudyGroups({
                       const grouped = !messageTerm && shouldGroupMessage(prev, message);
                       const isOwn = message.user_id === userId;
                       const canEdit = isOwn && !message.deleted_at && !message.sticker_id;
-                      const canDelete = !message.deleted_at && (isOwn || (activeRoomKind === "group" && Boolean(selectedGroup?.owned)));
+                      const isClassMonitor =
+                        activeSection?.my_class_role === "class_monitor" ||
+                        activeSection?.my_class_role === "vice_monitor";
+                      const targetIsStaff =
+                        Boolean(activeSection && message.user_id === activeSection.lecturer_id) ||
+                        Boolean(message.is_lecturer && selectedGroup?.kind === "class_section");
+                      const canDelete = !message.deleted_at && (
+                        isOwn ||
+                        (activeRoomKind === "group" && (
+                          Boolean(selectedGroup?.owned) ||
+                          Boolean(permissions?.isAdmin) ||
+                          Boolean(isClassMonitor && !targetIsStaff)
+                        ))
+                      );
                       const canPin = activeRoomKind === "group" && !message.deleted_at;
                       const isEditing = editingMessage?.id === message.id;
                       const imageUrl = activeRoomKind === "group"
@@ -1892,7 +2585,12 @@ export function StudyGroups({
                                       {message.username || "Bạn học"}
                                     </button>
                                   )}
-                                  {message.is_lecturer && (
+                                  {message.class_role && message.class_role !== "student" && (
+                                    <span className={styles.classRoleTag} data-role={message.class_role}>
+                                      {classRoleLabels[message.class_role]}
+                                    </span>
+                                  )}
+                                  {message.is_lecturer && message.class_role !== "lecturer" && (
                                     <span className={styles.lecturerTag}>Giảng viên</span>
                                   )}
                                   <time dateTime={message.created_at} title={messageTime(message.created_at, true)}>
@@ -2138,10 +2836,16 @@ export function StudyGroups({
               )}
             </div>
 
-            <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
+            <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); if (!composerLocked) void sendMessage(); }}>
               <label className="sr-only" htmlFor={`${formId}-message`}>
                 {activeRoomKind === "direct" ? "Gửi tin nhắn riêng" : "Gửi tin nhắn cho nhóm"}
               </label>
+
+              {composerLocked && (
+                <p className={styles.staffOnlyNotice} role="status">
+                  Lớp đang bật chế độ chỉ giảng viên và ban cán sự gửi tin nhắn.
+                </p>
+              )}
 
               {replyTarget && (
                 <div className={styles.replyBanner}>
@@ -2184,7 +2888,7 @@ export function StudyGroups({
                     <button
                       type="button"
                       className={styles.attachmentButton}
-                      disabled={sending}
+                      disabled={sending || composerLocked}
                       title="Đính kèm ảnh tối đa 512 KB"
                       aria-label="Đính kèm ảnh"
                       onClick={() => imagePicker.current?.click()}
@@ -2196,7 +2900,7 @@ export function StudyGroups({
                       hidden
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
-                      disabled={sending}
+                      disabled={sending || composerLocked}
                       onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
                         event.currentTarget.value = "";
@@ -2207,7 +2911,7 @@ export function StudyGroups({
                       type="button"
                       className={styles.attachmentButton}
                       aria-expanded={emojiOpen}
-                      disabled={sending}
+                      disabled={sending || composerLocked}
                       title="Sticker và emoji"
                       aria-label="Sticker và emoji"
                       onClick={() => setEmojiOpen((open) => !open)}
@@ -2217,7 +2921,7 @@ export function StudyGroups({
                     <button
                       type="button"
                       className={`${styles.attachmentButton} ${styles.mathButton}`}
-                      disabled={sending}
+                      disabled={sending || composerLocked}
                       title="Chèn công thức toán ($...$)"
                       aria-label="Chèn công thức toán"
                       onClick={insertQuickMath}
@@ -2242,7 +2946,7 @@ export function StudyGroups({
                       updateMentionFromField(event.currentTarget.value, event.currentTarget.selectionStart ?? 0);
                     }}
                     aria-describedby={`${formId}-message-hint`}
-                    disabled={sending}
+                    disabled={sending || composerLocked}
                     onPaste={(event) => {
                       const file = Array.from(event.clipboardData.files).find((item) => item.type.startsWith("image/"));
                       if (!file) return;
@@ -2283,7 +2987,7 @@ export function StudyGroups({
                       }
                     }}
                   />
-                  <button type="submit" className={styles.sendButton} disabled={sending || (!draft.trim() && !image)}>
+                  <button type="submit" className={styles.sendButton} disabled={sending || composerLocked || (!draft.trim() && !image)}>
                     <PixelNavigationIcon name="send" className={styles.pixel} /> {sending ? "Đang gửi..." : "Gửi tin"}
                   </button>
                 </div>
@@ -2439,7 +3143,7 @@ export function StudyGroups({
         ) : (
           <div className={styles.welcome}>
             <button type="button" className={styles.backButton} onClick={() => setMobileRoom(false)}>
-              {sidebarMode === "direct" ? "Danh sách nhắn riêng" : "Danh sách nhóm"}
+              {sidebarMode === "direct" ? "Danh sách nhắn riêng" : sidebarMode === "classes" ? "Danh sách lớp học phần" : "Danh sách nhóm"}
             </button>
             <Image
               src={sidebarMode === "direct" ? "/stickers/steppy/static/hello.webp" : "/stickers/steppy/static/book-peek.webp"}
@@ -2452,17 +3156,26 @@ export function StudyGroups({
             <h2 id={roomTitleId}>
               {sidebarMode === "direct"
                 ? "Trao đổi riêng 1-1 với bạn học"
-                : unavailable
-                  ? "Chưa tìm thấy nhóm học này"
-                  : "Bài khó cũng dễ hơn khi có bạn học"}
+                : sidebarMode === "classes"
+                  ? "Lớp học phần của bạn"
+                  : unavailable
+                    ? "Chưa tìm thấy nhóm học này"
+                    : "Bài khó cũng dễ hơn khi có bạn học"}
             </h2>
             <p>
               {sidebarMode === "direct"
                 ? "Chọn một bạn học theo username hoặc nhấn “Nhắn riêng” trong danh sách thành viên nhóm học để bắt đầu."
-                : unavailable
-                  ? "Nhóm không có trong danh sách hiện tại. Hãy tải lại danh sách hoặc chọn một nhóm khác để tiếp tục."
-                  : "Chọn một nhóm theo môn để cùng đặt câu hỏi, chia sẻ cách giải và giữ nhịp học tập mỗi ngày."}
+                : sidebarMode === "classes"
+                  ? "Chọn một lớp học phần để trao đổi, xem thông báo của giảng viên và truy cập tài liệu theo từng tuần."
+                  : unavailable
+                    ? "Nhóm không có trong danh sách hiện tại. Hãy tải lại danh sách hoặc chọn một nhóm khác để tiếp tục."
+                    : "Chọn một nhóm theo môn để cùng đặt câu hỏi, chia sẻ cách giải và giữ nhịp học tập mỗi ngày."}
             </p>
+            {sidebarMode === "classes" && canCreateSection && (
+              <button type="button" className={styles.primaryButton} onClick={() => { setMobileRoom(false); setCreatingSection(true); }}>
+                Tạo lớp học phần mới
+              </button>
+            )}
             {sidebarMode === "groups" && (
               unavailable ? (
                 <button type="button" className={styles.primaryButton} onClick={() => { setSubject(""); setListRefresh((current) => current + 1); }}>

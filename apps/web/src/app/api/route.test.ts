@@ -1415,4 +1415,115 @@ describe("API authorization and asynchronous boundaries", () => {
       delete process.env.R2_SECRET_ACCESS_KEY;
     }
   });
+
+  it("supports course section creation, join code, members, roles, announcements, and section documents", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: [{ id, code: "MI1111" }], error: null });
+    expect((await GET(request("sections"))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_course_sections");
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id, code: "IT3011" }, error: null });
+    expect(
+      (await POST(request("sections", {
+        code: "IT3011",
+        title: "Cấu trúc dữ liệu",
+        subject: "general",
+        semester: "2026.1",
+        description: "Lớp thực hành",
+        key: id,
+      }))).status,
+    ).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_create_course_section", {
+      p_code: "IT3011",
+      p_title: "Cấu trúc dữ liệu",
+      p_subject: "general",
+      p_semester: "2026.1",
+      p_description: "Lớp thực hành",
+      p_key: id,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id, code: "IT3011" }, error: null });
+    expect((await POST(request("sections/join", { joinCode: "AB12CD34" }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_join_course_section", { p_join_code: "AB12CD34" });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { added: ["sv1"], already_enrolled: [], not_found: [] }, error: null });
+    expect(
+      (await POST(request(`sections/${id}/members`, { usernames: ["sv1"], classRole: "class_monitor" }))).status,
+    ).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_add_section_members", {
+      p_section: id,
+      p_usernames: ["sv1"],
+      p_class_role: "class_monitor",
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { user_id: id, class_role: "vice_monitor" }, error: null });
+    expect(
+      (await PATCH(new NextRequest(`http://localhost:3000/api/sections/${id}/members/${id}`, {
+        method: "PATCH",
+        headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+        body: JSON.stringify({ classRole: "vice_monitor" }),
+      }))).status,
+    ).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_set_section_member_role", {
+      p_section: id,
+      p_member_id: id,
+      p_class_role: "vice_monitor",
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id }, error: null });
+    expect(
+      (await POST(request(`sections/${id}/documents`, {
+        documentId: id,
+        weekNumber: 2,
+        tags: ["Slide"],
+        note: "Đọc trước giờ học",
+        pinned: true,
+      }))).status,
+    ).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_attach_section_document", {
+      p_section: id,
+      p_document_id: id,
+      p_week_number: 2,
+      p_tags: ["Slide"],
+      p_note: "Đọc trước giờ học",
+      p_pinned: true,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id, name: "Slide tuần 2" }, error: null });
+    expect(
+      (await PATCH(new NextRequest(`http://localhost:3000/api/sections/documents/${id}`, {
+        method: "PATCH",
+        headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Slide tuần 2",
+          weekNumber: 2,
+          tags: ["Slide", "Ôn thi"],
+          note: "Bản mới",
+          pinned: false,
+        }),
+      }))).status,
+    ).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_update_section_document", {
+      p_section_doc_id: id,
+      p_name: "Slide tuần 2",
+      p_week_number: 2,
+      p_tags: ["Slide", "Ôn thi"],
+      p_note: "Bản mới",
+      p_pinned: false,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { removed: true, file_deleted: false, storage_objects: [] }, error: null });
+    expect(
+      (await DELETE(new NextRequest(`http://localhost:3000/api/sections/documents/${id}`, {
+        method: "DELETE",
+        headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+      }))).status,
+    ).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_remove_section_document", {
+      p_section_doc_id: id,
+      p_delete_file: false,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "STAFF_ONLY_CHAT" } });
+    expect((await POST(request(`groups/${id}/messages`, { content: "Alo", key: id }))).status).toBe(403);
+  });
 });

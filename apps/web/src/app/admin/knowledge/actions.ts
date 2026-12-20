@@ -126,7 +126,7 @@ type StoredObjectRef = {
   storage_provider?: unknown;
 };
 
-async function cleanupDeletedObjects(objects: StoredObjectRef[]): Promise<void> {
+async function cleanupDeletedObjects(objects: StoredObjectRef[]): Promise<StoredObjectRef[]> {
   const r2Keys: string[] = [];
   const supabasePaths: string[] = [];
 
@@ -140,10 +140,15 @@ async function cleanupDeletedObjects(objects: StoredObjectRef[]): Promise<void> 
     }
   }
 
-  const tasks: Promise<unknown>[] = [];
+  const succeeded: StoredObjectRef[] = [];
+  const tasks: Promise<void>[] = [];
   if (r2Keys.length > 0 && isR2Configured()) {
     for (const key of r2Keys) {
-      tasks.push(deleteR2Object(key));
+      tasks.push(
+        deleteR2Object(key).then(() => {
+          succeeded.push({ storage_path: key, storage_provider: "r2" });
+        }),
+      );
     }
   }
   if (
@@ -154,7 +159,15 @@ async function cleanupDeletedObjects(objects: StoredObjectRef[]): Promise<void> 
     for (let index = 0; index < supabasePaths.length; index += 50) {
       const batch = supabasePaths.slice(index, index + 50);
       tasks.push(
-        Promise.resolve().then(() => storageAdmin().remove(batch)),
+        Promise.resolve()
+          .then(() => storageAdmin().remove(batch))
+          .then((res) => {
+            if (!res?.error) {
+              for (const key of batch) {
+                succeeded.push({ storage_path: key, storage_provider: "supabase" });
+              }
+            }
+          }),
       );
     }
   }
@@ -162,6 +175,7 @@ async function cleanupDeletedObjects(objects: StoredObjectRef[]): Promise<void> 
   if (tasks.length > 0) {
     await Promise.allSettled(tasks);
   }
+  return succeeded;
 }
 
 export async function deleteManagedDocument(
@@ -193,7 +207,14 @@ export async function deleteManagedDocument(
     : null;
   if (payload?.deleted && Array.isArray(payload.storage_objects)) {
     try {
-      await cleanupDeletedObjects(payload.storage_objects as StoredObjectRef[]);
+      const succeeded = await cleanupDeletedObjects(payload.storage_objects as StoredObjectRef[]);
+      if (succeeded.length > 0) {
+        try {
+          await session.db.rpc("app_ack_storage_deletions", { p_objects: succeeded });
+        } catch {
+          // Best-effort acknowledgement; worker sweep handles any remaining rows.
+        }
+      }
     } catch {
       // Transient storage cleanup failures must not block the completed DB deletion.
     }

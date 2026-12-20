@@ -17,7 +17,7 @@ site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://localhost:3000/auth/confirm", "http://127.0.0.1:3000/auth/callback", "http://127.0.0.1:3000/auth/confirm"]
 
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = true
 
 [storage]

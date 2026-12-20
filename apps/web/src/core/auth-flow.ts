@@ -44,6 +44,14 @@ export function rootAuthRedirectPath(url: URL): string | null {
   return null;
 }
 
+export function authenticatedGuestRedirectPath(url: URL): "/study" | null {
+  if (url.pathname === "/") return "/study";
+  if (url.pathname === "/auth" && url.searchParams.get("mode") !== "reset") {
+    return "/study";
+  }
+  return null;
+}
+
 export function isPkceVerifierError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };

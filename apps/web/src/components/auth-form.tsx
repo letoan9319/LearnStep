@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { browserClient, isConfigured } from "@/core/supabase-browser";
 import { authErrorMessage } from "@/core/auth-errors";
@@ -13,6 +13,7 @@ import { LearningScene } from "./learning-scene";
 import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-provider";
 import { PasswordField } from "./password-field";
+import { GuestSessionRedirect } from "./guest-session-redirect";
 
 export type AuthMode = "login" | "signup" | "forgot" | "reset";
 
@@ -30,7 +31,6 @@ function parseMode(raw: string | null): AuthMode {
 
 export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
   const params = useSearchParams();
-  const router = useRouter();
   const urlMode = params.get("mode");
   const [mode, setMode] = useState<AuthMode>(
     initialMode ?? parseMode(urlMode),
@@ -81,6 +81,7 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
     setBusy(true);
     setNotice("");
     setNoticeType("success");
+    let redirecting = false;
     try {
       const db = browserClient();
       const origin = window.location.origin;
@@ -96,8 +97,8 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
         setConfirmPassword("");
         const outcome = resolveSignupOutcome(data, trimmedEmail);
         if (outcome.action === "redirect_onboarding") {
-          router.replace("/onboarding");
-          router.refresh();
+          redirecting = true;
+          window.location.replace("/onboarding");
           return;
         }
         setMode("login");
@@ -116,22 +117,22 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
         if (error) throw error;
         setPassword("");
         setConfirmPassword("");
-        router.replace("/study");
-        router.refresh();
+        redirecting = true;
+        window.location.replace("/study");
       } else {
         const { error } = await db.auth.signInWithPassword({
           email: trimmedEmail,
           password,
         });
         if (error) throw error;
-        router.replace("/study");
-        router.refresh();
+        redirecting = true;
+        window.location.replace("/study");
       }
     } catch (error) {
       setNoticeType("error");
       setNotice(authErrorMessage(error));
     } finally {
-      setBusy(false);
+      if (!redirecting) setBusy(false);
     }
   }
 
@@ -145,6 +146,7 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
 
   return (
     <main className="auth-shell">
+      <GuestSessionRedirect disabled={mode === "reset" || urlMode === "reset"} />
       <header className="auth-header">
         <Link
           href="/"

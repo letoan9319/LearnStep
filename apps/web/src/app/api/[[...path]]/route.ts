@@ -38,6 +38,17 @@ import { checkMutationRequest, readJsonBody, RequestError } from "@/core/request
 import { appRoles, extractRoleNames, resolveUserPermissions } from "@/core/roles";
 import type { AiQuota } from "@/core/types";
 import {
+  addSectionMembersSchema,
+  attachSectionDocSchema,
+  createSectionSchema,
+  joinSectionSchema,
+  sectionAnnouncementSchema,
+  setSectionRoleSchema,
+  updateSectionDocSchema,
+  updateSectionSchema,
+} from "@/core/course-sections";
+import {
+  documentSubjectSchema,
   fileTypeMime,
   isImageFileType,
   isQuestionImageName,
@@ -100,6 +111,10 @@ const failures: Record<string, [number, string]> = {
   GROUP_FULL: [409, "Nhóm học đã đủ thành viên."],
   GROUP_OWNER: [409, "Chủ nhóm không thể rời nhóm học."],
   PIN_LIMIT: [409, "Mỗi nhóm chỉ ghim tối đa 5 tin nhắn. Hãy bỏ ghim một tin cũ trước."],
+  STAFF_ONLY_CHAT: [403, "Lớp học phần hiện chỉ cho phép giảng viên và ban cán sự gửi tin nhắn."],
+  JOIN_CODE_DISABLED: [403, "Mã tham gia lớp học phần hiện đang tạm khóa."],
+  INVALID_JOIN_CODE: [404, "Không tìm thấy lớp học phần với mã tham gia này."],
+  SECTION_FULL: [409, "Lớp học phần đã đạt giới hạn 200 thành viên."],
   LAST_ADMIN: [409, "Không thể thu hồi quyền của quản trị viên cuối cùng."],
   INVALID_INPUT: [400, "Dữ liệu quản trị không hợp lệ."],
   STORAGE_QUOTA_REACHED: [
@@ -649,11 +664,167 @@ async function handle(request: NextRequest) {
         return json({ ok: true });
       }
     }
+    if (resource === "sections") {
+      if (method === "GET" && parts.length === 1) {
+        const { data, error } = await db.rpc("app_list_course_sections");
+        checkCommunity(error);
+        return json(data ?? []);
+      }
+      if (method === "POST" && parts.length === 1) {
+        const value = createSectionSchema.parse(await body());
+        const { data, error } = await db.rpc("app_create_course_section", {
+          p_code: value.code,
+          p_title: value.title,
+          p_subject: value.subject,
+          p_semester: value.semester,
+          p_description: value.description,
+          p_key: value.key,
+        });
+        checkCommunity(error);
+        return json(data, 201);
+      }
+      if (method === "POST" && rawId === "join" && parts.length === 2) {
+        const value = joinSectionSchema.parse(await body());
+        const { data, error } = await db.rpc("app_join_course_section", {
+          p_join_code: value.joinCode,
+        });
+        checkCommunity(error);
+        return json(data);
+      }
+      if (rawId === "documents") {
+        if (method === "GET" && parts.length === 2) {
+          const sectionParam = request.nextUrl.searchParams.get("sectionId");
+          const { data, error } = await db.rpc("app_list_section_documents", {
+            p_section: sectionParam ? uuid.parse(sectionParam) : null,
+          });
+          checkCommunity(error);
+          return json(data ?? []);
+        }
+        if (method === "PATCH" && action && parts.length === 3) {
+          const linkId = uuid.parse(action);
+          const value = updateSectionDocSchema.parse(await body());
+          const { data, error } = await db.rpc("app_update_section_document", {
+            p_section_doc_id: linkId,
+            p_name: value.name,
+            p_week_number: value.weekNumber ?? null,
+            p_tags: value.tags ?? [],
+            p_note: value.note ?? "",
+            p_pinned: value.pinned ?? false,
+          });
+          checkCommunity(error);
+          return json(data);
+        }
+        if (method === "DELETE" && action && parts.length === 3) {
+          const linkId = uuid.parse(action);
+          const deleteFile = request.nextUrl.searchParams.get("deleteFile") === "1";
+          const { data, error } = await db.rpc("app_remove_section_document", {
+            p_section_doc_id: linkId,
+            p_delete_file: deleteFile,
+          });
+          checkCommunity(error);
+          const payload = data && typeof data === "object"
+            ? (data as { removed?: boolean; file_deleted?: boolean; storage_objects?: { storage_path?: string; storage_provider?: string }[] })
+            : null;
+          if (payload?.file_deleted && Array.isArray(payload.storage_objects) && payload.storage_objects.length > 0) {
+            await cleanupSectionStorageObjects(db, payload.storage_objects);
+          }
+          return json({
+            removed: Boolean(payload?.removed),
+            fileDeleted: Boolean(payload?.file_deleted),
+          });
+        }
+      }
+      if (rawId && parts.length === 2 && method === "PATCH") {
+        const sectionId = uuid.parse(rawId);
+        const value = updateSectionSchema.parse(await body());
+        const { data, error } = await db.rpc("app_update_course_section", {
+          p_section: sectionId,
+          p_code: value.code,
+          p_title: value.title,
+          p_subject: value.subject,
+          p_semester: value.semester,
+          p_description: value.description,
+          p_join_code_enabled: value.joinCodeEnabled,
+          p_only_staff_can_post: value.onlyStaffCanPost,
+          p_regenerate_code: value.regenerateCode ?? false,
+        });
+        checkCommunity(error);
+        return json(data);
+      }
+      if (rawId && parts.length === 2 && method === "DELETE") {
+        const sectionId = uuid.parse(rawId);
+        const { data, error } = await db.rpc("app_delete_course_section", {
+          p_section: sectionId,
+        });
+        checkCommunity(error);
+        return json({ deleted: Boolean(data) });
+      }
+      if (rawId && action === "members") {
+        const sectionId = uuid.parse(rawId);
+        if (parts.length === 3 && method === "POST") {
+          const value = addSectionMembersSchema.parse(await body());
+          const { data, error } = await db.rpc("app_add_section_members", {
+            p_section: sectionId,
+            p_usernames: value.usernames,
+            p_class_role: value.classRole ?? "student",
+          });
+          checkCommunity(error);
+          return json(data, 201);
+        }
+        if (parts.length === 4 && method === "PATCH") {
+          const memberId = uuid.parse(parts[3]);
+          const value = setSectionRoleSchema.parse(await body());
+          const { data, error } = await db.rpc("app_set_section_member_role", {
+            p_section: sectionId,
+            p_member_id: memberId,
+            p_class_role: value.classRole,
+          });
+          checkCommunity(error);
+          return json(data);
+        }
+        if (parts.length === 4 && method === "DELETE") {
+          const memberId = uuid.parse(parts[3]);
+          const { data, error } = await db.rpc("app_remove_section_member", {
+            p_section: sectionId,
+            p_member_id: memberId,
+          });
+          checkCommunity(error);
+          return json(data);
+        }
+      }
+      if (rawId && action === "announcements" && parts.length === 3 && method === "POST") {
+        const sectionId = uuid.parse(rawId);
+        const value = sectionAnnouncementSchema.parse(await body());
+        const { data, error } = await db.rpc("app_post_section_announcement", {
+          p_section: sectionId,
+          p_title: value.title,
+          p_content: value.content,
+          p_key: value.key,
+        });
+        checkCommunity(error);
+        return json(data, 201);
+      }
+      if (rawId && action === "documents" && parts.length === 3 && method === "POST") {
+        const sectionId = uuid.parse(rawId);
+        const value = attachSectionDocSchema.parse(await body());
+        const { data, error } = await db.rpc("app_attach_section_document", {
+          p_section: sectionId,
+          p_document_id: value.documentId,
+          p_week_number: value.weekNumber ?? null,
+          p_tags: value.tags ?? [],
+          p_note: value.note ?? "",
+          p_pinned: value.pinned ?? false,
+        });
+        checkCommunity(error);
+        return json(data, 201);
+      }
+      throw new ApiError(404, "Không tìm thấy API.");
+    }
     if (resource === "groups") {
       if (method === "GET" && parts.length === 1) {
         const subject = request.nextUrl.searchParams.get("subject");
         const { data, error } = await db.rpc("app_list_groups", {
-          p_subject: subject === null ? null : subjectSchema.parse(subject),
+          p_subject: subject === null ? null : documentSubjectSchema.parse(subject),
         });
         checkCommunity(error);
         return json((data ?? []).map((group: { owner_id: string }) => ({ ...group, owned: group.owner_id === user.id })));
@@ -1561,6 +1732,62 @@ async function rateLimitResponse(
     429,
     headers,
   );
+}
+
+async function cleanupSectionStorageObjects(
+  db: Awaited<ReturnType<typeof sessionClient>>,
+  objects: { storage_path?: string; storage_provider?: string }[],
+) {
+  const succeeded: { storage_path: string; storage_provider: "r2" | "supabase" }[] = [];
+  const supabasePaths: string[] = [];
+  const tasks: Promise<void>[] = [];
+
+  for (const item of objects) {
+    const key = typeof item.storage_path === "string" ? item.storage_path.trim() : "";
+    if (!key) continue;
+    if (item.storage_provider === "r2") {
+      if (!isR2Configured()) continue;
+      tasks.push(
+        deleteR2Object(key).then(() => {
+          succeeded.push({ storage_path: key, storage_provider: "r2" });
+        }),
+      );
+    } else {
+      supabasePaths.push(key);
+    }
+  }
+
+  if (
+    supabasePaths.length > 0 &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL
+  ) {
+    for (let index = 0; index < supabasePaths.length; index += 50) {
+      const batch = supabasePaths.slice(index, index + 50);
+      tasks.push(
+        Promise.resolve()
+          .then(() => storageAdmin().remove(batch))
+          .then((res) => {
+            if (!res?.error) {
+              for (const key of batch) {
+                succeeded.push({ storage_path: key, storage_provider: "supabase" });
+              }
+            }
+          }),
+      );
+    }
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+  if (succeeded.length > 0) {
+    try {
+      await db.rpc("app_ack_storage_deletions", { p_objects: succeeded });
+    } catch {
+      // Best-effort ack; worker sweep cleans any unacknowledged rows.
+    }
+  }
 }
 
 async function consumeR2Op(kind: "class_a" | "class_b", count = 1) {

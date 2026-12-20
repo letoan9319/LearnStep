@@ -7,13 +7,13 @@ export type StudyDocument = {
   status: string;
   error: string | null;
   created_at: string;
-  scope?: "personal" | "knowledge";
+  scope?: "personal" | "knowledge" | "course";
   description?: string;
   page_count?: number | null;
   managed?: boolean;
 };
 export type DocumentDetail = StudyDocument & {
-  scope: "personal" | "knowledge";
+  scope: "personal" | "knowledge" | "course";
   requested_chunk_available: boolean;
   can_view_ocr: boolean;
   excerpt: { id?: string; content?: string; page: number | null; section: string | null; paragraph: number | null } | null;
