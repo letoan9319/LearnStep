@@ -525,6 +525,49 @@ describe("API authorization and asynchronous boundaries", () => {
       p_key: id,
     });
   });
+  it("sets p_skip_quota on verified structured study prompts and serves learning insights", async () => {
+    const structuredQuestion = "Soạn 3 thẻ ghi nhớ về \"Đạo hàm\".\nThẻ 1:\nHỏi: a\nĐáp: b";
+    mocks.rpc.mockResolvedValueOnce({
+      data: { id, status: "queued" },
+      error: null,
+    });
+    const structuredRes = await POST(
+      request(`conversations/${id}/messages`, {
+        key: id,
+        question: structuredQuestion,
+        documentIds: [id],
+        structured: true,
+      }),
+    );
+    expect(structuredRes.status).toBe(202);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_send_message", {
+      p_conversation: id,
+      p_question: structuredQuestion,
+      p_documents: [id],
+      p_key: id,
+      p_subject: null,
+      p_mode: "documents",
+      p_skip_quota: true,
+    });
+
+    const insightsPayload = {
+      today: "2026-12-21",
+      progress: [],
+      practice_mistakes: [],
+      course_mistakes: [],
+      weak_cards: [],
+      card_forecast_7d: [],
+      card_totals: { total: 0, due: 0, learned: 0, avg_stability: 0 },
+    };
+    mocks.rpc.mockResolvedValueOnce({ data: insightsPayload, error: null });
+    const insightsRes = await GET(request("insights"));
+    expect(insightsRes.status).toBe(200);
+    expect(await insightsRes.json()).toEqual(insightsPayload);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_learning_insights");
+
+    mocks.getUser.mockResolvedValueOnce({ data: { user: null } });
+    expect((await GET(request("insights"))).status).toBe(401);
+  });
   it("maps offline and quota errors without leaking database details", async () => {
     mocks.rpc.mockResolvedValue({
       data: null,
@@ -1041,26 +1084,12 @@ describe("API authorization and asynchronous boundaries", () => {
       p_theme: "light",
     });
 
-    mocks.rpc
-      .mockResolvedValueOnce({ data: null, error: { message: "RATE_LIMIT_BURST" } })
-      .mockResolvedValueOnce({
-        data: {
-          exempt: false,
-          limited: true,
-          blocked_by: "burst",
-          retry_after_seconds: 4,
-          timezone: "Asia/Ho_Chi_Minh",
-          burst: { used: 1, limit: 1, remaining: 0, window_seconds: 5, reset_at: null },
-          window_5h: { used: 1, limit: 50, remaining: 49, window_seconds: 18000, reset_at: null },
-          daily: { used: 1, limit: 100, remaining: 99, reset_at: null },
-        },
-        error: null,
-      });
-    const burstRes = await POST(
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "VIDEO_BUSY" } });
+    const busyRes = await POST(
       request("studio/video", { topic: "Tích phân", key: id }),
     );
-    expect(burstRes.status).toBe(429);
-    expect((await burstRes.json()).code).toBe("RATE_LIMIT_BURST");
+    expect(busyRes.status).toBe(409);
+    expect((await busyRes.json()).code).toBe("VIDEO_BUSY");
 
     // Large flashcard batch > 16 KB passes body limit cleanly.
     const cards = Array.from({ length: 30 }, (_, idx) => ({

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cardStage, gradeLabels, intervalLabel, nextReview, type Grade, type StudyCard } from "@/core/study-cards";
+import {
+  cardStage, gradeLabels, intervalLabel, nextFsrsReview, type Grade, type StudyCard,
+} from "@/core/study-cards";
 import { FlashcardBoard, type FlashcardItem } from "./flashcard-board";
 import styles from "./card-review.module.css";
 
@@ -89,7 +91,7 @@ export function CardReview({ cards, title, onClose }: {
     ? grades.map((grade, idx) => ({
       grade,
       label: gradeLabels[grade],
-      hint: intervalLabel(nextReview(current.card.box, grade).days),
+      hint: intervalLabel(nextFsrsReview(current.card, grade).days),
       keyHint: String(idx + 1),
     }))
     : undefined;

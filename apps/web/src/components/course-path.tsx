@@ -10,6 +10,7 @@ import {
 } from "@/core/course";
 import type { Source } from "@/core/types";
 import { subjects, type Subject } from "@/core/validation";
+import { ExamNavigator } from "./exam-navigator";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
@@ -193,6 +194,9 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [quizError, setQuizError] = useState("");
   const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const [flagged, setFlagged] = useState<number[]>([]);
+  const [timerMinutes, setTimerMinutes] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [result, setResult] = useState<ExamQuizResult | null>(null);
   const [examModalOpen, setExamModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -249,11 +253,34 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     page: source.page, section: null, paragraph: null, chunk_id: source.chunk_id,
   }));
 
+  useEffect(() => {
+    if (!examModalOpen || result || timerMinutes <= 0 || remainingSeconds === null || remainingSeconds <= 0) return;
+    const tick = window.setInterval(() => {
+      setRemainingSeconds(current => (current === null ? null : Math.max(0, current - 1)));
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [examModalOpen, result, timerMinutes, remainingSeconds]);
+
+  const changeTimerMinutes = (minutes: number) => {
+    setTimerMinutes(minutes);
+    setRemainingSeconds(minutes > 0 ? minutes * 60 : null);
+  };
+
+  const toggleFlag = (index: number) => {
+    setFlagged(current => current.includes(index) ? current.filter(i => i !== index) : [...current, index]);
+  };
+
+  const jumpToQuestion = (index: number) => {
+    document.getElementById(`course-q-${index}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   async function generateExam() {
     if (generatingQuiz || busy) return;
     setGeneratingQuiz(true);
     setQuizError("");
     setResult(null);
+    setFlagged([]);
+    setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : null);
     try {
       const created = await call<CourseExamSession>(`course/lessons/${lessonId}/quiz`, "POST", {}, 90000);
       setSession(created);
@@ -483,6 +510,17 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
         {session && (
           <form className={styles.modalQuizForm} onSubmit={submit}>
             {quizError && <p className={styles.error} role="alert">{quizError}</p>}
+            <ExamNavigator
+              total={session.questions.length}
+              answers={answers}
+              flagged={flagged}
+              results={result ? result.results.map(item => item.correct) : null}
+              timerMinutes={timerMinutes}
+              remainingSeconds={remainingSeconds}
+              onChangeTimerMinutes={changeTimerMinutes}
+              onJump={jumpToQuestion}
+              readOnly={Boolean(result)}
+            />
             {result && (
               <p className={styles.score} data-passed={result.passed} role="status">
                 {result.passed
@@ -493,7 +531,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
             {session.questions.map((item, index) => {
               const graded = result?.results[index];
               const chosenIndex = answers[index];
-              return <fieldset key={index} disabled={busy || Boolean(result)} data-result={graded ? (graded.correct ? "correct" : "wrong") : undefined}>
+              return <fieldset id={`course-q-${index}`} key={index} disabled={busy || Boolean(result)} data-result={graded ? (graded.correct ? "correct" : "wrong") : undefined}>
                 <legend>
                   <span>Câu {index + 1}.</span>
                   <span className={styles.difficultyBadge} data-difficulty={item.difficulty}>
@@ -501,6 +539,16 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                   </span>
                   <Markdown content={item.question} chatMath />
                 </legend>
+                {!result && (
+                  <button
+                    type="button"
+                    aria-pressed={flagged.includes(index)}
+                    onClick={() => toggleFlag(index)}
+                    style={{ justifySelf: "start", padding: "3px 10px", fontSize: "12px" }}
+                  >
+                    {flagged.includes(index) ? "Bỏ đánh dấu xem lại" : "Đánh dấu xem lại"}
+                  </button>
+                )}
                 {item.options.map((option, optionIndex) => {
                   const isAnswer = Boolean(graded && optionIndex === graded.answer);
                   const isWrongChoice = Boolean(graded && !graded.correct && chosenIndex === optionIndex);

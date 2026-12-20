@@ -1324,7 +1324,13 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
           streak={streak} streakError={streakError} quota={liveQuota} quotaError={quotaError} loading={loading} unavailable={Boolean(dataError)}
           onNewConversation={() => openConversation(null)} onLibrary={() => showLibrary("knowledge")}
           onPersonalLibrary={() => showLibrary("documents")} onHistory={focusSidebarHistory}
-          onPlans={showPlans} onConversation={openConversation} dueCards={dueCards} onReview={reviewDueCards} />}
+          onPlans={showPlans} onConversation={openConversation} dueCards={dueCards} onReview={reviewDueCards}
+          onAskMistake={(prompt, subject) => {
+            openConversation(null);
+            setSelected([]);
+            setChatSubject(subject);
+            setQuestion(prompt);
+          }} />}
         {view === "settings" && <StudySettings preferences={preferences} onChange={updatePreferences} storageAvailable={storageAvailable}
           username={username} avatar={avatar} permissions={permissions} onAvatarChange={setAvatar} />}
         {view === "groups" && (

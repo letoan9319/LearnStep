@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { GeneratedCard } from "@/core/self-study-ai";
 import {
-  cardStage, gradeLabels, intervalLabel, MAX_CARDS_PER_PLAN, nextReview, studyToday,
+  cardStage, forecastCards7Days, gradeLabels, intervalLabel, MAX_CARDS_PER_PLAN, memoryStrengthLabel,
+  nextFsrsReview, studyToday,
   type Grade, type StudyCard,
 } from "@/core/study-cards";
 import type { Subject } from "@/core/validation";
@@ -199,11 +200,20 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
     setError("");
     setNotice("");
     try {
-      const result = await call<{ box: number; due_on: string }>(`cards/${card.id}/review`, "POST", { grade });
+      const result = await call<{
+        box: number;
+        due_on: string;
+        difficulty?: number;
+        stability?: number;
+        last_interval_days?: number;
+      }>(`cards/${card.id}/review`, "POST", { grade });
       setCards(current => current.map(item => item.id === card.id ? {
         ...item,
         box: result.box,
         due_on: result.due_on,
+        difficulty: result.difficulty ?? item.difficulty,
+        stability: result.stability ?? item.stability,
+        last_interval_days: result.last_interval_days ?? item.last_interval_days,
         reviews: item.reviews + 1,
         lapses: grade === "again" ? item.lapses + 1 : item.lapses,
         last_reviewed_at: new Date().toISOString(),
@@ -252,7 +262,7 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
     back: card.back,
     badge: cardStage(card.box),
     badgeTone: card.box === 0 ? "new" : card.box >= 3 ? "learned" : "learning",
-    meta: `${dateLabel(card.due_on, today)}${card.reviews ? ` · Đã ôn ${card.reviews} lần` : ""}`,
+    meta: `${dateLabel(card.due_on, today)} · ${memoryStrengthLabel(card.stability, card.box)}${card.reviews ? ` · Đã ôn ${card.reviews} lần` : ""}`,
   }));
 
   const draftBoardItems: FlashcardItem[] = drafts.map(item => ({
@@ -265,11 +275,14 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
     selected: item.selected,
   }));
 
+  const forecast7d = forecastCards7Days(cards, today);
+  const maxForecast = Math.max(1, ...forecast7d.map(item => item.due));
+
   const savedGradeOptions = currentSaved
     ? grades.map((grade, idx) => ({
       grade,
       label: gradeLabels[grade],
-      hint: intervalLabel(nextReview(currentSaved.box, grade).days),
+      hint: intervalLabel(nextFsrsReview(currentSaved, grade).days),
       keyHint: String(idx + 1),
     }))
     : undefined;
@@ -300,6 +313,26 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
     </header>
 
     {cards.length > 0 && <progress value={learned} max={cards.length} aria-label={`Đã thuộc ${learned}/${cards.length} thẻ`} />}
+    {cards.length > 0 && (
+      <div className={styles.forecastBar} aria-label="Dự báo thẻ cần ôn 7 ngày tới">
+        <span className={styles.meta}>Dự báo ôn 7 ngày tới (FSRS):</span>
+        <div className={styles.forecastGrid}>
+          {forecast7d.map((day, idx) => {
+            const label = idx === 0 ? "Hôm nay" : day.date.slice(8) + "/" + day.date.slice(5, 7);
+            const heightPct = day.due > 0 ? Math.max(16, Math.round((day.due / maxForecast) * 100)) : 4;
+            return (
+              <div key={day.date} className={styles.forecastCol} title={`${label}: ${day.due} thẻ`}>
+                <span className={styles.forecastCount}>{day.due}</span>
+                <span className={styles.forecastTrack}>
+                  <span className={styles.forecastFill} data-empty={day.due === 0 || undefined} style={{ height: `${heightPct}%` }} />
+                </span>
+                <span className={styles.forecastLabel}>{label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    )}
 
     <StudyModal
       open={generatorOpen}

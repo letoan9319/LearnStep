@@ -254,6 +254,54 @@
   cursor: not-allowed;
 }
 
+.forecastBar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.forecastGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.forecastCol {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.forecastCount {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.forecastTrack {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 28px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--neutral-hover);
+  overflow: hidden;
+}
+.forecastFill {
+  width: 100%;
+  border-radius: 6px;
+  background: var(--primary);
+}
+.forecastFill[data-empty="true"] {
+  background: var(--line-strong);
+}
+.forecastLabel {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 @media (max-width: 660px) {
   .addGrid { grid-template-columns: minmax(0, 1fr); }
 }

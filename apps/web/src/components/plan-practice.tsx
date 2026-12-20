@@ -14,6 +14,7 @@ import {
   type StudyDifficulty,
 } from "@/core/self-study-ai";
 import { subjects, type Subject } from "@/core/validation";
+import { ExamNavigator } from "./exam-navigator";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
@@ -56,6 +57,9 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   const [now, setNow] = useState(() => Date.now());
   const [quiz, setQuiz] = useState<{ scope: string; items: QuizItem[] } | null>(null);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const [flagged, setFlagged] = useState<number[]>([]);
+  const [timerMinutes, setTimerMinutes] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [result, setResult] = useState<PracticeAttempt | null>(null);
   const [history, setHistory] = useState<PracticeAttempt[]>([]);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -77,6 +81,27 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
       .catch(() => undefined);
     return () => { active = false; };
   }, [planId, saved]);
+
+  useEffect(() => {
+    if (!quizOpen || !quiz || timerMinutes <= 0 || remainingSeconds === null || remainingSeconds <= 0) return;
+    const tick = window.setInterval(() => {
+      setRemainingSeconds(current => (current === null ? null : Math.max(0, current - 1)));
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [quizOpen, quiz, timerMinutes, remainingSeconds]);
+
+  const changeTimerMinutes = (minutes: number) => {
+    setTimerMinutes(minutes);
+    setRemainingSeconds(minutes > 0 ? minutes * 60 : null);
+  };
+
+  const toggleFlag = (index: number) => {
+    setFlagged(current => current.includes(index) ? current.filter(i => i !== index) : [...current, index]);
+  };
+
+  const jumpToQuestion = (prefix: string, index: number) => {
+    document.getElementById(`${prefix}-${index}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   async function generate() {
     if (running || !scope.trim()) return;
@@ -101,6 +126,8 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
       if (!items.length) throw new Error("Chưa tạo được câu hỏi đúng định dạng. Hãy thử lại hoặc thu hẹp phạm vi.");
       setQuiz({ scope: scope.trim(), items });
       setAnswers(items.map(() => null));
+      setFlagged([]);
+      setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : null);
       setResult(null);
       setConfigOpen(false);
       setReviewAttempt(null);
@@ -134,6 +161,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     }
     setQuiz({ ...quiz, items });
     setAnswers(current => current.filter((_, i) => i !== index));
+    setFlagged(current => current.filter(i => i !== index).map(i => (i > index ? i - 1 : i)));
   }
 
   async function submit() {
@@ -348,9 +376,18 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     >
       {quiz && (
         <div className={styles.modalContent}>
+          <ExamNavigator
+            total={quiz.items.length}
+            answers={answers}
+            flagged={flagged}
+            timerMinutes={timerMinutes}
+            remainingSeconds={remainingSeconds}
+            onChangeTimerMinutes={changeTimerMinutes}
+            onJump={idx => jumpToQuestion("practice-q", idx)}
+          />
           <p className={styles.meta}>Câu nào sai đề hoặc chưa rõ, bạn có thể bấm "Bỏ câu này" trước khi nộp.</p>
           {quiz.items.map((item, index) => (
-            <div key={index} className={styles.question} role="radiogroup" aria-label={`Câu ${index + 1}`}>
+            <div id={`practice-q-${index}`} key={index} className={styles.question} role="radiogroup" aria-label={`Câu ${index + 1}`}>
               <div className={styles.questionText}><strong>Câu {index + 1}.</strong> <Markdown content={item.question} chatMath /></div>
               {item.options.map((option, optionIndex) => (
                 <label key={optionIndex} className={styles.option}>
@@ -363,7 +400,17 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
                   <span>{letter(optionIndex)}.</span> <Markdown content={option} chatMath />
                 </label>
               ))}
-              <button type="button" className={styles.quiet} onClick={() => dropQuestion(index)}>Bỏ câu này</button>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.quiet}
+                  aria-pressed={flagged.includes(index)}
+                  onClick={() => toggleFlag(index)}
+                >
+                  {flagged.includes(index) ? "Bỏ đánh dấu xem lại" : "Đánh dấu xem lại"}
+                </button>
+                <button type="button" className={styles.quiet} onClick={() => dropQuestion(index)}>Bỏ câu này</button>
+              </div>
             </div>
           ))}
           {message && <p className={message.error ? styles.error : styles.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}

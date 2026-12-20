@@ -369,5 +369,26 @@ describe("StudyStudio", () => {
     expect(flashcardsServerlessHtml).toContain("Khó");
     const flashSubmitBtn = flashcardsServerlessHtml.match(/<button[^>]*>Tạo thẻ ghi nhớ<\/button>/)?.[0] ?? "";
     expect(flashSubmitBtn).not.toContain("disabled");
+
+    // Chat-only quota: quotaBlocked must not disable Studio flashcards or video creation.
+    const quotaBlockedFlashcards = renderToStaticMarkup(
+      <StudyStudio
+        conversationId="conv-1"
+        temporary={false}
+        selectedDocuments={[]}
+        chatSubject="calculus"
+        defaultTopic="Ý nghĩa đạo hàm"
+        workerOnline
+        localWorkerOnline
+        quotaBlocked
+        onQuotaChanged={noop}
+        onCollapse={noop}
+        initialItems={[]}
+        initialDrawer="flashcards"
+      />,
+    );
+    expect(quotaBlockedFlashcards).not.toContain("Tài khoản đang tạm chạm hạn mức AI.");
+    const qbFlashBtn = quotaBlockedFlashcards.match(/<button[^>]*>Tạo thẻ ghi nhớ<\/button>/)?.[0] ?? "";
+    expect(qbFlashBtn).not.toContain("disabled");
   });
 });

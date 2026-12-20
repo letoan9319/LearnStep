@@ -731,7 +731,7 @@ export function StudyStudio({
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  disabled={!topic.trim() || !effectiveLocalOnline || quotaBlocked || submittingVideo || hasActiveVideo}
+                  disabled={!topic.trim() || !effectiveLocalOnline || submittingVideo || hasActiveVideo}
                   onClick={() => void handleGenerateVideo()}
                 >
                   {submittingVideo ? "Đang xếp hàng…" : "Tạo video"}
@@ -740,7 +740,7 @@ export function StudyStudio({
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  disabled={!topic.trim() || !workerOnline || quotaBlocked}
+                  disabled={!topic.trim() || !workerOnline}
                   onClick={() => void handleGenerateTutor(activeDrawer)}
                 >
                   {activeDrawer === "flashcards" ? "Tạo thẻ ghi nhớ" : "Tạo bài kiểm tra"}
@@ -906,11 +906,6 @@ export function StudyStudio({
               {activeDrawer !== "video" && !workerOnline && (
                 <p className={styles.drawerError}>
                   Trợ giảng hiện chưa sẵn sàng. Vui lòng thử lại sau.
-                </p>
-              )}
-              {(activeDrawer === "video" ? effectiveLocalOnline : workerOnline) && quotaBlocked && (
-                <p className={styles.drawerError}>
-                  Tài khoản đang tạm chạm hạn mức AI. Hãy đợi lượt hồi phục rồi thử lại.
                 </p>
               )}
               {activeDrawer === "video" && hasActiveVideo && (

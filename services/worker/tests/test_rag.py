@@ -906,6 +906,12 @@ def test_structured_study_requests_skip_visuals_reasoning_and_citation_rules():
     assert is_structured_study_request(summary_prompt) is True
     assert structured_study_topic(summary_prompt) == "Giới hạn hàm số Giải tích"
 
+    mistake_prompt = (
+        'Phân tích lỗi sai học tập, môn Giải tích từ các câu làm sai dưới đây.\n'
+        'Mẫu lỗi 1:\nNhầm lẫn: Thay trực tiếp x = 0.\nKhắc phục: Kiểm tra dạng bất định.'
+    )
+    assert is_structured_study_request(mistake_prompt) is True
+
 
 def test_pipeline_chat_uses_fast_path_for_structured_study_requests(monkeypatch):
     import threading

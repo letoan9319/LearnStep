@@ -92,12 +92,17 @@ export function isStructuredStudyPrompt(question: string): boolean {
   const polishNoteFields = /(?:^|\n)\s*kết\s+quả\s*:/i.test(q);
   const summarizeNotesHeader = /^tổng\s+hợp\s+tóm\s+tắt(?=$|[^\p{L}\p{N}_])/imu.test(q);
   const summarizeNotesFields = /(?:^|\n)\s*tóm\s+tắt\s*:/i.test(q);
+  const mistakeHeader = /^phân\s+tích\s+lỗi\s+sai(?=$|[^\p{L}\p{N}_])/imu.test(q);
+  const mistakeFields =
+    /(?:^|\n)\s*mẫu\s+lỗi\s+1\s*:/i.test(q)
+    && /(?:^|\n)\s*nhầm\s+lẫn\s*:/i.test(q);
   return (
     (flashcardHeader && flashcardFields)
     || (quizHeader && quizFields)
     || (extractNotesHeader && extractNotesFields)
     || (polishNoteHeader && polishNoteFields)
     || (summarizeNotesHeader && summarizeNotesFields)
+    || (mistakeHeader && mistakeFields)
   );
 }
 
@@ -324,7 +329,7 @@ function buildSystemPrompt({
   ];
   if (structured) {
     parts.push(
-      "Tuân thủ chính xác cấu trúc mẫu và mức độ được yêu cầu trong câu hỏi (Thẻ/Hỏi/Đáp hoặc Mặt trước/Mặt sau, Câu/A-D/Đáp án/Giải thích, Ghi chú/Nội dung, hoặc Kết quả/Tóm tắt). Hãy sinh trọn bộ đầy đủ số lượng yêu cầu một cách súc tích ngay trong một lượt trả lời, không thêm lời mở đầu hay kết thúc ngoài cấu trúc, đảm bảo mọi cặp dấu $ đóng mở đầy đủ và tuyệt đối không chèn nhãn trích dẫn [Sn].",
+      "Tuân thủ chính xác cấu trúc mẫu và mức độ được yêu cầu trong câu hỏi (Thẻ/Hỏi/Đáp hoặc Mặt trước/Mặt sau, Câu/A-D/Đáp án/Giải thích, Ghi chú/Nội dung, Kết quả/Tóm tắt, hoặc Mẫu lỗi/Nhầm lẫn/Khắc phục). Hãy sinh trọn bộ đầy đủ số lượng yêu cầu một cách súc tích ngay trong một lượt trả lời, không thêm lời mở đầu hay kết thúc ngoài cấu trúc, đảm bảo mọi cặp dấu $ đóng mở đầy đủ và tuyệt đối không chèn nhãn trích dẫn [Sn].",
     );
   } else if (conceptMode) {
     parts.push(

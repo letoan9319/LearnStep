@@ -1137,6 +1137,11 @@ async function handle(request: NextRequest) {
           : null,
       });
     }
+    if (resource === "insights" && method === "GET" && parts.length === 1) {
+      const { data, error } = await db.rpc("app_learning_insights");
+      checkCourse(error, "Phân tích học tập");
+      return json(data);
+    }
     if (resource === "quota" && method === "GET" && parts.length === 1) {
       const { data, error } = await db.rpc("app_get_ai_quota");
       if (error && ["PGRST202", "PGRST205", "42P01", "42883"].includes(error.code || "")) {
@@ -1413,7 +1418,8 @@ async function handle(request: NextRequest) {
           }
           const retrievalMode = value.mode === "search" ? "search" : value.documentIds.length ? "documents" : "library";
           const directConfigured = isDirectDeployConfigured();
-          const isStructured = Boolean(value.structured) || isStructuredStudyPrompt(value.question);
+          const promptIsStructured = isStructuredStudyPrompt(value.question);
+          const isStructured = Boolean(value.structured) || promptIsStructured;
           let useDirectServerless =
             Boolean(value.image) || (directConfigured && isStructured);
           if (!useDirectServerless && directConfigured) {
@@ -1438,6 +1444,7 @@ async function handle(request: NextRequest) {
               p_mode: retrievalMode,
               p_subject: value.subject ?? null,
               p_has_image: Boolean(value.image),
+              ...(promptIsStructured ? { p_skip_quota: true } : {}),
               ...(value.image
                 ? {
                     p_image_base64: value.image.base64,
@@ -1513,8 +1520,9 @@ async function handle(request: NextRequest) {
             p_question: value.question,
             p_documents: value.documentIds,
             p_key: value.key,
-            ...(value.subject ? { p_subject: value.subject } : {}),
-            ...(value.subject || retrievalMode !== "documents" ? { p_mode: retrievalMode } : {}),
+            ...(value.subject || promptIsStructured ? { p_subject: value.subject ?? null } : {}),
+            ...(value.subject || retrievalMode !== "documents" || promptIsStructured ? { p_mode: retrievalMode } : {}),
+            ...(promptIsStructured ? { p_skip_quota: true } : {}),
           });
           if (error) {
             const limited = await rateLimitResponse(db, error);

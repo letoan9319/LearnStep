@@ -7,6 +7,7 @@ import type { AiQuota, Conversation, StudyDocument, StudyStreak } from "@/core/t
 import { normalizeSearch } from "@/core/document-catalog";
 import { subjects, statuses } from "@/core/validation";
 import { AiQuotaBar } from "./ai-quota-bar";
+import { LearningInsightsPanel } from "./learning-insights-panel";
 import { StudyStreakCard } from "./study-streak";
 import { SelectField } from "./select-field";
 import styles from "./study-overview.module.css";
@@ -21,10 +22,11 @@ const subjectOptions = [
 ];
 
 export function StudyOverview({ username, documents, conversations, streak, streakError, quota = null, quotaError = "", loading, unavailable,
-  onNewConversation, onLibrary, onPersonalLibrary, onHistory, onPlans, onConversation, dueCards = null, onReview }: {
+  onNewConversation, onLibrary, onPersonalLibrary, onHistory, onPlans, onConversation, dueCards = null, onReview, onAskMistake }: {
   /** Study cards due today across self-study plans; null while unknown. */
   dueCards?: number | null;
   onReview?: () => void;
+  onAskMistake?: (prompt: string, subject: keyof typeof subjects) => void;
   username: string;
   documents: StudyDocument[];
   conversations: Conversation[];
@@ -154,6 +156,7 @@ export function StudyOverview({ username, documents, conversations, streak, stre
                       </div>}
             </section>
           </div>
+          <LearningInsightsPanel onOpenPlans={onPlans} onAskMistake={onAskMistake} />
         </div>
 
         <aside className={styles.sideColumn} aria-label="Tiến độ và kế hoạch">

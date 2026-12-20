@@ -141,7 +141,7 @@ export function AiQuotaBar({
       <div
         className={styles.inlineStrip}
         data-severity={overallSeverity}
-        aria-label="Hạn mức yêu cầu AI"
+        aria-label="Hạn mức Chat AI"
       >
         <div className={styles.inlineMain}>
           {live && (
@@ -239,7 +239,7 @@ export function AiQuotaBar({
     return (
       <section className={styles.card} aria-labelledby="overview-ai-quota">
         <div className={styles.header}>
-          <h2 id="overview-ai-quota">Hạn mức AI</h2>
+          <h2 id="overview-ai-quota">Hạn mức Chat AI</h2>
           <span className={styles.badge} data-severity={overallSeverity}>
             {badgeText}
           </span>
@@ -252,7 +252,7 @@ export function AiQuotaBar({
   return (
     <div className={styles.popoverContent}>
       <div className={styles.header}>
-        <strong>Hạn mức sử dụng AI</strong>
+        <strong>Hạn mức Chat AI</strong>
         <span className={styles.badge} data-severity={overallSeverity}>
           {badgeText}
         </span>

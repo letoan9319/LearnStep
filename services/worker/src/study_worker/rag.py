@@ -299,6 +299,7 @@ _STRUCTURED_QUIZ_RE = re.compile(r"^\s*Soạn\s+\d+\s+câu\s+trắc\s+nghiệm\b
 _STRUCTURED_NOTES_RE = re.compile(r"^\s*Soạn\s+\d+\s+ghi\s+chú\b", re.IGNORECASE)
 _STRUCTURED_POLISH_NOTE_RE = re.compile(r"^\s*Chuốt\s+ghi\s+chú\b", re.IGNORECASE)
 _STRUCTURED_SUMMARY_RE = re.compile(r"^\s*Tổng\s+hợp\s+tóm\s+tắt\b", re.IGNORECASE)
+_STRUCTURED_MISTAKE_RE = re.compile(r"^\s*Phân\s+tích\s+lỗi\s+sai\b", re.IGNORECASE)
 _STRUCTURED_SCOPE_RE = re.compile(
     r'\b(?:về|cho\s+chủ\s+đề)\s+"([^\n]+?)"(?:\s*,\s*môn\s+([^\n,.]+?)(?=\s+(?:từ|dựa)\b|[,.]|$))?',
     re.IGNORECASE,
@@ -307,7 +308,7 @@ _STRUCTURED_DIFFICULTY_RE = re.compile(r"\bMức\s+độ\s*:\s*(Dễ|Trung\s+bì
 
 
 def is_structured_study_request(question):
-    """Return True for fixed-template self-study flashcard, quiz, note, or summary prompts."""
+    """Return True for fixed-template self-study flashcard, quiz, note, summary, or mistake-analysis prompts."""
     text = (question or "").strip()
     if _STRUCTURED_FLASHCARD_RE.match(text):
         return (
@@ -329,6 +330,11 @@ def is_structured_study_request(question):
         return re.search(r"(?m)^\s*Kết\s+quả\s*:", text) is not None
     if _STRUCTURED_SUMMARY_RE.match(text):
         return re.search(r"(?m)^\s*Tóm\s+tắt\s*:", text) is not None
+    if _STRUCTURED_MISTAKE_RE.match(text):
+        return (
+            re.search(r"(?m)^\s*Mẫu\s+lỗi\s+1\s*:", text) is not None
+            and re.search(r"(?m)^\s*Nhầm\s+lẫn\s*:", text) is not None
+        )
     return False
 
 

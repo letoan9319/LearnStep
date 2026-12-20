@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { addCardsSchema, cardStage, intervalLabel, nextReview, studyToday } from "./study-cards";
+import {
+  addCardsSchema, cardStage, forecastCards7Days, fsrsRetrievability, intervalLabel,
+  memoryStrengthLabel, nextFsrsReview, nextReview, studyToday,
+} from "./study-cards";
 
 describe("study card scheduling", () => {
   it("matches the Leitner rules in app_review_card", () => {
@@ -32,5 +35,44 @@ describe("study card scheduling", () => {
     expect(addCardsSchema.safeParse({ plan, cards: [{ ...card, front: " " }] }).success).toBe(false);
     expect(addCardsSchema.safeParse({ plan, cards: Array.from({ length: 51 }, () => card) }).success).toBe(false);
     expect(addCardsSchema.safeParse({ plan, cards: [card], userId: plan }).success).toBe(false);
+  });
+
+  it("schedules FSRS DSR reviews with stability growth, lapse decay, and 7-day forecast", () => {
+    const now = new Date("2026-12-21T03:00:00Z");
+    const fresh = { box: 0, reviews: 0, difficulty: 5, stability: 0, last_reviewed_at: null };
+    expect(nextFsrsReview(fresh, "again", now)).toMatchObject({ box: 1, days: 0, stability: 0.5 });
+    expect(nextFsrsReview(fresh, "hard", now)).toMatchObject({ box: 1, days: 1, stability: 1.2 });
+    expect(nextFsrsReview(fresh, "good", now)).toMatchObject({ box: 2, days: 3, stability: 3 });
+
+    const mature = {
+      box: 3,
+      reviews: 4,
+      difficulty: 4.5,
+      stability: 10,
+      last_reviewed_at: new Date("2026-12-11T03:00:00Z").toISOString(),
+    };
+    const r = fsrsRetrievability(10, 10);
+    expect(r).toBeCloseTo(0.9, 2);
+    const goodNext = nextFsrsReview(mature, "good", now);
+    expect(goodNext.stability).toBeGreaterThan(mature.stability);
+    expect(goodNext.difficulty).toBeLessThan(mature.difficulty);
+    const againNext = nextFsrsReview(mature, "again", now);
+    expect(againNext.stability).toBeLessThan(mature.stability);
+    expect(againNext.days).toBe(0);
+    expect(againNext.difficulty).toBeGreaterThan(mature.difficulty);
+
+    const forecast = forecastCards7Days(
+      [
+        { due_on: "2026-12-19" },
+        { due_on: "2026-12-21" },
+        { due_on: "2026-12-23" },
+        { due_on: "2026-12-29" },
+      ],
+      "2026-12-21",
+    );
+    expect(forecast).toHaveLength(7);
+    expect(forecast[0]).toEqual({ date: "2026-12-21", due: 2 });
+    expect(forecast[2]).toEqual({ date: "2026-12-23", due: 1 });
+    expect(memoryStrengthLabel(12, 3)).toContain("12 ngày");
   });
 });
