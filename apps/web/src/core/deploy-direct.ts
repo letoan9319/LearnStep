@@ -84,7 +84,21 @@ export function isStructuredStudyPrompt(question: string): boolean {
   const quizFields =
     /(?:^|\n)\s*đáp án(?:\s+đúng)?\s*:/i.test(q)
     || (/(?:^|\n)\s*A\.\s+/m.test(q) && /(?:^|\n)\s*B\.\s+/m.test(q));
-  return (flashcardHeader && flashcardFields) || (quizHeader && quizFields);
+  const extractNotesHeader = /^(?:soạn|tạo)\s+\d+\s+ghi\s+chú(?=$|[^\p{L}\p{N}_])/imu.test(q);
+  const extractNotesFields =
+    /(?:^|\n)\s*ghi\s+chú\s+1\s*:/i.test(q)
+    && /(?:^|\n)\s*nội\s+dung\s*:/i.test(q);
+  const polishNoteHeader = /^chuốt\s+ghi\s+chú(?=$|[^\p{L}\p{N}_])/imu.test(q);
+  const polishNoteFields = /(?:^|\n)\s*kết\s+quả\s*:/i.test(q);
+  const summarizeNotesHeader = /^tổng\s+hợp\s+tóm\s+tắt(?=$|[^\p{L}\p{N}_])/imu.test(q);
+  const summarizeNotesFields = /(?:^|\n)\s*tóm\s+tắt\s*:/i.test(q);
+  return (
+    (flashcardHeader && flashcardFields)
+    || (quizHeader && quizFields)
+    || (extractNotesHeader && extractNotesFields)
+    || (polishNoteHeader && polishNoteFields)
+    || (summarizeNotesHeader && summarizeNotesFields)
+  );
 }
 
 export function detectStructuredDifficulty(question: string): "easy" | "medium" | "hard" {
@@ -310,7 +324,7 @@ function buildSystemPrompt({
   ];
   if (structured) {
     parts.push(
-      "Tuân thủ chính xác cấu trúc mẫu và mức độ được yêu cầu trong câu hỏi (Thẻ/Hỏi/Đáp hoặc Mặt trước/Mặt sau, hoặc Câu/A-D/Đáp án/Giải thích). Hãy sinh trọn bộ đầy đủ số lượng yêu cầu một cách súc tích ngay trong một lượt trả lời, không thêm lời mở đầu hay kết thúc ngoài cấu trúc, đảm bảo mọi cặp dấu $ đóng mở đầy đủ và tuyệt đối không chèn nhãn trích dẫn [Sn].",
+      "Tuân thủ chính xác cấu trúc mẫu và mức độ được yêu cầu trong câu hỏi (Thẻ/Hỏi/Đáp hoặc Mặt trước/Mặt sau, Câu/A-D/Đáp án/Giải thích, Ghi chú/Nội dung, hoặc Kết quả/Tóm tắt). Hãy sinh trọn bộ đầy đủ số lượng yêu cầu một cách súc tích ngay trong một lượt trả lời, không thêm lời mở đầu hay kết thúc ngoài cấu trúc, đảm bảo mọi cặp dấu $ đóng mở đầy đủ và tuyệt đối không chèn nhãn trích dẫn [Sn].",
     );
   } else if (conceptMode) {
     parts.push(

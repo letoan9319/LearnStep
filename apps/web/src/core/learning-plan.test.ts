@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays, contentFromTemplate, emptyPlanContent, findChapterByTopic, hasUnsavedDocuments, isValidChapterTopic,
-  learningPlanSchema, lessons, localDate, parseNoteSource, planProgress, planTemplates, reviewStatus, selfStudySteps,
+  learningPlanSchema, lessons, localDate, MAX_NOTE_LENGTH, MAX_PLAN_JSON_BYTES, MAX_PLAN_NOTES, MAX_SUMMARY_LENGTH,
+  parseNoteSource, planProgress, planTemplates, reviewStatus, selfStudySteps,
   selfStudyTutorPrompt, sortByReview, sortSourcesForSubject, subjectChapterTopics,
 } from "./learning-plan";
 
@@ -124,5 +125,68 @@ describe("learning plan helpers", () => {
       content: { ...emptyPlanContent, subject: "physics", topic: calcChapters[0].topic, goal: "Học vật lý" },
     });
     expect(wrongSubjectSelf.success).toBe(false);
+  });
+
+  it("enforces expanded notes and summary limits", () => {
+    expect(MAX_PLAN_NOTES).toBe(24);
+    expect(MAX_NOTE_LENGTH).toBe(1200);
+    expect(MAX_SUMMARY_LENGTH).toBe(2000);
+    expect(MAX_PLAN_JSON_BYTES).toBe(96_000);
+
+    const id = "318b12a1-0c59-45a3-bd28-5304d98b92e9";
+    const maxNotes = Array.from({ length: MAX_PLAN_NOTES }, () => ({
+      text: "a".repeat(MAX_NOTE_LENGTH),
+      source: null,
+      chunk: null,
+    }));
+    const validMax = learningPlanSchema.safeParse({
+      id,
+      mode: "guided",
+      revision: null,
+      content: {
+        ...emptyPlanContent,
+        topic: "Ôn tập",
+        goal: "Hoàn thành",
+        notes: maxNotes,
+        summary: "s".repeat(MAX_SUMMARY_LENGTH),
+      },
+    });
+    expect(validMax.success).toBe(true);
+
+    expect(learningPlanSchema.safeParse({
+      id,
+      mode: "guided",
+      revision: null,
+      content: {
+        ...emptyPlanContent,
+        topic: "Ôn tập",
+        goal: "Hoàn thành",
+        notes: [...maxNotes, { text: "thừa", source: null, chunk: null }],
+      },
+    }).success).toBe(false);
+
+    expect(learningPlanSchema.safeParse({
+      id,
+      mode: "guided",
+      revision: null,
+      content: {
+        ...emptyPlanContent,
+        topic: "Ôn tập",
+        goal: "Hoàn thành",
+        notes: [{ text: "a".repeat(MAX_NOTE_LENGTH + 1), source: null, chunk: null }],
+      },
+    }).success).toBe(false);
+
+    expect(learningPlanSchema.safeParse({
+      id,
+      mode: "guided",
+      revision: null,
+      content: {
+        ...emptyPlanContent,
+        topic: "Ôn tập",
+        goal: "Hoàn thành",
+        summary: "s".repeat(MAX_SUMMARY_LENGTH + 1),
+      },
+    }).success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { groupReactionOptions } from "@/core/group-reactions";
-import { learningPlanSchema } from "@/core/learning-plan";
+import { learningPlanSchema, MAX_PLAN_JSON_BYTES } from "@/core/learning-plan";
 import {
   assembleCourseExam,
   courseExamPrompt,
@@ -319,7 +319,17 @@ async function handle(request: NextRequest) {
     // Reviewed lectures, answered practice tests, card batches, and Studio items can exceed 16 KB JSON.
     const lessonPost = request.method === "POST"
       && /^\/api\/(?:course\/manage|practice|cards|studio\/items|studio\/[^/]+\/update)\/?$/.test(request.nextUrl.pathname);
-    const bodyLimit = imagePost ? 710_000 : chatMessagePost ? 4_600_000 : lessonPost ? LESSON_JSON_BYTES : undefined;
+    const planPost = request.method === "POST"
+      && /^\/api\/learning-plans\/?$/.test(request.nextUrl.pathname);
+    const bodyLimit = imagePost
+      ? 710_000
+      : chatMessagePost
+        ? 4_600_000
+        : lessonPost
+          ? LESSON_JSON_BYTES
+          : planPost
+            ? MAX_PLAN_JSON_BYTES
+            : undefined;
     if (request.method !== "GET") checkMutationRequest(request, bodyLimit);
     const db = await sessionClient();
     const {

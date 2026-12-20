@@ -429,8 +429,180 @@
 .plans .danger { margin-left: auto; border-color: var(--danger-line); color: var(--danger-ink); }
 .plans .danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); }
 
+.overviewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 12px;
+}
+.overviewCard {
+  display: grid;
+  align-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.overviewCardBody {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.overviewCard h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.overviewCard p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.notesSection {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(16px, 2.25vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.notesHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.notesHeader h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+.noteActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.noteActions button {
+  padding: 5px 10px;
+  font-size: .8125rem;
+}
+.noteSourceLink {
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+.modalForm {
+  display: grid;
+  gap: 12px;
+}
+.modalForm label {
+  display: grid;
+  gap: 5px;
+  font-weight: 650;
+}
+.modalForm .check,
+.modalForm .inlineToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.modalForm input:not([type="checkbox"]):not([type="radio"]),
+.modalForm textarea,
+.modalForm select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+.modalForm textarea {
+  min-height: 6.5rem;
+  resize: vertical;
+}
+.aiReviewBox {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--info-line);
+  border-radius: 12px;
+  background: var(--info-soft);
+}
+.aiReviewBox strong {
+  color: var(--info-ink);
+  font-size: .9rem;
+}
+.aiReviewContent {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.aiReviewContent p:first-child { margin-top: 0; }
+.aiReviewContent p:last-child { margin-bottom: 0; }
+.aiDraftList {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aiDraftItem {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.aiDraftItem[data-off="true"] {
+  opacity: .6;
+}
+.aiDraftPreview summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.aiControlsRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  gap: 10px;
+}
+.modalNotice {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--info-soft);
+  color: var(--info-ink);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.modalFooterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.modalFooterRow .danger {
+  margin-right: auto;
+  margin-left: 0;
+}
+
 @container (max-width: 43rem) {
-  .noteSourceGrid { grid-template-columns: minmax(0, 1fr); }
+  .noteSourceGrid,
+  .aiControlsRow { grid-template-columns: minmax(0, 1fr); }
   .plans .planTab { flex: 1 1 calc(50% - 6px); }
   .plans .card { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
   .savedTopic { grid-column: 1 / -1; }

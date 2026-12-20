@@ -18,6 +18,7 @@ import type { StudioItem, StudioItemKind } from "@/core/types";
 import { subjects, type Subject } from "@/core/validation";
 import { FlashcardBoard, type FlashcardItem } from "./flashcard-board";
 import { Markdown } from "./markdown";
+import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
 import styles from "./study-studio.module.css";
@@ -707,212 +708,20 @@ export function StudyStudio({
           </button>
         </div>
 
-        {activeDrawer && (
-          <section className={styles.drawer} aria-label="Cấu hình tạo nội dung">
-            <div className={styles.drawerHeader}>
-              <strong>
-                {activeDrawer === "video"
-                  ? "Tạo Video giải thích"
-                  : activeDrawer === "flashcards"
-                    ? "Tạo Thẻ ghi nhớ"
-                    : "Tạo Bài kiểm tra"}
-              </strong>
-              <button
-                type="button"
-                className={styles.drawerClose}
-                disabled={submittingVideo || Boolean(runningTutor)}
-                onClick={() => { setDrawerError(""); setActiveDrawer(null); }}
-              >
-                Đóng
-              </button>
-            </div>
-
-            {temporary && (
-              <p className={styles.drawerNote}>
-                Đang ở chat tạm thời: nội dung Studio sẽ được lưu vào danh sách chung của bạn.
-              </p>
-            )}
-
-            <label className={styles.field}>
-              Chủ đề hoặc câu hỏi
-              <textarea
-                value={topic}
-                maxLength={500}
-                rows={2}
-                disabled={submittingVideo || Boolean(runningTutor)}
-                placeholder="Ví dụ: Ý nghĩa hình học của đạo hàm tại một điểm"
-                onChange={(event) => {
-                  setTopic(event.target.value);
-                  setTopicTouched(true);
-                }}
-              />
-            </label>
-
-            <div className={styles.fieldRow}>
-              <label className={styles.field}>
-                Môn học
-                <select
-                  value={subject}
-                  disabled={submittingVideo || Boolean(runningTutor)}
-                  onChange={(event) => setSubject(event.target.value as Subject | "")}
-                >
-                  <option value="">Tất cả môn học</option>
-                  {Object.entries(subjects).map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-              </label>
-
-              {activeDrawer === "video" ? (
-                <label className={styles.field}>
-                  Chất lượng video
-                  <select
-                    value={quality}
-                    disabled={submittingVideo}
-                    onChange={(event) => setQuality(event.target.value as "l" | "m" | "h")}
-                  >
-                    {STUDIO_QUALITIES.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </label>
-              ) : activeDrawer === "flashcards" ? (
-                <div className={styles.field}>
-                  <label className={styles.field}>
-                    Số lượng thẻ (tối đa {MAX_STUDIO_CARDS})
-                    <input
-                      type="number"
-                      min={1}
-                      max={MAX_STUDIO_CARDS}
-                      value={cardCountInput}
-                      disabled={Boolean(runningTutor)}
-                      onChange={(event) => {
-                        const raw = event.target.value;
-                        if (raw === "") {
-                          setCardCountInput("");
-                          return;
-                        }
-                        const num = Number(raw);
-                        if (Number.isFinite(num)) {
-                          setCardCountInput(String(Math.min(MAX_STUDIO_CARDS, Math.max(0, Math.round(num)))));
-                        }
-                      }}
-                      onBlur={() => setCardCountInput(String(resolveCardTarget()))}
-                    />
-                  </label>
-                  <div className={styles.presetRow} role="group" aria-label="Chọn nhanh số lượng thẻ">
-                    {FLASHCARD_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        className={styles.presetButton}
-                        aria-pressed={resolveCardTarget() === preset}
-                        disabled={Boolean(runningTutor)}
-                        onClick={() => setCardCountInput(String(preset))}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <label className={styles.field}>
-                  Số câu hỏi
-                  <select
-                    value={quizCount}
-                    disabled={Boolean(runningTutor)}
-                    onChange={(event) => setQuizCount(Number(event.target.value))}
-                  >
-                    {[5, 10, 15, 20].map((num) => (
-                      <option key={num} value={num}>
-                        {num} câu
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-
-            {activeDrawer === "video" ? (
-              <div className={styles.fieldRow}>
-                <label className={styles.field}>
-                  Giao diện video
-                  <select
-                    value={videoTheme}
-                    disabled={submittingVideo}
-                    onChange={(event) => setVideoTheme(event.target.value as "dark" | "light")}
-                  >
-                    {STUDIO_THEMES.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className={styles.field}>
-                  Giọng đọc
-                  <select
-                    value={voice}
-                    disabled={submittingVideo}
-                    onChange={(event) => setVoice(event.target.value)}
-                  >
-                    {VIENEU_VOICES.map((item) => (
-                      <option key={item.value || "default"} value={item.value}>{item.label}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            ) : (
-              <div className={styles.field}>
-                <span>Mức độ</span>
-                <div className={styles.presetRow} role="group" aria-label="Mức độ nội dung">
-                  {STUDY_DIFFICULTIES.map((level) => (
-                    <button
-                      key={level}
-                      type="button"
-                      className={styles.presetButton}
-                      aria-pressed={difficulty === level}
-                      disabled={Boolean(runningTutor)}
-                      onClick={() => setDifficulty(level)}
-                    >
-                      {studyDifficultyLabels[level]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {activeDrawer === "video" && !effectiveLocalOnline && (
-              <p className={styles.drawerError}>
-                Tính năng tạo video hiện tạm chưa khả dụng. Vui lòng thử lại sau.
-              </p>
-            )}
-            {activeDrawer !== "video" && !workerOnline && (
-              <p className={styles.drawerError}>
-                Trợ giảng hiện chưa sẵn sàng. Vui lòng thử lại sau.
-              </p>
-            )}
-            {(activeDrawer === "video" ? effectiveLocalOnline : workerOnline) && quotaBlocked && (
-              <p className={styles.drawerError}>
-                Tài khoản đang tạm chạm hạn mức AI. Hãy đợi lượt hồi phục rồi thử lại.
-              </p>
-            )}
-            {activeDrawer === "video" && hasActiveVideo && (
-              <p className={styles.drawerNote}>
-                Bạn đang có một video đang xử lý bên dưới. Đợi hoàn tất hoặc bấm Dừng để tạo video mới.
-              </p>
-            )}
-
-            {runningTutor && (
-              <p className={styles.drawerStatus} role="status">
-                {runningTutor.retrying
-                  ? `Kết nối tạm gián đoạn, đang thử lại (${tutorElapsed}s)…`
-                  : runningTutor.kind === "flashcards"
-                    ? `Đang tạo thẻ ghi nhớ… ${Math.min(runningTutor.targetCount, runningTutor.completedCount + runningTutor.drafted)}/${runningTutor.targetCount} thẻ · ${tutorElapsed}s`
-                    : `Đang tạo bài kiểm tra… ${tutorElapsed}s${runningTutor.drafted > 0 ? ` (${runningTutor.drafted})` : ""}`}
-              </p>
-            )}
-
-            {drawerError && <p className={styles.drawerError} role="alert">{drawerError}</p>}
-
+        <StudyModal
+          open={Boolean(activeDrawer)}
+          onClose={() => { setDrawerError(""); setActiveDrawer(null); }}
+          title={
+            activeDrawer === "video"
+              ? "Tạo Video giải thích"
+              : activeDrawer === "flashcards"
+                ? "Tạo Thẻ ghi nhớ"
+                : "Tạo Bài kiểm tra"
+          }
+          subtitle={temporary ? "Đang ở chat tạm thời: nội dung Studio sẽ được lưu vào danh sách chung của bạn." : undefined}
+          size="md"
+          busy={submittingVideo || Boolean(runningTutor)}
+          footer={activeDrawer && (
             <div className={styles.drawerActions}>
               {runningTutor ? (
                 <button type="button" className={styles.dangerButton} onClick={() => void handleStopTutor()}>
@@ -938,8 +747,192 @@ export function StudyStudio({
                 </button>
               )}
             </div>
-          </section>
-        )}
+          )}
+        >
+          {activeDrawer && (
+            <section className={styles.modalDrawer} aria-label="Cấu hình tạo nội dung">
+              <label className={styles.field}>
+                Chủ đề hoặc câu hỏi
+                <textarea
+                  value={topic}
+                  maxLength={500}
+                  rows={3}
+                  disabled={submittingVideo || Boolean(runningTutor)}
+                  placeholder="Ví dụ: Ý nghĩa hình học của đạo hàm tại một điểm"
+                  onChange={(event) => {
+                    setTopic(event.target.value);
+                    setTopicTouched(true);
+                  }}
+                />
+              </label>
+
+              <div className={styles.fieldRow}>
+                <label className={styles.field}>
+                  Môn học
+                  <select
+                    value={subject}
+                    disabled={submittingVideo || Boolean(runningTutor)}
+                    onChange={(event) => setSubject(event.target.value as Subject | "")}
+                  >
+                    <option value="">Tất cả môn học</option>
+                    {Object.entries(subjects).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                {activeDrawer === "video" ? (
+                  <label className={styles.field}>
+                    Chất lượng video
+                    <select
+                      value={quality}
+                      disabled={submittingVideo}
+                      onChange={(event) => setQuality(event.target.value as "l" | "m" | "h")}
+                    >
+                      {STUDIO_QUALITIES.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : activeDrawer === "flashcards" ? (
+                  <div className={styles.field}>
+                    <label className={styles.field}>
+                      Số lượng thẻ (tối đa {MAX_STUDIO_CARDS})
+                      <input
+                        type="number"
+                        min={1}
+                        max={MAX_STUDIO_CARDS}
+                        value={cardCountInput}
+                        disabled={Boolean(runningTutor)}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          if (raw === "") {
+                            setCardCountInput("");
+                            return;
+                          }
+                          const num = Number(raw);
+                          if (Number.isFinite(num)) {
+                            setCardCountInput(String(Math.min(MAX_STUDIO_CARDS, Math.max(0, Math.round(num)))));
+                          }
+                        }}
+                        onBlur={() => setCardCountInput(String(resolveCardTarget()))}
+                      />
+                    </label>
+                    <div className={styles.presetRow} role="group" aria-label="Chọn nhanh số lượng thẻ">
+                      {FLASHCARD_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={styles.presetButton}
+                          aria-pressed={resolveCardTarget() === preset}
+                          disabled={Boolean(runningTutor)}
+                          onClick={() => setCardCountInput(String(preset))}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <label className={styles.field}>
+                    Số câu hỏi
+                    <select
+                      value={quizCount}
+                      disabled={Boolean(runningTutor)}
+                      onChange={(event) => setQuizCount(Number(event.target.value))}
+                    >
+                      {[5, 10, 15, 20].map((num) => (
+                        <option key={num} value={num}>
+                          {num} câu
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              {activeDrawer === "video" ? (
+                <div className={styles.fieldRow}>
+                  <label className={styles.field}>
+                    Giao diện video
+                    <select
+                      value={videoTheme}
+                      disabled={submittingVideo}
+                      onChange={(event) => setVideoTheme(event.target.value as "dark" | "light")}
+                    >
+                      {STUDIO_THEMES.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={styles.field}>
+                    Giọng đọc
+                    <select
+                      value={voice}
+                      disabled={submittingVideo}
+                      onChange={(event) => setVoice(event.target.value)}
+                    >
+                      {VIENEU_VOICES.map((item) => (
+                        <option key={item.value || "default"} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : (
+                <div className={styles.field}>
+                  <span>Mức độ</span>
+                  <div className={styles.presetRow} role="group" aria-label="Mức độ nội dung">
+                    {STUDY_DIFFICULTIES.map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        className={styles.presetButton}
+                        aria-pressed={difficulty === level}
+                        disabled={Boolean(runningTutor)}
+                        onClick={() => setDifficulty(level)}
+                      >
+                        {studyDifficultyLabels[level]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeDrawer === "video" && !effectiveLocalOnline && (
+                <p className={styles.drawerError}>
+                  Tính năng tạo video hiện tạm chưa khả dụng. Vui lòng thử lại sau.
+                </p>
+              )}
+              {activeDrawer !== "video" && !workerOnline && (
+                <p className={styles.drawerError}>
+                  Trợ giảng hiện chưa sẵn sàng. Vui lòng thử lại sau.
+                </p>
+              )}
+              {(activeDrawer === "video" ? effectiveLocalOnline : workerOnline) && quotaBlocked && (
+                <p className={styles.drawerError}>
+                  Tài khoản đang tạm chạm hạn mức AI. Hãy đợi lượt hồi phục rồi thử lại.
+                </p>
+              )}
+              {activeDrawer === "video" && hasActiveVideo && (
+                <p className={styles.drawerNote}>
+                  Bạn đang có một video đang xử lý bên dưới. Đợi hoàn tất hoặc bấm Dừng để tạo video mới.
+                </p>
+              )}
+
+              {runningTutor && (
+                <p className={styles.drawerStatus} role="status">
+                  {runningTutor.retrying
+                    ? `Kết nối tạm gián đoạn, đang thử lại (${tutorElapsed}s)…`
+                    : runningTutor.kind === "flashcards"
+                      ? `Đang tạo thẻ ghi nhớ… ${Math.min(runningTutor.targetCount, runningTutor.completedCount + runningTutor.drafted)}/${runningTutor.targetCount} thẻ · ${tutorElapsed}s`
+                      : `Đang tạo bài kiểm tra… ${tutorElapsed}s${runningTutor.drafted > 0 ? ` (${runningTutor.drafted})` : ""}`}
+                </p>
+              )}
+
+              {drawerError && <p className={styles.drawerError} role="alert">{drawerError}</p>}
+            </section>
+          )}
+        </StudyModal>
 
         <section className={styles.listSection} aria-label="Danh sách nội dung Studio">
           <div className={styles.listHeading}>

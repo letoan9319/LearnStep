@@ -270,6 +270,11 @@
   gap: 8px;
 }
 
+.modalDrawer {
+  display: grid;
+  gap: 12px;
+}
+
 .primaryButton,
 .secondaryButton,
 .dangerButton {

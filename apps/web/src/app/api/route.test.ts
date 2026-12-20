@@ -730,6 +730,47 @@ describe("API authorization and asynchronous boundaries", () => {
     expect((await remove(`learning-plans/${id}`)).status).toBe(404);
     expect((await remove("learning-plans/not-a-uuid")).status).toBe(400);
   });
+  it("accepts learning plan payloads above 16 KB with expanded notes and summary limits", async () => {
+    const bigNotes = Array.from({ length: 24 }, (_, idx) => ({
+      text: `Ghi chú ${idx + 1}: ` + "định lý và công thức ".repeat(48).trim(),
+      source: null,
+      chunk: null,
+    }));
+    const payload = {
+      id,
+      mode: "guided",
+      revision: null,
+      content: {
+        subject: "calculus",
+        topic: "Ôn tập toàn chương",
+        goal: "Nắm chắc toàn bộ ghi chú và tóm tắt",
+        baseline: "",
+        schedule: "Mỗi ngày 20 phút",
+        documents: [],
+        notes: bigNotes,
+        summary: "tóm tắt ".repeat(220).trim(),
+        cards: [],
+        attempts: [],
+        review: "",
+        assessment: "",
+      },
+    };
+    const byteLength = Buffer.byteLength(JSON.stringify(payload));
+    expect(byteLength).toBeGreaterThan(16_000);
+    expect(byteLength).toBeLessThanOrEqual(96_000);
+
+    const saved = { id, mode: "guided", content: payload.content, revision: 0 };
+    const chain = {
+      select: () => chain,
+      maybeSingle: async () => ({ data: saved, error: null }),
+    };
+    mocks.from.mockReturnValue({ upsert: () => chain });
+
+    const res = await POST(request("learning-plans", payload));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual(saved);
+    expect(mocks.from).toHaveBeenCalledWith("learning_plans");
+  });
   it("routes R2 uploads and downloads through presigned SigV4 URLs with 90% quota error mapping", async () => {
     process.env.R2_ACCOUNT_ID = "acct123";
     process.env.R2_BUCKET = "learnstep-documents";

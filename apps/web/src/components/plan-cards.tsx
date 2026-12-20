@@ -10,6 +10,7 @@ import type { Subject } from "@/core/validation";
 import { AiCardGenerator } from "./ai-card-generator";
 import { FlashcardBoard, type FlashcardDraftEdit, type FlashcardItem } from "./flashcard-board";
 import { Markdown } from "./markdown";
+import { StudyModal } from "./study-modal";
 import styles from "./plan-cards.module.css";
 
 type DraftCard = GeneratedCard & { id: string; selected: boolean };
@@ -35,7 +36,7 @@ const dateLabel = (day: string, today: string) => {
   return `Ôn ngày ${date}/${month}${year === today.slice(0, 4) ? "" : `/${year}`}`;
 };
 
-export function PlanCards({ planId, saved, reload, subject, documentIds, defaultScope, onReview: _onReview, onChanged }: {
+export function PlanCards({ planId, saved, reload, subject, documentIds, defaultScope, onReview: _onReview, onChanged, onQuotaChanged }: {
   planId: string;
   saved: boolean;
   reload: number;
@@ -44,6 +45,7 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
   defaultScope: string;
   onReview?: (cards: StudyCard[]) => void;
   onChanged: () => void;
+  onQuotaChanged?: () => void;
 }) {
   const [cards, setCards] = useState<StudyCard[]>([]);
   const [localReload, setLocalReload] = useState(0);
@@ -283,67 +285,89 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
           type="button"
           className={styles.primary}
           disabled={busy || cards.length >= MAX_CARDS_PER_PLAN}
-          aria-expanded={generatorOpen}
-          onClick={() => { setGeneratorOpen(value => !value); setManualOpen(false); }}
+          onClick={() => { setError(""); setManualOpen(false); setGeneratorOpen(true); }}
         >
-          {generatorOpen ? "Ẩn khung tạo AI" : "Tạo thẻ bằng AI"}
+          Tạo thẻ bằng AI
         </button>
         <button
           type="button"
           disabled={busy || aiBusy || cards.length >= MAX_CARDS_PER_PLAN}
-          aria-expanded={manualOpen}
-          onClick={() => { setManualOpen(value => !value); setGeneratorOpen(false); }}
+          onClick={() => { setError(""); setGeneratorOpen(false); setManualOpen(true); }}
         >
-          {manualOpen ? "Đóng thêm thẻ" : "Thêm thẻ thủ công"}
+          Thêm thẻ thủ công
         </button>
       </div>
     </header>
 
     {cards.length > 0 && <progress value={learned} max={cards.length} aria-label={`Đã thuộc ${learned}/${cards.length} thẻ`} />}
 
-    <AiCardGenerator
+    <StudyModal
       open={generatorOpen}
-      onOpenChange={setGeneratorOpen}
-      subject={subject}
-      documentIds={documentIds}
-      defaultScope={defaultScope}
-      hasDraft={drafts.length > 0}
-      onGenerated={handleGenerated}
-      onBusyChange={setAiBusy}
-    />
+      onClose={() => setGeneratorOpen(false)}
+      title="Tạo thẻ ghi nhớ bằng AI"
+      subtitle={`Mỗi lần tạo sẽ đưa vào bản nháp để bạn kiểm tra công thức trước khi lưu (còn ${Math.max(0, remainingSlots)} chỗ).`}
+      size="lg"
+      busy={aiBusy}
+    >
+      <AiCardGenerator
+        open={generatorOpen}
+        onOpenChange={setGeneratorOpen}
+        subject={subject}
+        documentIds={documentIds}
+        defaultScope={defaultScope}
+        hasDraft={drafts.length > 0}
+        embedded
+        onGenerated={handleGenerated}
+        onBusyChange={setAiBusy}
+        onQuotaChanged={onQuotaChanged}
+      />
+    </StudyModal>
 
-    {manualOpen && <div className={styles.add} role="group" aria-label="Thêm thẻ mới">
-      <div className={styles.addGrid}>
-        <div className={styles.addColumn}>
-          <label>Mặt trước (câu hỏi)
-            <textarea value={front} maxLength={500} rows={3} placeholder="Ví dụ: Đạo hàm của $\sin x$ là gì?"
-              onChange={event => setFront(event.target.value)} />
-          </label>
-          {front.trim() && <div className={styles.previewBox}>
-            <span className={styles.previewLabel}>Xem trước câu hỏi</span>
-            <Markdown content={front} chatMath />
-          </div>}
-        </div>
-        <div className={styles.addColumn}>
-          <label>Mặt sau (đáp án)
-            <textarea value={back} maxLength={1000} rows={3} placeholder="Ví dụ: $\cos x$"
-              onChange={event => setBack(event.target.value)} />
-          </label>
-          {back.trim() && <div className={styles.previewBox} data-back="true">
-            <span className={styles.previewLabel}>Xem trước đáp án</span>
-            <Markdown content={back} chatMath />
-          </div>}
-        </div>
-      </div>
-      <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={addManual}
-          disabled={busy || !front.trim() || !back.trim() || cards.length >= MAX_CARDS_PER_PLAN}>
+    <StudyModal
+      open={manualOpen}
+      onClose={() => { setError(""); setManualOpen(false); }}
+      title="Thêm thẻ thủ công"
+      subtitle="Công thức toán bọc bằng $...$ hoặc $$...$$. Thẻ mới đến hạn ôn ngay hôm nay."
+      size="lg"
+      busy={busy}
+      footer={<>
+        <button type="button" className={styles.modalBtn} disabled={busy} onClick={() => { setError(""); setManualOpen(false); }}>Hủy</button>
+        <button
+          type="button"
+          className={styles.modalPrimary}
+          onClick={() => void addManual()}
+          disabled={busy || !front.trim() || !back.trim() || cards.length >= MAX_CARDS_PER_PLAN}
+        >
           {busy ? "Đang thêm…" : "Thêm thẻ"}
         </button>
-        <button type="button" disabled={busy} onClick={() => setManualOpen(false)}>Hủy</button>
-        <span className={styles.meta}>Công thức dùng $...$ hoặc $$...$$. Thẻ mới đến hạn ôn ngay hôm nay.</span>
+      </>}
+    >
+      <div className={styles.modalForm}>
+        <div className={styles.addGrid}>
+          <div className={styles.addColumn}>
+            <label>Mặt trước (câu hỏi)
+              <textarea value={front} maxLength={500} rows={4} placeholder="Ví dụ: Đạo hàm của $\sin x$ là gì?"
+                onChange={event => setFront(event.target.value)} />
+            </label>
+            {front.trim() && <div className={styles.previewBox}>
+              <span className={styles.previewLabel}>Xem trước câu hỏi</span>
+              <Markdown content={front} chatMath />
+            </div>}
+          </div>
+          <div className={styles.addColumn}>
+            <label>Mặt sau (đáp án)
+              <textarea value={back} maxLength={1000} rows={4} placeholder="Ví dụ: $\cos x$"
+                onChange={event => setBack(event.target.value)} />
+            </label>
+            {back.trim() && <div className={styles.previewBox} data-back="true">
+              <span className={styles.previewLabel}>Xem trước đáp án</span>
+              <Markdown content={back} chatMath />
+            </div>}
+          </div>
+        </div>
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </div>
-    </div>}
+    </StudyModal>
 
     <div className={styles.deckBar}>
       <div className={styles.deckTabs} role="tablist" aria-label="Chế độ xem bộ thẻ">

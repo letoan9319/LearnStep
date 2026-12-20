@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { messageSchema } from "./validation";
 import {
-  cardPrompt, cardsFromMistakes, cleanGenerated, hasValidCardMath, parseCards, parseQuiz, practiceSchema,
-  practiceScore, quizPrompt, sanitizeCardMath,
+  cardPrompt, cardsFromMistakes, cleanGenerated, extractNotesPrompt, hasValidCardMath, noteToCardPrompt,
+  parseCards, parseGeneratedNotes, parseNoteSummary, parsePolishedNote, parseQuiz, polishNotePrompt,
+  practiceSchema, practiceScore, quizPrompt, sanitizeCardMath, summarizeNotesPrompt,
 } from "./self-study-ai";
 
 // Mirrors the worker's EXERCISE_REQUEST and CONCEPT_QUESTION patterns (rag.py) with Unicode word boundaries.
@@ -143,5 +144,55 @@ describe("practice results", () => {
     expect(practiceSchema.safeParse({ ...value, items: [{ ...items[0], answer: 7 }] }).success).toBe(false);
     expect(practiceSchema.safeParse({ ...value, items: [{ ...items[0], correct: 3 }] }).success).toBe(false);
     expect(practiceSchema.safeParse({ ...value, score: 100 }).success).toBe(false);
+  });
+});
+
+describe("AI notes prompts and parsers", () => {
+  it("builds bounded note, polish, summary, and note-to-card prompts", () => {
+    const notesPrompt = extractNotesPrompt("Đạo hàm hợp", "calculus", 4, true, ["Quy tắc tổng"]);
+    expect(notesPrompt).toMatch(/^Soạn 4 ghi chú trọng tâm/);
+    expect(notesPrompt).toContain("Ghi chú 1:\nNội dung:");
+    expect(notesPrompt.length).toBeLessThanOrEqual(1950);
+    expect(messageSchema.safeParse({ question: notesPrompt, documentIds: [], key: crypto.randomUUID() }).success).toBe(true);
+
+    const polishPrompt = polishNotePrompt("f'(x) = 2x " + "giải thích ".repeat(300), "calculus", "Đạo hàm");
+    expect(polishPrompt).toMatch(/^Chuốt ghi chú học tập/);
+    expect(polishPrompt).toContain("Kết quả:");
+    expect(polishPrompt.length).toBeLessThanOrEqual(1950);
+    expect(messageSchema.safeParse({ question: polishPrompt, documentIds: [], key: crypto.randomUUID() }).success).toBe(true);
+
+    const summaryPrompt = summarizeNotesPrompt("Giới hạn", "calculus", Array.from({ length: 12 }, (_, i) => `Ghi chú ${i + 1}: ` + "nội dung ".repeat(40)));
+    expect(summaryPrompt).toMatch(/^Tổng hợp tóm tắt trọng tâm/);
+    expect(summaryPrompt).toContain("Tóm tắt:");
+    expect(summaryPrompt.length).toBeLessThanOrEqual(1950);
+    expect(messageSchema.safeParse({ question: summaryPrompt, documentIds: [], key: crypto.randomUUID() }).success).toBe(true);
+
+    const cardFromNote = noteToCardPrompt("Đạo hàm của $\\sin x$ là $\\cos x$.", "calculus", "Đạo hàm");
+    expect(cardFromNote).toMatch(/^Soạn 1 thẻ ghi nhớ/);
+    expect(cardFromNote).toContain("Thẻ 1:\nHỏi:");
+    expect(messageSchema.safeParse({ question: cardFromNote, documentIds: [], key: crypto.randomUUID() }).success).toBe(true);
+  });
+
+  it("parses generated notes, polished note, and synthesized summary with KaTeX sanitization", () => {
+    const rawNotes = [
+      "Ghi chú 1:",
+      "Nội dung: Đạo hàm của `\\sin x` là `$\\cos x$` [S1].",
+      "Ghi chú 2:",
+      "Nội dung: Đạo hàm của `\\sin x` là `$\\cos x$`.",
+      "Ghi chú 3:",
+      "Nội dung: Giới hạn cơ bản: \\(\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1\\).",
+      "Ghi chú 4:",
+      "Nội dung: Lỗi KaTeX $R = \\frac{1}{\\sqrt",
+    ].join("\n");
+    expect(parseGeneratedNotes(rawNotes, 5)).toEqual([
+      "Đạo hàm của $\\sin x$ là $\\cos x$.",
+      "Giới hạn cơ bản: $\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$.",
+    ]);
+
+    expect(parsePolishedNote("Kết quả:\n```markdown\nCông thức: `\\int x\\,dx = \\frac{x^2}{2} + C` [S2]\n```"))
+      .toBe("Công thức: $\\int x\\,dx = \\frac{x^2}{2} + C$");
+
+    expect(parseNoteSummary("Tóm tắt:\n- Trọng tâm: \\(F=ma\\) [S1]\n- Lưu ý: kiểm tra đơn vị."))
+      .toBe("- Trọng tâm: $F=ma$\n- Lưu ý: kiểm tra đơn vị.");
   });
 });

@@ -209,6 +209,51 @@
 }
 .cards :is(.header, .add, .draftBanner) .primary:hover:not(:disabled) { background: var(--primary-hover); }
 
+.modalForm {
+  display: grid;
+  gap: 12px;
+}
+.modalForm label { display: grid; gap: 4px; font-weight: 650; }
+.modalForm textarea {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  resize: vertical;
+}
+.modalBtn,
+.modalPrimary {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+}
+.modalBtn:hover:not(:disabled) {
+  border-color: var(--green-strong-line);
+  background: var(--neutral-hover);
+}
+.modalPrimary {
+  background: var(--primary);
+  border-color: var(--primary-edge);
+  color: var(--on-primary);
+}
+.modalPrimary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.modalBtn:disabled,
+.modalPrimary:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
 @media (max-width: 660px) {
   .addGrid { grid-template-columns: minmax(0, 1fr); }
 }

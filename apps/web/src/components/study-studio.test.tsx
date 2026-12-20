@@ -120,6 +120,8 @@ describe("StudyStudio", () => {
         initialDrawer="flashcards"
       />,
     );
+    expect(flashcardHtml).toContain('role="dialog"');
+    expect(flashcardHtml).toContain('aria-modal="true"');
     expect(flashcardHtml).toContain("Số lượng thẻ (tối đa 50)");
     expect(flashcardHtml).toContain('type="number"');
     expect(flashcardHtml).toContain('min="1"');

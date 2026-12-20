@@ -1,6 +1,7 @@
 import katex from "katex";
 import { z } from "zod";
 import { parseQuizBlocks, type QuizItem } from "./course";
+import { MAX_NOTE_LENGTH, MAX_SUMMARY_LENGTH } from "./learning-plan";
 import { subjects, type Subject, uuid } from "./validation";
 
 const WORKER_NOTICE_RE =
@@ -323,4 +324,190 @@ export function cardsFromMistakes(items: PracticeItem[]): GeneratedCard[] {
     const back = item.explanation ? `${answer}\n\n${item.explanation}` : answer;
     return { front: item.question.slice(0, 500), back: back.slice(0, 1000) };
   });
+}
+
+function stripOuterCodeFence(text: string): string {
+  const trimmed = text.trim();
+  const fenced = /^```(?:markdown|md|text)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+function normalizeNoteKey(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function appendBudgetedList(
+  baseLines: string[],
+  prefix: string,
+  items: string[],
+  itemMax: number,
+  promptLimit = 1950,
+  separator = "; ",
+): string[] {
+  const result = [...baseLines];
+  let budget = promptLimit - result.join("\n").length - 1 - prefix.length;
+  if (budget <= 24 || items.length === 0) return result;
+  const kept: string[] = [];
+  for (const rawItem of items) {
+    const item = rawItem.replace(/\s+/g, " ").trim().slice(0, itemMax);
+    if (!item) continue;
+    const sep = kept.length ? separator : "";
+    if (item.length + sep.length > budget) break;
+    kept.push(item);
+    budget -= item.length + sep.length;
+  }
+  if (kept.length) {
+    result.push(`${prefix}${kept.join(separator)}`);
+  }
+  return result;
+}
+
+/** Build a structured prompt to extract concise study notes with balanced KaTeX. */
+export function extractNotesPrompt(
+  scope: string,
+  subject: Subject | "",
+  count: number,
+  withDocuments: boolean,
+  existingNotes: string[] = [],
+): string {
+  const safeCount = Math.max(1, Math.min(8, Math.round(count)));
+  const subjectClause = subject ? `, môn ${subjects[subject]}` : "";
+  const lines = [
+    `Soạn ${safeCount} ghi chú trọng tâm để ôn tập về "${scopeText(scope)}"${subjectClause}, ${sourceHint(withDocuments, Boolean(subject))}.`,
+    `Sinh đúng ${safeCount} ghi chú độc lập, ngắn gọn, nêu rõ ý chính, công thức hoặc điều kiện áp dụng (mỗi ghi chú dưới 900 ký tự).`,
+    "Quy tắc KaTeX: bọc công thức bằng $...$ hoặc $$...$$ cân bằng, không bọc bằng dấu `, không dùng \\$.",
+    "Chỉ viết các ghi chú theo đúng mẫu, không thêm lời dẫn:",
+    "Ghi chú 1:\nNội dung: <nội dung ghi chú súc tích>",
+  ];
+  return appendBudgetedList(lines, "Tránh lặp lại các ý đã có: ", existingNotes, 80).join("\n");
+}
+
+/** Parse "Ghi chú N: / Nội dung:" blocks (or numbered fallback) into sanitized unique notes. */
+export function parseGeneratedNotes(answer: string, limit = 8): string[] {
+  const cleaned = stripOuterCodeFence(cleanGenerated(answer));
+  if (!cleaned) return [];
+  const headerRe = /^\s*(?:\*\*\s*)?Ghi\s+chú\s+\d+\s*[:.)]\s*(?:\*\*)?\s*/im;
+  let blocks = cleaned.split(headerRe).slice(1);
+  if (blocks.length === 0) {
+    const numbered = cleaned.split(/^\s*\d+\s*[.)]\s+/m).map(s => s.trim()).filter(Boolean);
+    if (numbered.length >= 2) {
+      blocks = numbered;
+    } else {
+      const bullets = cleaned.split(/^\s*[-*]\s+/m).map(s => s.trim()).filter(Boolean);
+      blocks = bullets.length >= 2 ? bullets : [cleaned];
+    }
+  }
+  const notes: string[] = [];
+  const seen = new Set<string>();
+  for (const rawBlock of blocks) {
+    const lines = rawBlock.replace(/\r\n?/g, "\n").split("\n");
+    const contentLines: string[] = [];
+    let foundContentLabel = false;
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      const match = /^(?:[-*]\s*)?\**Nội\s+dung\**\s*:\s*(.*)$/i.exec(trimmed);
+      if (match) {
+        foundContentLabel = true;
+        if (match[1].trim()) contentLines.push(match[1].trim());
+        continue;
+      }
+      if (foundContentLabel || !/^(?:Ghi\s+chú\s+\d+|Tiêu\s+đề)\s*:/i.test(trimmed)) {
+        contentLines.push(rawLine.trimEnd());
+      }
+    }
+    const candidate = sanitizeCardMath(contentLines.join("\n").trim()).slice(0, MAX_NOTE_LENGTH).trim();
+    if (!candidate || !hasValidCardMath(candidate)) continue;
+    const key = normalizeNoteKey(candidate);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    notes.push(candidate);
+    if (notes.length >= limit) break;
+  }
+  return notes;
+}
+
+/** Build a structured prompt to polish a learner's draft note without changing its core meaning. */
+export function polishNotePrompt(rawNote: string, subject: Subject | "", topic: string): string {
+  const subjectClause = subject ? `, môn ${subjects[subject]}` : "";
+  const topicClause = scopeText(topic);
+  const header = [
+    `Chuốt ghi chú học tập sau cho rõ ràng, chuẩn KaTeX và dễ ôn lại${topicClause ? ` về "${topicClause}"` : ""}${subjectClause}.`,
+    "Giữ đúng ý chính của người học, làm rõ công thức hoặc điều kiện áp dụng nếu có, và có thể thêm 1 dòng lưu ý lỗi sai thường gặp ngắn gọn. Tổng độ dài dưới 1000 ký tự.",
+    "Quy tắc KaTeX: bọc công thức bằng $...$ hoặc $$...$$ cân bằng, không bọc bằng dấu `, không dùng \\$.",
+    "Chỉ trả về đúng mẫu sau, không thêm lời dẫn:",
+    "Kết quả:",
+    "<nội dung ghi chú đã chuốt>",
+    "Ghi chú gốc:",
+  ];
+  const budget = Math.max(80, 1950 - header.join("\n").length - 1);
+  const safeNote = rawNote.trim().replace(/\r\n?/g, "\n").slice(0, budget);
+  return [...header, safeNote].join("\n");
+}
+
+/** Extract the polished note text returned after "Kết quả:" and sanitize KaTeX delimiters. */
+export function parsePolishedNote(answer: string): string {
+  const cleaned = stripOuterCodeFence(cleanGenerated(answer));
+  if (!cleaned) return "";
+  const match = /(?:^|\n)\s*\**Kết\s+quả\**\s*:\s*([\s\S]*)$/i.exec(cleaned);
+  const extracted = match ? match[1] : cleaned;
+  const sanitized = sanitizeCardMath(stripOuterCodeFence(extracted));
+  return sanitized.slice(0, MAX_NOTE_LENGTH).trim();
+}
+
+/** Build a structured prompt that synthesizes the plan's notes into a focused summary. */
+export function summarizeNotesPrompt(topic: string, subject: Subject | "", notes: string[]): string {
+  const subjectClause = subject ? `, môn ${subjects[subject]}` : "";
+  const topicLabel = scopeText(topic) || (subject ? subjects[subject] : "chủ đề đang học");
+  const header = [
+    `Tổng hợp tóm tắt trọng tâm cho chủ đề "${topicLabel}"${subjectClause} từ các ghi chú dưới đây.`,
+    "Trình bày mạch lạc gồm ý cốt lõi, công thức quan trọng và lưu ý dễ nhầm. Tổng độ dài dưới 1800 ký tự.",
+    "Quy tắc KaTeX: bọc công thức bằng $...$ hoặc $$...$$ cân bằng, không bọc bằng dấu `, không dùng \\$.",
+    "Chỉ trả về đúng mẫu sau, không thêm lời dẫn:",
+    "Tóm tắt:",
+    "<nội dung tóm tắt>",
+    "Các ghi chú:",
+  ];
+  const budget = Math.max(120, 1950 - header.join("\n").length - 1);
+  const cleanedNotes = notes.map(note => note.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (cleanedNotes.length === 0) return header.join("\n");
+
+  const perNoteBudget = Math.max(48, Math.floor((budget - cleanedNotes.length * 4) / cleanedNotes.length));
+  const packed: string[] = [];
+  let remaining = budget;
+  for (let i = 0; i < cleanedNotes.length; i += 1) {
+    const prefix = `${i + 1}. `;
+    const lineLimit = Math.max(24, Math.min(perNoteBudget, remaining - prefix.length - 1));
+    if (remaining < prefix.length + 12) break;
+    const line = `${prefix}${cleanedNotes[i].slice(0, lineLimit)}`;
+    packed.push(line);
+    remaining -= line.length + 1;
+  }
+  return [...header, ...packed].join("\n");
+}
+
+/** Extract the synthesized summary text after "Tóm tắt:" and clamp to MAX_SUMMARY_LENGTH. */
+export function parseNoteSummary(answer: string): string {
+  const cleaned = stripOuterCodeFence(cleanGenerated(answer));
+  if (!cleaned) return "";
+  const match = /(?:^|\n)\s*\**Tóm\s+tắt\**\s*:\s*([\s\S]*)$/i.exec(cleaned);
+  const extracted = match ? match[1] : cleaned;
+  const sanitized = sanitizeCardMath(stripOuterCodeFence(extracted));
+  return sanitized.slice(0, MAX_SUMMARY_LENGTH).trim();
+}
+
+/** Build a single-card structured prompt grounded on a specific saved study note. */
+export function noteToCardPrompt(noteText: string, subject: Subject | "", topic: string): string {
+  const subjectClause = subject ? `, môn ${subjects[subject]}` : "";
+  const topicLabel = scopeText(topic) || (subject ? subjects[subject] : "ghi chú học tập");
+  const lines = [
+    `Soạn 1 thẻ ghi nhớ để ôn khái niệm từ ghi chú về "${topicLabel}"${subjectClause}.`,
+    "Mặt trước hỏi đúng một ý trọng tâm ngắn gọn, mặt sau trả lời chính xác trong 1–2 câu hoặc công thức hoàn chỉnh.",
+    "Quy tắc KaTeX: bọc công thức bằng $...$ hoặc $$...$$ cân bằng, không bọc bằng dấu `, không dùng \\$.",
+    "Chỉ viết thẻ theo đúng mẫu, không thêm lời dẫn:",
+    "Thẻ 1:\nHỏi: <câu hỏi>\nĐáp: <đáp án>",
+    "Ghi chú:",
+  ];
+  const budget = Math.max(80, 1950 - lines.join("\n").length - 1);
+  const safeNote = noteText.trim().replace(/\s+/g, " ").slice(0, budget);
+  return [...lines, safeNote].join("\n");
 }

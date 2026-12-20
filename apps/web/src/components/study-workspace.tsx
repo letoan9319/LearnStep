@@ -1355,12 +1355,22 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
               scope: "course" as const,
             })),
           ].map(doc => [doc.id, doc])).values())}
-            onAsk={(ids, topic, subject) => {
+            onAsk={(ids, topic, subject, customQuestion) => {
               openConversation(null);
-              const readyIds = ids.filter(id => [...documents, ...knowledge].some(doc => doc.id === id && doc.status === "ready"));
+              const availableDocs = [
+                ...documents,
+                ...knowledge,
+                ...sectionDocuments.map((doc) => ({ id: doc.document_id, status: doc.status })),
+              ];
+              const readyIds = ids.filter((id) =>
+                availableDocs.some((doc) => doc.id === id && doc.status === "ready"),
+              );
               setSelected(readyIds);
               setChatSubject(readyIds.length ? "" : subject);
-              setQuestion(selfStudyTutorPrompt(topic, subjects[subject], readyIds.length > 0));
+              const prompt = customQuestion?.trim()
+                ? customQuestion.trim().slice(0, 1900)
+                : selfStudyTutorPrompt(topic, subjects[subject], readyIds.length > 0);
+              setQuestion(prompt);
             }}
             reviewRequest={reviewRequest}
             onCardsChanged={() => setDueReload(value => value + 1)}

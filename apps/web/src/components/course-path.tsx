@@ -11,6 +11,7 @@ import {
 import type { Source } from "@/core/types";
 import { subjects, type Subject } from "@/core/validation";
 import { Markdown } from "./markdown";
+import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
 import styles from "./course-path.module.css";
 
@@ -193,6 +194,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
   const [quizError, setQuizError] = useState("");
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [result, setResult] = useState<ExamQuizResult | null>(null);
+  const [examModalOpen, setExamModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState(false);
 
@@ -256,6 +258,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
       const created = await call<CourseExamSession>(`course/lessons/${lessonId}/quiz`, "POST", {}, 90000);
       setSession(created);
       setAnswers(created.questions.map(() => null));
+      setExamModalOpen(true);
     } catch (reason) {
       setQuizError((reason as Error).message);
     } finally {
@@ -264,8 +267,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     }
   }
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function submitExam() {
     if (!session || busy || answers.some(answer => answer === null)) return;
     setBusy(true);
     setQuizError("");
@@ -280,6 +282,11 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     } catch (reason) {
       setQuizError((reason as Error).message);
     } finally { setBusy(false); }
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    await submitExam();
   }
 
   const diffCounts = (session?.questions ?? []).reduce(
@@ -297,6 +304,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     { easy: 0, medium: 0, hard: 0 },
   );
   const passCount = Math.ceil((COURSE_EXAM_COUNT * PASS_SCORE) / 100);
+  const answeredCount = answers.filter(answer => answer !== null).length;
   const ytId = resolvedVideo?.video.provider === "youtube" ? extractYouTubeVideoId(resolvedVideo.video.url) : null;
 
   return <article className={styles.lesson} aria-labelledby="lesson-heading">
@@ -371,93 +379,167 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
               : `Đề gồm ${COURSE_EXAM_COUNT} câu ngẫu nhiên (11–12 Dễ, 6–7 Trung bình, 1–2 Khó). Đạt từ ${PASS_SCORE}% (${passCount}/${COURSE_EXAM_COUNT} câu) để mở bài tiếp theo.`}
           </p>
         </div>
-        {session && !generatingQuiz && (
-          <button type="button" disabled={busy} onClick={generateExam}>
-            Tạo bộ câu hỏi mới ({COURSE_EXAM_COUNT} câu)
-          </button>
-        )}
+        {progress?.best_score ? (
+          <span className={styles.badge} data-state={passed ? "passed" : "current"}>
+            Điểm cao nhất: {progress.best_score}%
+          </span>
+        ) : null}
       </div>
 
       {loadingQuiz && <p className={styles.meta} role="status">Đang kiểm tra bộ câu hỏi đang làm…</p>}
 
       {!loadingQuiz && !session && (
+        <p className={styles.meta}>
+          Trạng thái: Chưa tạo đề. Khi tạo, bài kiểm tra sẽ mở trong cửa sổ làm bài tập trung.
+        </p>
+      )}
+
+      {!loadingQuiz && session && !result && (
+        <p className={styles.meta}>
+          Trạng thái: Đang làm ({answeredCount}/{COURSE_EXAM_COUNT} câu đã chọn).
+        </p>
+      )}
+
+      {result && (
+        <p className={styles.score} data-passed={result.passed} role="status">
+          {result.passed
+            ? `Đã nộp: ${result.score}% (${result.correct_count}/${result.total} câu) · Đạt yêu cầu qua bài.`
+            : `Đã nộp: ${result.score}% (${result.correct_count}/${result.total} câu) · Cần ${PASS_SCORE}% để qua bài.`}
+        </p>
+      )}
+
+      {generatingQuiz && (
+        <p className={styles.meta} role="status">Đang tạo bộ {COURSE_EXAM_COUNT} câu hỏi mới…</p>
+      )}
+
+      {quizError && !examModalOpen && <p className={styles.error} role="alert">{quizError}</p>}
+
+      {!loadingQuiz && (
         <div className={styles.actions}>
-          <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={generateExam}>
-            {generatingQuiz ? "Đang tạo 20 câu hỏi…" : `Tạo câu hỏi (${COURSE_EXAM_COUNT} câu)`}
-          </button>
+          {!session && (
+            <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={() => void generateExam()}>
+              {generatingQuiz ? "Đang tạo 20 câu hỏi…" : `Tạo đề kiểm tra (${COURSE_EXAM_COUNT} câu)`}
+            </button>
+          )}
+          {session && !result && (
+            <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={() => setExamModalOpen(true)}>
+              Mở cửa sổ làm bài ({answeredCount}/{COURSE_EXAM_COUNT})
+            </button>
+          )}
+          {session && result && (
+            <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={() => setExamModalOpen(true)}>
+              Xem lại kết quả &amp; đáp án
+            </button>
+          )}
+          {session && (
+            <button type="button" disabled={busy || generatingQuiz} onClick={() => void generateExam()}>
+              {generatingQuiz ? "Đang tạo đề mới…" : `Tạo bộ câu hỏi mới (${COURSE_EXAM_COUNT} câu)`}
+            </button>
+          )}
         </div>
       )}
 
-      {generatingQuiz && session && (
-        <p className={styles.meta} role="status">Đang tạo bộ câu hỏi mới…</p>
-      )}
-
-      {quizError && <p className={styles.error} role="alert">{quizError}</p>}
-
-      {session && !generatingQuiz && (
-        <form className={styles.quizForm} onSubmit={submit}>
-          {session.questions.map((item, index) => {
-            const graded = result?.results[index];
-            const chosenIndex = answers[index];
-            return <fieldset key={index} disabled={busy || Boolean(result)} data-result={graded ? (graded.correct ? "correct" : "wrong") : undefined}>
-              <legend>
-                <span>Câu {index + 1}.</span>
-                <span className={styles.difficultyBadge} data-difficulty={item.difficulty}>
-                  {courseQuizDifficultyLabels[item.difficulty]}
-                </span>
-                <Markdown content={item.question} chatMath />
-              </legend>
-              {item.options.map((option, optionIndex) => {
-                const isAnswer = Boolean(graded && optionIndex === graded.answer);
-                const isWrongChoice = Boolean(graded && !graded.correct && chosenIndex === optionIndex);
-                const isChosen = Boolean(graded && chosenIndex === optionIndex);
-                return <label key={optionIndex} className={styles.option}
-                  data-answer={isAnswer ? "true" : undefined}
-                  data-wrong-choice={isWrongChoice ? "true" : undefined}>
-                  <input type="radio" name={`q${index}`} checked={chosenIndex === optionIndex}
-                    onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))} />
-                  <span>{String.fromCharCode(65 + optionIndex)}.</span> <Markdown content={option} chatMath />
-                  {isAnswer && <span className={styles.optionTag} data-tone="correct">Đáp án đúng</span>}
-                  {isChosen && !isAnswer && <span className={styles.optionTag} data-tone="wrong">Bạn chọn</span>}
-                </label>;
-              })}
-              {graded && (
-                <div className={styles.answerBox} data-correct={graded.correct}>
-                  <p className={styles.answerStatus}>
-                    {graded.correct
-                      ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`
-                      : `Chưa đúng · Bạn chọn ${chosenIndex !== null ? String.fromCharCode(65 + chosenIndex) : "—"} · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`}
-                  </p>
-                  {typeof item.options[graded.answer] === "string" && (
-                    <div className={styles.answerOptionText}>
-                      <strong>{String.fromCharCode(65 + graded.answer)}.</strong>{" "}
-                      <Markdown content={item.options[graded.answer]} chatMath />
-                    </div>
-                  )}
-                  {graded.explanation && (
-                    <div className={styles.feedback}>
-                      <Markdown content={graded.explanation} chatMath />
-                    </div>
-                  )}
-                </div>
-              )}
-            </fieldset>;
-          })}
-          {result && <p className={styles.score} data-passed={result.passed} role="status">
-            {result.passed
-              ? `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Đã mở bài tiếp theo.`
-              : `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Cần ${PASS_SCORE}% để qua bài, hãy tạo bộ câu hỏi mới và thử lại.`}
-          </p>}
-          <div className={styles.actions}>
-            {!result && <button type="submit" className={styles.primary} disabled={busy || answers.some(answer => answer === null)}>
-              {busy ? "Đang chấm…" : "Nộp bài"}
-            </button>}
-            {result && <button type="button" className={styles.primary} disabled={generatingQuiz} onClick={generateExam}>
-              Tạo bộ câu hỏi mới ({COURSE_EXAM_COUNT} câu)
-            </button>}
-          </div>
-        </form>
-      )}
+      <StudyModal
+        open={Boolean(examModalOpen && session)}
+        onClose={() => setExamModalOpen(false)}
+        title={`Kiểm tra bài ${found.number}: ${found.lesson.title}`}
+        subtitle={
+          session
+            ? result
+              ? `Kết quả: ${result.score}% (${result.correct_count}/${result.total} câu) · ${diffCounts.easy} Dễ · ${diffCounts.medium} Trung bình · ${diffCounts.hard} Khó`
+              : `Đã chọn ${answeredCount}/${COURSE_EXAM_COUNT} câu · ${diffCounts.easy} Dễ · ${diffCounts.medium} Trung bình · ${diffCounts.hard} Khó · Cần ${PASS_SCORE}% để qua bài`
+            : undefined
+        }
+        size="xl"
+        busy={busy || generatingQuiz}
+        closeLabel={result ? "Đóng" : "Tạm đóng"}
+        footer={session && (
+          <>
+            {!result ? (
+              <>
+                <button type="button" disabled={busy} onClick={() => setExamModalOpen(false)}>Tạm đóng</button>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy || answers.some(answer => answer === null)}
+                  onClick={() => void submitExam()}
+                >
+                  {busy ? "Đang chấm…" : "Nộp bài"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" disabled={generatingQuiz} onClick={() => void generateExam()}>
+                  Tạo bộ câu hỏi mới ({COURSE_EXAM_COUNT} câu)
+                </button>
+                <button type="button" className={styles.primary} onClick={() => setExamModalOpen(false)}>
+                  Đóng
+                </button>
+              </>
+            )}
+          </>
+        )}
+      >
+        {session && (
+          <form className={styles.modalQuizForm} onSubmit={submit}>
+            {quizError && <p className={styles.error} role="alert">{quizError}</p>}
+            {result && (
+              <p className={styles.score} data-passed={result.passed} role="status">
+                {result.passed
+                  ? `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Đã mở bài tiếp theo.`
+                  : `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Cần ${PASS_SCORE}% để qua bài, hãy tạo bộ câu hỏi mới và thử lại.`}
+              </p>
+            )}
+            {session.questions.map((item, index) => {
+              const graded = result?.results[index];
+              const chosenIndex = answers[index];
+              return <fieldset key={index} disabled={busy || Boolean(result)} data-result={graded ? (graded.correct ? "correct" : "wrong") : undefined}>
+                <legend>
+                  <span>Câu {index + 1}.</span>
+                  <span className={styles.difficultyBadge} data-difficulty={item.difficulty}>
+                    {courseQuizDifficultyLabels[item.difficulty]}
+                  </span>
+                  <Markdown content={item.question} chatMath />
+                </legend>
+                {item.options.map((option, optionIndex) => {
+                  const isAnswer = Boolean(graded && optionIndex === graded.answer);
+                  const isWrongChoice = Boolean(graded && !graded.correct && chosenIndex === optionIndex);
+                  const isChosen = Boolean(graded && chosenIndex === optionIndex);
+                  return <label key={optionIndex} className={styles.option}
+                    data-answer={isAnswer ? "true" : undefined}
+                    data-wrong-choice={isWrongChoice ? "true" : undefined}>
+                    <input type="radio" name={`q${index}`} checked={chosenIndex === optionIndex}
+                      onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))} />
+                    <span>{String.fromCharCode(65 + optionIndex)}.</span> <Markdown content={option} chatMath />
+                    {isAnswer && <span className={styles.optionTag} data-tone="correct">Đáp án đúng</span>}
+                    {isChosen && !isAnswer && <span className={styles.optionTag} data-tone="wrong">Bạn chọn</span>}
+                  </label>;
+                })}
+                {graded && (
+                  <div className={styles.answerBox} data-correct={graded.correct}>
+                    <p className={styles.answerStatus}>
+                      {graded.correct
+                        ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`
+                        : `Chưa đúng · Bạn chọn ${chosenIndex !== null ? String.fromCharCode(65 + chosenIndex) : "—"} · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`}
+                    </p>
+                    {typeof item.options[graded.answer] === "string" && (
+                      <div className={styles.answerOptionText}>
+                        <strong>{String.fromCharCode(65 + graded.answer)}.</strong>{" "}
+                        <Markdown content={item.options[graded.answer]} chatMath />
+                      </div>
+                    )}
+                    {graded.explanation && (
+                      <div className={styles.feedback}>
+                        <Markdown content={graded.explanation} chatMath />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </fieldset>;
+            })}
+          </form>
+        )}
+      </StudyModal>
     </section>
 
     <nav className={styles.pager} aria-label="Chuyển bài">

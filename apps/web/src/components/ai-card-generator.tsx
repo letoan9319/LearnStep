@@ -13,8 +13,10 @@ export function AiCardGenerator({
   documentIds,
   defaultScope,
   hasDraft = false,
+  embedded = false,
   onGenerated,
   onBusyChange,
+  onQuotaChanged,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -22,8 +24,10 @@ export function AiCardGenerator({
   documentIds: string[];
   defaultScope: string;
   hasDraft?: boolean;
+  embedded?: boolean;
   onGenerated: (cards: GeneratedCard[]) => void;
   onBusyChange?: (running: boolean) => void;
+  onQuotaChanged?: () => void;
 }) {
   const [scope, setScope] = useState(defaultScope);
   const [count, setCount] = useState(10);
@@ -69,6 +73,7 @@ export function AiCardGenerator({
     } catch (reason) {
       if (!(reason instanceof GenerationCancelled) && !cancelled.current) setError((reason as Error).message);
     } finally {
+      onQuotaChanged?.();
       setRunning(null);
     }
   }
@@ -85,11 +90,11 @@ export function AiCardGenerator({
 
   if (!open) return null;
 
-  return <div className={styles.panel} role="group" aria-label="Tạo thẻ bằng AI">
-    <div className={styles.heading}>
+  return <div className={embedded ? styles.embedded : styles.panel} role="group" aria-label="Tạo thẻ bằng AI">
+    {!embedded && <div className={styles.heading}>
       <strong>Tạo thẻ bằng AI</strong>
       <button type="button" disabled={Boolean(running)} onClick={() => { setError(""); onOpenChange(false); }}>Đóng</button>
-    </div>
+    </div>}
     <p className={styles.meta}>
       {documentIds.length
         ? `AI đọc ${documentIds.length} tài liệu đã chọn trong kế hoạch.`

@@ -83,6 +83,109 @@
 .launch { justify-self: start; border-style: dashed; }
 .section .quiet { justify-self: start; padding: 2px 8px; border-color: transparent; color: var(--muted); font-size: .8125rem; }
 
+.embedded {
+  display: grid;
+  gap: 12px;
+}
+.embedded input:not([type="checkbox"]):not([type="radio"]),
+.embedded select,
+.embedded textarea,
+.modalContent input:not([type="checkbox"]):not([type="radio"]),
+.modalContent select,
+.modalContent textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+.modalContent {
+  display: grid;
+  gap: 12px;
+}
+.modalContent button,
+.embedded button {
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+}
+.modalContent button:hover:not(:disabled),
+.embedded button:hover:not(:disabled) {
+  border-color: var(--green-strong-line);
+  background: var(--neutral-hover);
+}
+.modalContent button:disabled,
+.embedded button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+.modalContent .primary,
+.embedded .primary {
+  background: var(--primary);
+  border-color: var(--primary-edge);
+  color: var(--on-primary);
+}
+.modalContent .primary:hover:not(:disabled),
+.embedded .primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.modalContent button[aria-pressed="true"],
+.embedded button[aria-pressed="true"] {
+  border-color: var(--green-strong-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+.modalContent .quiet {
+  justify-self: start;
+  padding: 2px 8px;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: .8125rem;
+}
+.historyList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.historyRow {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  text-align: left;
+  cursor: pointer;
+}
+.historyRow:hover {
+  border-color: var(--green-strong-line);
+  background: var(--neutral-hover);
+}
+.difficultyRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fieldLabel {
+  display: grid;
+  gap: 5px;
+  font-weight: 650;
+}
+
 @media (max-width: 660px) {
   .controls, .candidates li { grid-template-columns: minmax(0, 1fr); }
 }

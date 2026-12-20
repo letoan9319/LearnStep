@@ -23,6 +23,11 @@ export function isValidChapterTopic(subject: "calculus" | "linear-algebra" | "ph
   return findChapterByTopic(subject, topic) !== null;
 }
 
+export const MAX_PLAN_NOTES = 24;
+export const MAX_NOTE_LENGTH = 1200;
+export const MAX_SUMMARY_LENGTH = 2000;
+export const MAX_PLAN_JSON_BYTES = 96_000;
+
 export const learningPlanSchema = z.object({
   id: uuid,
   mode: z.enum(["guided", "self"]),
@@ -34,8 +39,8 @@ export const learningPlanSchema = z.object({
     baseline: z.string().max(300),
     schedule: z.string().max(300),
     documents: z.array(uuid).max(5),
-    notes: z.array(z.object({ text: z.string().trim().min(1).max(600), source: uuid.nullable(), chunk: uuid.nullable() })).max(12),
-    summary: z.string().max(800),
+    notes: z.array(z.object({ text: z.string().trim().min(1).max(MAX_NOTE_LENGTH), source: uuid.nullable(), chunk: uuid.nullable() })).max(MAX_PLAN_NOTES),
+    summary: z.string().max(MAX_SUMMARY_LENGTH),
     cards: z.array(z.object({ front: z.string().trim().min(1).max(200), back: z.string().trim().min(1).max(300) })).max(12),
     attempts: z.array(z.object({ lesson: z.number().int().min(0).max(2), answer: z.number().int().min(0).max(2), date: z.iso.datetime() })).max(30),
     review: z.union([z.literal(""), z.iso.date()]),

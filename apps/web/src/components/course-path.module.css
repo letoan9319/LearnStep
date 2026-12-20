@@ -119,15 +119,15 @@
 .body { padding: clamp(16px, 2.5vw, 28px); overflow-wrap: anywhere; }
 
 .quiz { display: grid; gap: 14px; padding: clamp(16px, 2.5vw, 24px); }
-.quizForm { display: grid; gap: 14px; }
+.quizForm, .modalQuizForm { display: grid; gap: 14px; }
 .quizHeadingRow { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 12px; }
 .quizHeadingRow p { margin: 4px 0 0; }
 .quiz h3 { margin: 0; font-size: 1.1rem; font-weight: 750; }
-.quiz fieldset { display: grid; gap: 8px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
-.quiz fieldset[data-result="correct"] { border-color: var(--green-strong-line); }
-.quiz fieldset[data-result="wrong"] { border-color: var(--danger-line); }
-.quiz legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-inline: 4px; font-weight: 700; }
-.quiz legend p, .option p { margin: 0; }
+.quiz fieldset, .modalQuizForm fieldset { display: grid; gap: 8px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.quiz fieldset[data-result="correct"], .modalQuizForm fieldset[data-result="correct"] { border-color: var(--green-strong-line); }
+.quiz fieldset[data-result="wrong"], .modalQuizForm fieldset[data-result="wrong"] { border-color: var(--danger-line); }
+.quiz legend, .modalQuizForm legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-inline: 4px; font-weight: 700; }
+.quiz legend p, .modalQuizForm legend p, .option p { margin: 0; }
 .difficultyBadge {
   display: inline-block;
   padding: 1px 8px;

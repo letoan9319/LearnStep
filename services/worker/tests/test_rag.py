@@ -887,6 +887,25 @@ def test_structured_study_requests_skip_visuals_reasoning_and_citation_rules():
     assert is_structured_study_request("Khái niệm đạo hàm là gì?") is False
     assert structured_study_topic("Khái niệm đạo hàm là gì?") == ""
 
+    notes_prompt = (
+        'Soạn 4 ghi chú trọng tâm để ôn tập về "Đạo hàm hợp", môn Giải tích, dựa trên tài liệu đã chọn.\n'
+        'Ghi chú 1:\nNội dung: <tóm tắt>'
+    )
+    polish_prompt = (
+        'Chuốt ghi chú học tập sau cho rõ ràng, chuẩn KaTeX và dễ ôn lại về "Chuỗi số", môn Giải tích.\n'
+        'Kết quả:\n<nội dung>\nGhi chú gốc:\nchuỗi hội tụ'
+    )
+    summary_prompt = (
+        'Tổng hợp tóm tắt trọng tâm cho chủ đề "Giới hạn hàm số", môn Giải tích từ các ghi chú dưới đây.\n'
+        'Tóm tắt:\n<nội dung>\nCác ghi chú:\n1. Khái niệm giới hạn'
+    )
+    assert is_structured_study_request(notes_prompt) is True
+    assert structured_study_topic(notes_prompt) == "Đạo hàm hợp Giải tích"
+    assert is_structured_study_request(polish_prompt) is True
+    assert structured_study_topic(polish_prompt) == "Chuỗi số Giải tích"
+    assert is_structured_study_request(summary_prompt) is True
+    assert structured_study_topic(summary_prompt) == "Giới hạn hàm số Giải tích"
+
 
 def test_pipeline_chat_uses_fast_path_for_structured_study_requests(monkeypatch):
     import threading

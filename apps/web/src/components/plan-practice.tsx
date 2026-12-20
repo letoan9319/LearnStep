@@ -3,10 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { QuizItem } from "@/core/course";
 import {
-  cardsFromMistakes, parseQuiz, practiceScore, quizPrompt, type PracticeAttempt, type PracticeItem,
+  cardsFromMistakes,
+  parseQuiz,
+  practiceScore,
+  quizPrompt,
+  STUDY_DIFFICULTIES,
+  studyDifficultyLabels,
+  type PracticeAttempt,
+  type PracticeItem,
+  type StudyDifficulty,
 } from "@/core/self-study-ai";
 import { subjects, type Subject } from "@/core/validation";
 import { Markdown } from "./markdown";
+import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
 import styles from "./self-study-ai.module.css";
 
@@ -25,17 +34,22 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
   return data as T;
 }
 
-/** Rendered inside the plan form: every control is a plain button so nothing submits the plan. */
-export function PlanPractice({ planId, saved, subject, documentIds, defaultScope, onCardsAdded }: {
+/** Rendered inside the plan shell with focused modals for quiz config, taking, and review. */
+export function PlanPractice({ planId, saved, subject, documentIds, defaultScope, onCardsAdded, onQuotaChanged }: {
   planId: string;
   saved: boolean;
   subject: Subject;
   documentIds: string[];
   defaultScope: string;
   onCardsAdded: () => void;
+  onQuotaChanged?: () => void;
 }) {
   const [scope, setScope] = useState(defaultScope);
   const [count, setCount] = useState(5);
+  const [difficulty, setDifficulty] = useState<StudyDifficulty>("medium");
+  const [configOpen, setConfigOpen] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [reviewAttempt, setReviewAttempt] = useState<PracticeAttempt | null>(null);
   const [running, setRunning] = useState<{
     startedAt: number; jobId: string | null; drafted: number; retrying: boolean;
   } | null>(null);
@@ -46,7 +60,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   const [history, setHistory] = useState<PracticeAttempt[]>([]);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [cardsAdded, setCardsAdded] = useState(false);
+  const [cardsAddedIds, setCardsAddedIds] = useState<Record<string, boolean>>({});
   const cancelled = useRef(false);
 
   useEffect(() => () => { cancelled.current = true; }, []);
@@ -69,15 +83,14 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     const startedAt = Date.now();
     cancelled.current = false;
     setMessage(null);
-    setResult(null);
-    setQuiz(null);
     setNow(startedAt);
     setRunning({ startedAt, jobId: null, drafted: 0, retrying: false });
     try {
       const answer = await generateWithTutor({
-        question: quizPrompt(scope, subject, count, documentIds.length > 0),
+        question: quizPrompt(scope, subject, count, documentIds.length > 0, difficulty),
         // The chat rejects documents from another subject, so the subject only scopes the shared library.
-        documentIds, subject: documentIds.length ? undefined : subject,
+        documentIds,
+        subject: documentIds.length ? undefined : subject,
         structured: true,
         onJob: jobId => setRunning(current => current && { ...current, jobId }),
         onPartial: content => setRunning(current => current && { ...current, drafted: parseQuiz(content, count).length }),
@@ -88,10 +101,16 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
       if (!items.length) throw new Error("Chưa tạo được câu hỏi đúng định dạng. Hãy thử lại hoặc thu hẹp phạm vi.");
       setQuiz({ scope: scope.trim(), items });
       setAnswers(items.map(() => null));
-      setCardsAdded(false);
+      setResult(null);
+      setConfigOpen(false);
+      setReviewAttempt(null);
+      setQuizOpen(true);
     } catch (reason) {
-      if (!(reason instanceof GenerationCancelled) && !cancelled.current) setMessage({ error: true, text: (reason as Error).message });
+      if (!(reason instanceof GenerationCancelled) && !cancelled.current) {
+        setMessage({ error: true, text: (reason as Error).message });
+      }
     } finally {
+      onQuotaChanged?.();
       setRunning(null);
     }
   }
@@ -107,7 +126,13 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   function dropQuestion(index: number) {
     if (!quiz) return;
     const items = quiz.items.filter((_, i) => i !== index);
-    setQuiz(items.length ? { ...quiz, items } : null);
+    if (!items.length) {
+      setQuiz(null);
+      setAnswers([]);
+      setQuizOpen(false);
+      return;
+    }
+    setQuiz({ ...quiz, items });
     setAnswers(current => current.filter((_, i) => i !== index));
   }
 
@@ -119,13 +144,23 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     setMessage(null);
     try {
       const items: PracticeItem[] = quiz.items.map((item, index) => ({ ...item, answer: answers[index] }));
-      const attempt = await call<PracticeAttempt>("practice", "POST", { id: crypto.randomUUID(), plan: planId, scope: quiz.scope, items });
+      const attempt = await call<PracticeAttempt>("practice", "POST", {
+        id: crypto.randomUUID(),
+        plan: planId,
+        scope: quiz.scope,
+        items,
+      });
       setResult(attempt);
       setHistory(current => [attempt, ...current.filter(item => item.id !== attempt.id)].slice(0, 20));
       setQuiz(null);
+      setAnswers([]);
+      setQuizOpen(false);
+      setReviewAttempt(attempt);
     } catch (reason) {
       setMessage({ error: true, text: (reason as Error).message });
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function addMistakes(attempt: PracticeAttempt) {
@@ -135,12 +170,14 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     setMessage(null);
     try {
       await call("cards", "POST", { plan: planId, cards });
-      setCardsAdded(true);
+      setCardsAddedIds(current => ({ ...current, [attempt.id]: true }));
       setMessage({ error: false, text: `Đã thêm ${cards.length} thẻ từ các câu sai. Thẻ đến hạn ôn ngay hôm nay.` });
       onCardsAdded();
     } catch (reason) {
       setMessage({ error: true, text: (reason as Error).message });
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!saved) {
@@ -150,85 +187,223 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     </section>;
   }
 
-  const score = result ? practiceScore(result.items) : null;
-  const mistakes = result ? cardsFromMistakes(result.items).length : 0;
   const elapsed = running ? Math.max(0, Math.round((now - running.startedAt) / 1000)) : 0;
+  const answeredCount = answers.filter(answer => answer !== null).length;
+  const reviewScore = reviewAttempt ? practiceScore(reviewAttempt.items) : null;
+  const reviewMistakes = reviewAttempt ? cardsFromMistakes(reviewAttempt.items).length : 0;
+  const reviewCardsAdded = reviewAttempt ? Boolean(cardsAddedIds[reviewAttempt.id]) : false;
 
   return <section className={styles.section} aria-labelledby="practice-heading">
     <div className={styles.heading}>
-      <h3 id="practice-heading">Luyện tập</h3>
-      <span className={styles.meta}>{documentIds.length ? `Từ ${documentIds.length} tài liệu của kế hoạch` : `Từ kho chung môn ${subjects[subject]}`}</span>
+      <div>
+        <h3 id="practice-heading">Luyện tập</h3>
+        <p className={styles.meta}>
+          {documentIds.length ? `Nguồn: ${documentIds.length} tài liệu của kế hoạch` : `Nguồn: kho chung môn ${subjects[subject]}`}
+          {history.length > 0 ? ` · Đã lưu ${history.length} lượt làm bài` : ""}
+        </p>
+      </div>
+      <div className={styles.actions}>
+        {quiz && (
+          <button type="button" onClick={() => { setMessage(null); setQuizOpen(true); }}>
+            Tiếp tục làm bài ({answeredCount}/{quiz.items.length})
+          </button>
+        )}
+        {result && !quiz && (
+          <button type="button" onClick={() => { setMessage(null); setReviewAttempt(result); }}>
+            Xem kết quả vừa nộp
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={Boolean(running) || busy}
+          onClick={() => { setMessage(null); setConfigOpen(true); }}
+        >
+          Tạo đề mới
+        </button>
+      </div>
     </div>
 
-    {!quiz && <>
-      <div className={styles.controls}>
-        <label>Phạm vi đề
+    {message && !configOpen && !quizOpen && !reviewAttempt && (
+      <p className={message.error ? styles.error : styles.notice} role={message.error ? "alert" : "status"}>
+        {message.text}
+      </p>
+    )}
+
+    {history.length > 0 ? (
+      <ul className={styles.historyList} aria-label="Lịch sử luyện tập">
+        {history.map(attempt => {
+          const pct = attempt.total > 0 ? Math.round((100 * attempt.correct) / attempt.total) : 0;
+          return <li key={attempt.id}>
+            <button
+              type="button"
+              className={styles.historyRow}
+              onClick={() => { setMessage(null); setReviewAttempt(attempt); }}
+            >
+              <span>
+                <strong>{attempt.scope}</strong>
+                <span className={styles.meta}> · {time.format(new Date(attempt.created_at))}</span>
+              </span>
+              <span className={styles.score} data-good={attempt.total > 0 && attempt.correct / attempt.total >= 0.7}>
+                {attempt.correct}/{attempt.total} ({pct}%)
+              </span>
+            </button>
+          </li>;
+        })}
+      </ul>
+    ) : (
+      <p className={styles.meta}>
+        Chưa có lượt luyện tập nào. Bấm "Tạo đề mới" để mở cửa sổ cấu hình và làm bài kiểm tra tập trung.
+      </p>
+    )}
+
+    <StudyModal
+      open={configOpen}
+      onClose={() => setConfigOpen(false)}
+      title="Tạo đề luyện tập mới"
+      subtitle={documentIds.length ? `Tạo từ ${documentIds.length} tài liệu đã lưu trong kế hoạch.` : `Tạo từ giáo trình môn ${subjects[subject]}.`}
+      size="md"
+      busy={Boolean(running)}
+      footer={running ? (
+        <button type="button" onClick={() => void stop()}>Dừng</button>
+      ) : (
+        <>
+          <button type="button" onClick={() => setConfigOpen(false)}>Hủy</button>
+          <button type="button" className={styles.primary} disabled={!scope.trim()} onClick={() => void generate()}>
+            Tạo câu hỏi
+          </button>
+        </>
+      )}
+    >
+      <div className={styles.modalContent}>
+        <label className={styles.fieldLabel}>Phạm vi đề
           <input value={scope} maxLength={200} disabled={Boolean(running)} placeholder="Ví dụ: Định thức và ma trận nghịch đảo"
             onChange={event => setScope(event.target.value)} />
         </label>
-        <label>Số câu
-          <select value={count} disabled={Boolean(running)} onChange={event => setCount(Number(event.target.value))}>
-            {[5, 10, 15].map(value => <option key={value} value={value}>{value} câu</option>)}
-          </select>
-        </label>
-      </div>
-      <div className={styles.actions}>
-        {!running && <button type="button" className={styles.primary} disabled={!scope.trim()} onClick={generate}>Tạo câu hỏi</button>}
-        {running && <>
-          <span role="status">
+        <div className={styles.controls}>
+          <label className={styles.fieldLabel}>Số câu
+            <select value={count} disabled={Boolean(running)} onChange={event => setCount(Number(event.target.value))}>
+              {[5, 10, 15].map(value => <option key={value} value={value}>{value} câu</option>)}
+            </select>
+          </label>
+          <div className={styles.fieldLabel}>
+            <span>Mức độ</span>
+            <div className={styles.difficultyRow} role="group" aria-label="Mức độ đề luyện tập">
+              {STUDY_DIFFICULTIES.map(level => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={difficulty === level}
+                  disabled={Boolean(running)}
+                  onClick={() => setDifficulty(level)}
+                >
+                  {studyDifficultyLabels[level]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {running && (
+          <p className={styles.notice} role="status">
             {running.retrying
               ? `Gặp gián đoạn, đang thử lại… ${elapsed} giây`
               : running.drafted > 0
                 ? `Đang tạo câu hỏi… (${running.drafted}/${count} câu · ${elapsed} giây)`
                 : `Đang tạo câu hỏi… ${elapsed} giây`}
-          </span>
-          <button type="button" onClick={stop}>Dừng</button>
-        </>}
+          </p>
+        )}
+        {message && <p className={message.error ? styles.error : styles.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
       </div>
-    </>}
+    </StudyModal>
 
-    {message && <p className={message.error ? styles.error : styles.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
+    <StudyModal
+      open={Boolean(quiz && quizOpen)}
+      onClose={() => setQuizOpen(false)}
+      title={quiz ? `Luyện tập: ${quiz.scope}` : "Luyện tập"}
+      subtitle={quiz ? `Đã chọn ${answeredCount}/${quiz.items.length} câu · Bấm "Tạm đóng" nếu muốn quay lại làm tiếp sau.` : undefined}
+      size="xl"
+      busy={busy}
+      closeLabel="Tạm đóng"
+      footer={quiz && (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm("Hủy đề đang làm? Các đáp án vừa chọn sẽ mất.")) {
+                setQuiz(null);
+                setAnswers([]);
+                setQuizOpen(false);
+              }
+            }}
+          >
+            Hủy đề
+          </button>
+          <button type="button" disabled={busy} onClick={() => setQuizOpen(false)}>Tạm đóng</button>
+          <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit()}>
+            {busy ? "Đang chấm…" : "Nộp bài"}
+          </button>
+        </>
+      )}
+    >
+      {quiz && (
+        <div className={styles.modalContent}>
+          <p className={styles.meta}>Câu nào sai đề hoặc chưa rõ, bạn có thể bấm "Bỏ câu này" trước khi nộp.</p>
+          {quiz.items.map((item, index) => (
+            <div key={index} className={styles.question} role="radiogroup" aria-label={`Câu ${index + 1}`}>
+              <div className={styles.questionText}><strong>Câu {index + 1}.</strong> <Markdown content={item.question} chatMath /></div>
+              {item.options.map((option, optionIndex) => (
+                <label key={optionIndex} className={styles.option}>
+                  <input
+                    type="radio"
+                    name={`practice-${index}`}
+                    checked={answers[index] === optionIndex}
+                    onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))}
+                  />
+                  <span>{letter(optionIndex)}.</span> <Markdown content={option} chatMath />
+                </label>
+              ))}
+              <button type="button" className={styles.quiet} onClick={() => dropQuestion(index)}>Bỏ câu này</button>
+            </div>
+          ))}
+          {message && <p className={message.error ? styles.error : styles.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
+        </div>
+      )}
+    </StudyModal>
 
-    {quiz && <div className={styles.quiz}>
-      <p className={styles.meta}>Đề về "{quiz.scope}" · {quiz.items.length} câu. Câu nào sai đề hoặc không rõ, bấm "Bỏ câu này".</p>
-      {quiz.items.map((item, index) => <div key={index} className={styles.question} role="radiogroup" aria-label={`Câu ${index + 1}`}>
-        <div className={styles.questionText}><strong>Câu {index + 1}.</strong> <Markdown content={item.question} chatMath /></div>
-        {item.options.map((option, optionIndex) => <label key={optionIndex} className={styles.option}>
-          <input type="radio" name={`practice-${index}`} checked={answers[index] === optionIndex}
-            onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))} />
-          <span>{letter(optionIndex)}.</span> <Markdown content={option} chatMath />
-        </label>)}
-        <button type="button" className={styles.quiet} onClick={() => dropQuestion(index)}>Bỏ câu này</button>
-      </div>)}
-      <div className={styles.actions}>
-        <button type="button" className={styles.primary} disabled={busy} onClick={submit}>{busy ? "Đang chấm…" : "Nộp bài"}</button>
-        <button type="button" disabled={busy} onClick={() => { setQuiz(null); setAnswers([]); }}>Hủy đề</button>
-      </div>
-    </div>}
-
-    {result && score && <div className={styles.result}>
-      <p className={styles.score} data-good={score.correct / score.total >= 0.7} role="status">
-        Đúng {result.correct}/{result.total} câu ({Math.round(100 * result.correct / result.total)}%).
-      </p>
-      <AttemptReview attempt={result} />
-      <div className={styles.actions}>
-        {mistakes > 0 && <button type="button" className={styles.primary} disabled={busy || cardsAdded}
-          onClick={() => addMistakes(result)}>{cardsAdded ? "Đã thêm thẻ" : `Thêm ${mistakes} câu sai thành thẻ ôn`}</button>}
-        <button type="button" onClick={() => setResult(null)}>Đóng kết quả</button>
-      </div>
-    </div>}
-
-    {history.length > 0 && <details className={styles.history}>
-      <summary>Lịch sử luyện tập ({history.length})</summary>
-      <ul>{history.map(attempt => <li key={attempt.id}>
-        <details>
-          <summary>
-            {time.format(new Date(attempt.created_at))} · {attempt.scope} · <strong>{attempt.correct}/{attempt.total}</strong>
-          </summary>
-          <AttemptReview attempt={attempt} />
-        </details>
-      </li>)}</ul>
-    </details>}
+    <StudyModal
+      open={Boolean(reviewAttempt)}
+      onClose={() => setReviewAttempt(null)}
+      title={reviewAttempt ? `Kết quả: ${reviewAttempt.scope}` : "Kết quả luyện tập"}
+      subtitle={reviewAttempt ? time.format(new Date(reviewAttempt.created_at)) : undefined}
+      size="xl"
+      busy={busy}
+      footer={reviewAttempt && (
+        <>
+          {reviewMistakes > 0 && (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy || reviewCardsAdded}
+              onClick={() => void addMistakes(reviewAttempt)}
+            >
+              {reviewCardsAdded ? "Đã thêm thẻ" : `Thêm ${reviewMistakes} câu sai thành thẻ ôn`}
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={() => setReviewAttempt(null)}>Đóng</button>
+        </>
+      )}
+    >
+      {reviewAttempt && reviewScore && (
+        <div className={styles.modalContent}>
+          <p className={styles.score} data-good={reviewScore.total > 0 && reviewScore.correct / reviewScore.total >= 0.7} role="status">
+            Đúng {reviewAttempt.correct}/{reviewAttempt.total} câu ({reviewAttempt.total ? Math.round(100 * reviewAttempt.correct / reviewAttempt.total) : 0}%).
+          </p>
+          {message && <p className={message.error ? styles.error : styles.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
+          <AttemptReview attempt={reviewAttempt} />
+        </div>
+      )}
+    </StudyModal>
   </section>;
 }
 
