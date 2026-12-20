@@ -460,6 +460,7 @@ export function StudyStudio({
             question,
             documentIds: selectedDocuments,
             subject: withDocuments || !subject ? undefined : subject,
+            structured: true,
             onJob: (jobId) => setRunningTutor((current) => current && { ...current, jobId }),
             onPartial: (content) => setRunningTutor((current) => {
               if (!current) return current;
@@ -522,6 +523,7 @@ export function StudyStudio({
           question,
           documentIds: selectedDocuments,
           subject: withDocuments || !subject ? undefined : subject,
+          structured: true,
           onJob: (jobId) => setRunningTutor((current) => current && { ...current, jobId }),
           onPartial: (content) => setRunningTutor((current) => current && {
             ...current,

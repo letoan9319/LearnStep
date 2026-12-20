@@ -239,6 +239,8 @@ class DeployFallbackModels:
         research=False,
         structured=False,
         structured_difficulty="medium",
+        reasoning_effort=None,
+        max_output_tokens=None,
         on_thinking=None,
         on_thinking_token=None,
         question_images=(),
@@ -279,8 +281,8 @@ class DeployFallbackModels:
                 selected_effort = "low"
             selected_max_tokens = DEPLOY_STRUCTURED_OUTPUT_TOKENS
         else:
-            selected_effort = self.settings.deploy_reasoning_effort
-            selected_max_tokens = None
+            selected_effort = reasoning_effort or self.settings.deploy_reasoning_effort
+            selected_max_tokens = max_output_tokens
         try:
             for chunk in deploy_chat.generate(
                 self.settings.deploy_api_key,

@@ -32,6 +32,7 @@ import {
   validateImageAttachment,
   type DirectChatChunk,
   type DirectChatHistoryItem,
+  type DirectChatRecentImage,
 } from "@/core/deploy-direct";
 import { avatarIds, stickerIds } from "@/core/pixel-packs";
 import { checkMutationRequest, readJsonBody, RequestError } from "@/core/request-security";
@@ -578,6 +579,7 @@ async function handle(request: NextRequest) {
             history: [],
             chunks,
             subject: subjectKey,
+            structured: true,
           });
           const candidates: CourseExamItem[] = parseCourseExamBlocks(firstGen.content);
           let assembled = assembleCourseExam(candidates, dist);
@@ -593,6 +595,7 @@ async function handle(request: NextRequest) {
               history: [],
               chunks,
               subject: subjectKey,
+              structured: true,
             });
             candidates.push(...parseCourseExamBlocks(topUp.content));
             assembled = assembleCourseExam(candidates, dist);
@@ -1400,8 +1403,9 @@ async function handle(request: NextRequest) {
           }
           const retrievalMode = value.mode === "search" ? "search" : value.documentIds.length ? "documents" : "library";
           const directConfigured = isDirectDeployConfigured();
+          const isStructured = Boolean(value.structured) || isStructuredStudyPrompt(value.question);
           let useDirectServerless =
-            Boolean(value.image) || (directConfigured && isStructuredStudyPrompt(value.question));
+            Boolean(value.image) || (directConfigured && isStructured);
           if (!useDirectServerless && directConfigured) {
             const { data: localOnline, error: onlineError } = await db.rpc("app_worker_online");
             check(onlineError);
@@ -1446,11 +1450,16 @@ async function handle(request: NextRequest) {
               const { data: ctxData, error: ctxError } = await db.rpc("app_fetch_direct_chat_context", {
                 p_conversation: id,
                 p_documents: value.documentIds,
+                p_query: value.question,
+                p_subject: value.subject ?? null,
+                p_exclude_message: begun.user_message_id ?? null,
+                p_include_recent_image: !Boolean(value.image) && !isStructured,
               });
               check(ctxError);
               const ctx = (ctxData ?? {}) as {
                 history?: DirectChatHistoryItem[];
                 chunks?: DirectChatChunk[];
+                recent_image?: DirectChatRecentImage | null;
               };
               const generated = await callDeployDirect({
                 question: value.question,
@@ -1458,6 +1467,8 @@ async function handle(request: NextRequest) {
                 chunks: Array.isArray(ctx.chunks) ? ctx.chunks : [],
                 subject: value.subject ?? null,
                 image: value.image,
+                recentImage: ctx.recent_image ?? undefined,
+                structured: isStructured,
                 excludeMessageId: begun.user_message_id,
               });
               const { data: finished, error: finishError } = await db.rpc("app_complete_direct_chat", {

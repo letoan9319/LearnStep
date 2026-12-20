@@ -1035,5 +1035,181 @@ def test_natural_help_phrases_route_to_exercise_guidance():
     assert is_out_of_academic_scope("Thời tiết hôm nay bao nhiêu độ?") is True
 
 
+def test_mutually_exclusive_prompts_hardened_classification_and_no_old_anchor_pin():
+    from study_worker.rag import (
+        _prompt_history,
+        concept_request,
+        is_exercise_request,
+        is_short_student_attempt,
+    )
+
+    # Exercise and structured study prompts must NOT include CONCEPT_GUIDANCE.
+    ex_msgs, _ = build_prompt("Giải phương trình x^2 - 5x + 6 = 0", [], [], len, "library")
+    assert "Không tiết lộ giá trị cuối" in ex_msgs[0]["content"]
+    assert "ví dụ minh họa có kết quả đầy đủ" not in ex_msgs[0]["content"]
+    assert "<student_input>" in ex_msgs[-1]["content"]
+
+    struct_prompt = (
+        'Soạn 5 thẻ ghi nhớ về "Đạo hàm", môn Giải tích.\n'
+        "Thẻ 1:\nHỏi: a\nĐáp: b"
+    )
+    st_msgs, _ = build_prompt(struct_prompt, [], [], len, "library")
+    assert "ví dụ minh họa có kết quả đầy đủ" not in st_msgs[0]["content"]
+    assert "Không tiết lộ giá trị cuối" not in st_msgs[0]["content"]
+
+    # Expanded Vietnamese exercise patterns never misclassify as concepts.
+    for q in (
+        "Đáp án câu này là gì?",
+        "Tìm m để phương trình có nghiệm",
+        "Xét tính liên tục của hàm số tại x = 0",
+        "Viết phương trình tiếp tuyến tại x = 1",
+    ):
+        assert is_exercise_request(q) is True
+        assert concept_request(q) is False
+
+    # Short student attempts stay in the active exercise thread.
+    exercise_hist = [
+        {"id": "u1", "role": "user", "content": "Giải phương trình 2x + 4 = 10"},
+        {"id": "a1", "role": "assistant", "content": "Chuyển hằng số sang vế phải trước."},
+    ]
+    for attempt in ("x = 3", "chọn B", "f'(x) = 2x + 1"):
+        assert is_short_student_attempt(attempt, exercise_hist) is True
+        assert follow_up_history(attempt, exercise_hist) == exercise_hist
+        assert concept_request(attempt, exercise_hist) is False
+    assert is_short_student_attempt("Tiếp đi, mình chưa rõ", exercise_hist) is False
+
+    # When anchor_message is None, _prompt_history prioritizes the newest turns rather than pinning turn 0.
+    long_history = [
+        {"id": "u0", "role": "user", "content": "OLD_TOPIC " + ("x " * 120)},
+        {"id": "a0", "role": "assistant", "content": "OLD_ANSWER " + ("y " * 120)},
+        {"id": "u1", "role": "user", "content": "NEW_TOPIC ngắn"},
+        {"id": "a1", "role": "assistant", "content": "NEW_ANSWER ngắn"},
+    ]
+    packed = _prompt_history("Tiếp tục", long_history, lambda t: len(t.split()), 80, anchor_message=None)
+    joined = "\n".join(m["content"] for m in packed)
+    assert "NEW_TOPIC" in joined
+    assert "OLD_TOPIC" not in joined
+
+
+def test_socratic_guardrail_detector_strip_and_selective_rewrite():
+    from study_worker.rag import (
+        detect_answer_leakage,
+        rewrite_to_socratic_guidance,
+        strip_leaked_conclusion,
+    )
+
+    assert detect_answer_leakage("Vậy đáp án là $x = 5$.")["leaked"] is True
+    assert detect_answer_leakage("Chọn phương án C.")["leaked"] is True
+    assert detect_answer_leakage("Chính xác, bạn tính đúng rồi!", is_work_check=True)["leaked"] is False
+    assert detect_answer_leakage("Chưa đúng rồi, đáp án đúng là $x = 5$.", is_work_check=True)["leaked"] is True
+    assert "$x = 5$" not in strip_leaked_conclusion("Gợi ý: chuyển vế trước.\n\nVậy đáp án là $x = 5$.")
+
+    seen = []
+
+    class FakeModels:
+        def generate(self, messages, reasoning_effort=None, max_output_tokens=None):
+            seen.append((messages, reasoning_effort, max_output_tokens))
+            yield "Áp dụng quy tắc chuyển vế [S1]. Bạn thử tìm giá trị của $x$ xem nhé?"
+
+    rewritten = rewrite_to_socratic_guidance(
+        "Giải 2x + 4 = 14",
+        "Áp dụng quy tắc chuyển vế [S1].\n\nVậy đáp án là $x = 5$.",
+        FakeModels(),
+        help_level="L1",
+        reasons=["conclusion_answer"],
+    )
+    assert len(seen) == 1
+    assert seen[0][1] == "none"
+    assert seen[0][2] == 1200
+    assert "$x = 5$" not in rewritten
+    assert "[S1]" in rewritten
+
+
+def test_pipeline_chat_loads_prior_direct_image_and_runs_socratic_rewrite(monkeypatch):
+    import threading
+    from contextlib import nullcontext
+    from study_worker import main as worker_main
+
+    executed = []
+    generate_calls = []
+    fake_img_bytes = b"\x89PNG\r\n\x1a\n" + b"\x01" * 24
+
+    class FakeConn:
+        def transaction(self):
+            return nullcontext()
+
+        def execute(self, sql, params=()):
+            executed.append((sql, params))
+            if "from public.messages" in sql and "sequence <" in sql:
+                return SimpleNamespace(fetchall=lambda: [
+                    {"role": "assistant", "content": "Hãy viết lại phương trình từ ảnh.", "id": "a-1", "status": "completed"},
+                    {"role": "user", "content": "Đọc đề trong ảnh và hướng dẫn mình", "id": "u-1", "status": "completed"},
+                ])
+            if "from public.chat_message_images" in sql:
+                return SimpleNamespace(fetchone=lambda: {"image_mime": "image/png", "image_data": fake_img_bytes})
+            return SimpleNamespace(fetchone=lambda: None, fetchall=lambda: [])
+
+    pipeline = worker_main.Pipeline.__new__(worker_main.Pipeline)
+    pipeline.conn = FakeConn()
+    pipeline.heartbeat = SimpleNamespace(lost=threading.Event())
+    pipeline.settings = SimpleNamespace(
+        embedding_profile="ollama:bge-m3",
+        ai_provider="deploy",
+        searxng_url="",
+        min_score=0.35,
+    )
+    pipeline.vectors = SimpleNamespace(collection="study_bge_m3_v1", search=lambda *_args: [])
+
+    def fake_generate(prompt, on_reset=None, **options):
+        generate_calls.append((prompt, options))
+        if len(generate_calls) == 1:
+            yield "Áp dụng chuyển vế.\n\nVậy đáp án là $x = 5$."
+        else:
+            yield "Áp dụng chuyển vế. Bạn thử tính bước kế tiếp xem?"
+
+    pipeline.models = SimpleNamespace(
+        count=lambda text: len(text.split()),
+        embed=lambda texts, query=False: [[0.1] * 4 for _ in texts],
+        rerank=lambda _q, items: items,
+        generate=fake_generate,
+        last_generation_provider="deploy",
+        supports_thinking_progress=False,
+        supports_thinking_stream=False,
+        supports_question_vision=True,
+    )
+
+    monkeypatch.setattr(worker_main, "guard", lambda *_args: None)
+    monkeypatch.setattr(worker_main, "finish", lambda *_args: None)
+
+    pipeline.chat({
+        "id": "job-followup-img",
+        "queue_id": 100,
+        "user_id": "user-1",
+        "message_id": "msg-2",
+        "lease_token": "lease-1",
+        "payload": {
+            "conversation_id": "conv-1",
+            "user_message_id": "u-2",
+            "question": "Tiếp đi",
+            "document_ids": [],
+            "versions": {},
+            "owners": {},
+            "mode": "library",
+            "subject": "calculus",
+        },
+    })
+
+    assert len(generate_calls) == 2
+    assert "question_images" in generate_calls[0][1]
+    assert generate_calls[0][1]["question_images"][0][1] == "image/png"
+    assert "ảnh đề bài ở lượt trước" in generate_calls[0][0][-1]["content"]
+    completed_updates = [
+        params for sql, params in executed if "update public.messages set content=%s,status='completed'" in sql
+    ]
+    assert len(completed_updates) == 1
+    assert "$x = 5$" not in completed_updates[0][0]
+
+
+
 
 

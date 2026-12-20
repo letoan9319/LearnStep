@@ -1210,7 +1210,7 @@ describe("API authorization and asynchronous boundaries", () => {
 
       globalThis.fetch = vi.fn(async () =>
         new Response(
-          JSON.stringify({ choices: [{ message: { content: "Kết quả từ ảnh là $x = 5$." }, finish_reason: "stop" }] }),
+          JSON.stringify({ choices: [{ message: { content: "Từ đề bài trong ảnh, hãy chuyển hằng số sang vế phải trước." }, finish_reason: "stop" }] }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
       ) as typeof fetch;
@@ -1238,9 +1238,17 @@ describe("API authorization and asynchronous boundaries", () => {
         p_image_mime: "image/png",
         p_image_name: "cau4.png",
       });
+      expect(mocks.rpc).toHaveBeenCalledWith("app_fetch_direct_chat_context", {
+        p_conversation: id,
+        p_documents: [],
+        p_query: "Giải phương trình trong ảnh",
+        p_subject: "calculus",
+        p_exclude_message: userMsgId,
+        p_include_recent_image: false,
+      });
       expect(mocks.rpc).toHaveBeenLastCalledWith("app_complete_direct_chat", {
         p_job: jobId,
-        p_content: "Kết quả từ ảnh là $x = 5$.",
+        p_content: "Từ đề bài trong ảnh, hãy chuyển hằng số sang vế phải trước.",
         p_status: "completed",
         p_error: null,
         p_sources: [],
@@ -1271,6 +1279,7 @@ describe("API authorization and asynchronous boundaries", () => {
           question: "Soạn 10 thẻ ghi nhớ về chủ đề Đạo hàm, mức độ Trung bình.\nHỏi: ...\nĐáp: ...",
           documentIds: [],
           key: id,
+          structured: true,
         }),
       );
       expect(structuredRes.status).toBe(202);

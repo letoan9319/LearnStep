@@ -56,6 +56,7 @@ export function AiCardGenerator({
         question: cardPrompt(scope, subject, count, documentIds.length > 0),
         // The chat rejects documents from another subject, so the subject only scopes the shared library.
         documentIds, subject: documentIds.length ? undefined : subject,
+        structured: true,
         onJob: jobId => setRunning(current => current && { ...current, jobId }),
         onPartial: content => setRunning(current => current && { ...current, drafted: parseCards(content, count).length }),
         onStatus: status => setRunning(current => current && { ...current, retrying: status === "interrupted" }),

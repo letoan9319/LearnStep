@@ -34,10 +34,11 @@ async function call<T>(path: string, method = "GET", body?: unknown, timeoutMs =
  * Reuses the normal chat pipeline, so retrieval, citations, worker availability and rate limits all apply.
  * The temporary conversation is deleted afterwards and never appears in history.
  */
-export async function generateWithTutor({ question, documentIds = [], subject, onPartial, onStatus, onJob, isCancelled, timeoutMs = 10 * 60_000 }: {
+export async function generateWithTutor({ question, documentIds = [], subject, structured = false, onPartial, onStatus, onJob, isCancelled, timeoutMs = 10 * 60_000 }: {
   question: string;
   documentIds?: string[];
   subject?: Subject;
+  structured?: boolean;
   onPartial?: (content: string) => void;
   onStatus?: (status: Message["status"]) => void;
   onJob?: (jobId: string) => void;
@@ -55,7 +56,11 @@ export async function generateWithTutor({ question, documentIds = [], subject, o
         `conversations/${conversation}/messages`,
         "POST",
         {
-          question, documentIds, key: crypto.randomUUID(), ...(subject ? { subject } : {}),
+          question,
+          documentIds,
+          key: crypto.randomUUID(),
+          ...(subject ? { subject } : {}),
+          ...(structured ? { structured: true } : {}),
         },
         95000,
       );

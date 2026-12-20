@@ -78,6 +78,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
         question: quizPrompt(scope, subject, count, documentIds.length > 0),
         // The chat rejects documents from another subject, so the subject only scopes the shared library.
         documentIds, subject: documentIds.length ? undefined : subject,
+        structured: true,
         onJob: jobId => setRunning(current => current && { ...current, jobId }),
         onPartial: content => setRunning(current => current && { ...current, drafted: parseQuiz(content, count).length }),
         onStatus: status => setRunning(current => current && { ...current, retrying: status === "interrupted" }),

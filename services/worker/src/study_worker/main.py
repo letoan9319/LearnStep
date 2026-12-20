@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import os
@@ -19,7 +20,13 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .config import DEEPSEEK_FLASH, REPO_ROOT, Settings
+from .config import (
+    DEEPSEEK_FLASH,
+    DEPLOY_CHAT_INPUT_TOKENS,
+    DEPLOY_HISTORY_INPUT_TOKENS,
+    REPO_ROOT,
+    Settings,
+)
 from .documents import InvalidDocument, chunk_sections, extract
 from .figures import FIGURE_REF_RE, extract_pdf_figures, pages_with_figure_refs, select_document_figures
 from .question_image import extract_question_image, is_question_image, ollama_question_image
@@ -37,15 +44,19 @@ from .rag import (
     close_visual_block,
     concept_request,
     contextualize_search_question,
+    detect_answer_leakage,
     explicit_web_request,
     first_image_hint,
     follow_up_history,
     follow_up_query,
+    image_transcription,
     is_out_of_academic_scope,
     is_scope_refusal,
     is_structured_study_request,
     normalize_citation_marks,
+    resolve_help_level,
     review_missing_citations,
+    rewrite_to_socratic_guidance,
     should_reason,
     should_stream_thinking,
     strict_document_query,
@@ -1041,6 +1052,34 @@ class Pipeline:
         ).fetchall()
         return {str(row["id"]): row["index_version"] for row in rows}
 
+    def follow_up_direct_images(self, job, thread_history):
+        if not thread_history:
+            return []
+        msg_ids = [str(msg["id"]) for msg in reversed(thread_history) if msg.get("role") == "user" and msg.get("id")]
+        if not msg_ids:
+            return []
+        try:
+            cursor = self.conn.execute(
+                """select img.image_mime, img.image_data
+                from public.chat_message_images img
+                join public.messages m on m.id = img.message_id
+                where img.message_id = any(%s::uuid[])
+                  and m.conversation_id = %s
+                  and img.user_id = %s
+                  and m.user_id = %s
+                order by m.sequence desc
+                limit 1""",
+                (msg_ids, job["payload"]["conversation_id"], job["user_id"], job["user_id"]),
+            )
+            row = cursor.fetchone() if cursor is not None and hasattr(cursor, "fetchone") else None
+        except Exception:
+            return []
+        if not row or not row.get("image_data"):
+            return []
+        raw_bytes = bytes(row["image_data"])
+        mime = row.get("image_mime") or "image/jpeg"
+        return [(base64.b64encode(raw_bytes).decode("ascii"), mime)]
+
     def question_vision(self, job, image_versions):
         rows = self.conn.execute(
             """select id,index_version,storage_path,storage_provider from public.documents where id=any(%s::uuid[]) and user_id=%s
@@ -1188,6 +1227,11 @@ class Pipeline:
         history = follow_up_history(question, raw_history)
         anchor = history[0] if history and history[0]["role"] == "user" else None
         prior_images = self.follow_up_images(job, anchor["id"]) if (anchor and not image_documents) else {}
+        prior_direct_images = (
+            self.follow_up_direct_images(job, history)
+            if (history and not image_documents and not prior_images and not structured_study)
+            else []
+        )
         query = follow_up_query(question, history, self.models.count)
         extracted_topic = structured_study_topic(question) if structured_study else ""
         search_query = (
@@ -1369,6 +1413,7 @@ class Pipeline:
             and mode in ("documents", "library")
             and has_topic
             and not image_versions
+            and not prior_direct_images
             and not strict_document_query(question)
             and not is_meta_document_query(topic_question)
         )
@@ -1432,7 +1477,8 @@ class Pipeline:
                 )
         guard(self.conn, job)
         self.chat_documents(job)
-        reason = should_reason(question, mode, has_image=bool(image_versions), has_sources=bool(candidates))
+        reason = should_reason(question, mode, has_image=bool(image_versions or prior_direct_images), has_sources=bool(candidates))
+        use_deploy_budget = self.settings.ai_provider == "deploy" and mode in ("documents", "library")
         prompt, selected = build_prompt(
             question,
             history,
@@ -1440,9 +1486,12 @@ class Pipeline:
             self.models.count,
             mode,
             subject=effective_subject,
-            reasoning=(reason or external_search) and not image_versions,
+            reasoning=(reason or external_search) and not image_versions and not prior_direct_images,
             conversation_history=raw_history,
             new_question_image=bool(image_documents),
+            has_prior_direct_image=bool(prior_direct_images),
+            input_budget_override=DEPLOY_CHAT_INPUT_TOKENS if use_deploy_budget else None,
+            history_budget_override=DEPLOY_HISTORY_INPUT_TOKENS if use_deploy_budget else None,
         )
         answer, used = NO_EVIDENCE, []
         if external_search and not selected:
@@ -1492,6 +1541,8 @@ class Pipeline:
                 images = self.question_vision(job, image_versions)
                 if images:
                     options["question_images"] = images
+            elif prior_direct_images and getattr(self.models, "supports_question_vision", False):
+                options["question_images"] = prior_direct_images
             try:
                 for attempt in range(2 if external_search else 1):
                     truncated = False
@@ -1522,6 +1573,29 @@ class Pipeline:
                         and not (history and STUDENT_WORK_CHECK.search(question))
                     ):
                         answer = first_image_hint(answer)
+                    is_work_check = bool(STUDENT_WORK_CHECK.search(question))
+                    is_concept_turn = (not prior_direct_images and not image_documents and concept_request(question, history))
+                    if (
+                        answer.strip()
+                        and not structured_study
+                        and not is_concept_turn
+                        and not image_transcription(question)
+                        and mode != "research"
+                        and not is_scope_refusal(answer)
+                    ):
+                        turn_help_level = resolve_help_level(question, history, is_work_check)
+                        leak = detect_answer_leakage(answer, is_work_check=is_work_check, help_level=turn_help_level)
+                        if leak["leaked"]:
+                            LOG.info("socratic_guard_triggered job_id=%s level=%s reasons=%s", job["id"], turn_help_level, ",".join(leak["reasons"]))
+                            answer = rewrite_to_socratic_guidance(
+                                question,
+                                answer,
+                                self.models,
+                                help_level=turn_help_level,
+                                reasons=leak["reasons"],
+                                is_work_check=is_work_check,
+                                check_active=lambda: guard(self.conn, job),
+                            )
                     answer = close_visual_block(answer, question)
                     answer = normalize_citation_marks(answer)
                     has_text_sources = any(not item.get("question_image") for item in selected)

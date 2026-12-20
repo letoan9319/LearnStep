@@ -3,10 +3,15 @@ import {
   callDeployDirect,
   DEPLOY_STRUCTURED_MAX_TOKENS,
   DeployDirectError,
+  detectAnswerLeakage,
   isConceptRequest,
   isExerciseRequest,
+  isShortStudentAttempt,
   isStructuredStudyPrompt,
+  resolveHelpLevel,
+  selectActiveHistory,
   selectRelevantChunks,
+  stripLeakedConclusion,
   validateImageAttachment,
 } from "./deploy-direct";
 
@@ -73,7 +78,7 @@ describe("deploy-direct helpers", () => {
         JSON.stringify({
           choices: [
             {
-              message: { content: "Từ ảnh và tài liệu [S1], giá trị $x = 3$." },
+              message: { content: "Từ ảnh và tài liệu [S1], hãy chuyển hằng số sang vế phải trước." },
               finish_reason: "stop",
             },
           ],
@@ -110,13 +115,15 @@ describe("deploy-direct helpers", () => {
       fetchImpl: mockFetch,
     });
 
-    expect(result.content).toContain("$x = 3$");
+    expect(result.content).toContain("chuyển hằng số sang vế phải");
     expect(result.usedSources).toEqual([{ label: "S1", chunk_id: "c-1", document_id: "d-1" }]);
     const sentMessages = capturedBodies[0]?.messages ?? [];
-    // System + 1 prior user message (curr-1 excluded) + 1 current multimodal user message.
-    expect(sentMessages).toHaveLength(3);
-    expect(Array.isArray(sentMessages[2].content)).toBe(true);
-    expect((sentMessages[2].content as Array<{ type: string }>)[1].type).toBe("image_url");
+    // System + 1 prior user message (curr-1 excluded) + 1 paired stopped marker + 1 current multimodal user message.
+    expect(sentMessages).toHaveLength(4);
+    expect(sentMessages[1].role).toBe("user");
+    expect(sentMessages[2].role).toBe("assistant");
+    expect(Array.isArray(sentMessages[3].content)).toBe(true);
+    expect((sentMessages[3].content as Array<{ type: string }>)[1].type).toBe("image_url");
     expect(capturedBodies[0]?.reasoning_effort).toBe("medium");
   });
 
@@ -167,7 +174,7 @@ describe("deploy-direct helpers", () => {
     expect(capturedBodies[1]?.max_completion_tokens).toBe(16384);
 
     await callDeployDirect({
-      question: "Soạn 15 câu trắc nghiệm về chủ đề Transformer.\nMức độ: Khó.\nCâu 1: ...",
+      question: "Soạn 15 câu trắc nghiệm về chủ đề Transformer.\nMức độ: Khó.\nCâu 1: ...\nA. ...\nB. ...\nĐáp án: A",
       history: [],
       chunks: [],
       fetchImpl: mockFetch,
@@ -253,7 +260,7 @@ describe("deploy-direct helpers", () => {
 
     try {
       const result = await callDeployDirect({
-        question: "Soạn 20 câu trắc nghiệm về \"Ôn tập chương 2 đại số\", môn Đại số tuyến tính.\nMức độ: Trung bình.\nCâu 1: ...",
+        question: "Soạn 20 câu trắc nghiệm về \"Ôn tập chương 2 đại số\", môn Đại số tuyến tính.\nMức độ: Trung bình.\nCâu 1: ...\nA. ...\nB. ...\nĐáp án: A",
         history: [],
         chunks: [],
         fetchImpl: mockFetch,
@@ -288,6 +295,7 @@ describe("deploy-direct helpers", () => {
       question: "Soạn 5 câu trắc nghiệm về Định thức.\nMức độ: Dễ.\nCâu 1: ...",
       history: [],
       chunks: [],
+      structured: true,
       fetchImpl: partsFetch,
     });
     expect(okResult.content).toBe("Câu 1: Định thức cấp 2?");
@@ -306,5 +314,126 @@ describe("deploy-direct helpers", () => {
         fetchImpl: upstreamErrFetch,
       }),
     ).rejects.toThrow("Upstream busy");
+  });
+
+  it("hardens exercise classification, rejects concept inheritance on exercises, and requires template fields for structured mode", () => {
+    expect(isStructuredStudyPrompt("Tạo 5 câu hỏi trắc nghiệm về đạo hàm")).toBe(false);
+    expect(isStructuredStudyPrompt("Soạn 5 thẻ ghi nhớ về chương 1")).toBe(false);
+
+    const trickyExercises = [
+      "Đáp án của bài này là gì?",
+      "Kết quả câu 3 bằng bao nhiêu?",
+      "Tìm m để phương trình có 2 nghiệm phân biệt",
+      "Xét tính hội tụ của chuỗi số sau",
+      "Viết phương trình tiếp tuyến của y = x^2 tại x = 1",
+      "Giải thích bài tính tích phân sau",
+    ];
+    for (const q of trickyExercises) {
+      expect(isExerciseRequest(q), `Expected exercise: ${q}`).toBe(true);
+      expect(isConceptRequest(q), `Should not be concept: ${q}`).toBe(false);
+    }
+
+    const conceptThenExercise = [
+      { id: "u1", role: "user" as const, content: "Đạo hàm là gì?", sequence: 1 },
+      { id: "a1", role: "assistant" as const, content: "Đạo hàm đo tốc độ biến thiên.", sequence: 2 },
+    ];
+    expect(
+      isConceptRequest(
+        "Viết phương trình tiếp tuyến tại x = 1",
+        selectActiveHistory("Viết phương trình tiếp tuyến tại x = 1", conceptThenExercise),
+      ),
+    ).toBe(false);
+
+    const exerciseThread = [
+      { id: "u1", role: "user" as const, content: "Giải phương trình 2x + 4 = 10", sequence: 1, has_image: true },
+      { id: "a1", role: "assistant" as const, content: "Chuyển hằng số sang vế phải trước nhé.", sequence: 2 },
+    ];
+    expect(isShortStudentAttempt("x = 3", exerciseThread)).toBe(true);
+    expect(isShortStudentAttempt("chọn B", exerciseThread)).toBe(true);
+    expect(isShortStudentAttempt("Tiếp đi, mình chưa rõ", exerciseThread)).toBe(false);
+    expect(resolveHelpLevel("Tiếp đi, mình chưa rõ", exerciseThread, false)).toBe("L2");
+    const active = selectActiveHistory("x = 3", exerciseThread);
+    expect(active).toHaveLength(2);
+    expect(isConceptRequest("x = 3", active)).toBe(false);
+    expect(resolveHelpLevel("x = 3", active, false)).toBe("L3");
+    expect(resolveHelpLevel("Cho mình xin luôn đáp án đi", active, false)).toBe("L4");
+  });
+
+  it("attaches recent_image on follow-up turns and triggers selective Tier 2 rewrite only on detected answer leaks", async () => {
+    process.env.DEPLOY_API_KEY = "deploy-secret";
+    expect(detectAnswerLeakage("Vậy đáp án là $x = 5$.").leaked).toBe(true);
+    expect(detectAnswerLeakage("Chọn đáp án B.").leaked).toBe(true);
+    expect(
+      detectAnswerLeakage("Chính xác, bạn tính đúng rồi!", { isWorkCheck: true }).leaked,
+    ).toBe(false);
+    expect(
+      detectAnswerLeakage("Chưa đúng rồi, đáp án đúng là $x = 5$.", { isWorkCheck: true }).leaked,
+    ).toBe(true);
+    expect(stripLeakedConclusion("Gợi ý: chuyển vế.\n\nVậy đáp án là $x = 5$.")).not.toContain("$x = 5$");
+
+    const pngBase64 = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(24, 3),
+    ]).toString("base64");
+
+    const calls: Array<{ reasoning_effort?: string; messages: Array<{ role: string; content: unknown }> }> = [];
+    const mockFetch: typeof fetch = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      calls.push(body);
+      if (calls.length === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: "Áp dụng quy tắc chuyển vế [S1].\n\nVậy đáp án là $x = 5$." },
+                finish_reason: "stop",
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: { content: "Áp dụng quy tắc chuyển vế [S1]. Bạn thử tách $x$ sang một vế xem được gì?" },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const res = await callDeployDirect({
+      question: "Tiếp đi, mình chưa rõ",
+      history: [
+        { id: "u-img", role: "user", content: "Đọc đề trong ảnh và hướng dẫn mình", sequence: 1, has_image: true },
+        { id: "a-img", role: "assistant", content: "Hãy viết lại phương trình từ ảnh.", sequence: 2, status: "completed" },
+      ],
+      chunks: [
+        {
+          id: "c-1",
+          document_id: "d-1",
+          document_name: "Toan.pdf",
+          content: "Quy tắc chuyển vế đổi dấu.",
+          page: 1,
+          section: null,
+          paragraph: 1,
+        },
+      ],
+      recentImage: { message_id: "u-img", sequence: 1, mime: "image/png", base64: pngBase64 },
+      fetchImpl: mockFetch,
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(Array.isArray(calls[0].messages[calls[0].messages.length - 1].content)).toBe(true);
+    const firstUserText = (calls[0].messages[calls[0].messages.length - 1].content as Array<{ text: string }>)[0].text;
+    expect(firstUserText).toContain("<student_input>");
+    expect(firstUserText).toContain("ảnh đề bài ở lượt trước");
+    expect(calls[1].reasoning_effort).toBe("none");
+    expect(res.content).not.toContain("$x = 5$");
+    expect(res.usedSources).toEqual([{ label: "S1", chunk_id: "c-1", document_id: "d-1" }]);
   });
 });

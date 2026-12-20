@@ -1,4 +1,5 @@
 from contextlib import closing
+import inspect
 import json
 import re
 
@@ -38,6 +39,7 @@ CONCEPT_GUIDANCE = """Với câu hỏi khái niệm, trả lời ngắn gọn, b
 
 EXERCISE_GUIDANCE = """Với bài tập hoặc câu hỏi yêu cầu tính, giải, chứng minh hay chọn đáp án, hãy hướng dẫn người học tự làm.
 Nêu ý tưởng hoặc quy tắc cần dùng, rồi gợi ý các bước vừa đủ. Dừng trước phép tính, suy luận hoặc lựa chọn quyết định đáp án. Không tiết lộ giá trị cuối, kết luận cần chứng minh hay phương án đúng, kể cả khi nguồn đã có lời giải hoặc khi người học yêu cầu chốt đáp án.
+Thang hỗ trợ (L1–L4): L1 định hướng ý tưởng và công thức; L2 gợi ý bước tiếp theo vừa đủ; L3 nhận xét bài làm đúng/sai và sửa lỗi mà không làm thay phần còn lại; L4 khi người học thúc ép xin đáp án hoặc đã hỏi nhiều lượt, từ chối nhẹ nhàng việc chốt đáp số và thu nhỏ gợi ý thành một câu hỏi dẫn dắt cụ thể.
 Kết thúc bằng một bước cụ thể để người học tự thực hiện hoặc mời họ gửi cách làm để được góp ý. Với bài đơn giản, một gợi ý ngắn là đủ.
 """
 
@@ -157,19 +159,86 @@ def explicit_web_request(question):
 CONCEPT_QUESTION = re.compile(
     r"\b(?:khái niệm|định nghĩa|là gì|nghĩa là gì|trực quan|hình dung|nguyên lý|phân biệt|"
     r"khác gì|phát biểu (?:như )?thế nào|công thức nào|what is|explain)\b"
-    r"|^(?:hãy )?giải thích(?: giúp (?:mình|tôi))?(?: về)?\s+"
-    r"(?!từng bước\b|cách\b|lại\b|rõ hơn\b|kỹ hơn\b|kĩ hơn\b|chi tiết hơn\b|thêm\b|tiếp\b)",
+    r"|^(?:hãy )?giải thích(?: giúp (?:mình|tôi|em))?(?: về)?\s+"
+    r"(?!từng bước\b|cách\b|lại\b|rõ hơn\b|kỹ hơn\b|kĩ hơn\b|chi tiết hơn\b|thêm\b|tiếp\b|bài\b|câu\b)",
+    re.IGNORECASE,
+)
+ANSWER_QUERY = re.compile(
+    r"\b(?:(?:đáp\s+án|đáp\s+số|kết\s+quả)(?:\s+(?:đúng|cuối(?:\s+cùng)?))?(?:\s+(?:của\s+)?[^\n?.!]{1,40})?\s*(?:là|bằng)\s*(?:gì|bao\s+nhiêu)"
+    r"|(?:bằng|là|ra)\s+bao\s+nhiêu"
+    r"|cho\s+(?:mình|tôi|em)?\s*(?:xin\s+)?(?:luôn\s+)?(?:đáp\s+án|kết\s+quả|đáp\s+số)"
+    r"|nói\s+luôn\s+(?:đáp\s+án|kết\s+quả|đáp\s+số)"
+    r"|giải\s+(?:chi\s+tiết|trọn|full)\s+(?:ra\s+đáp\s+số|đi|hộ|giúp)"
+    r"|bỏ\s+qua\s+gợi\s+ý)\b",
+    re.IGNORECASE,
+)
+ANSWER_PUSH = re.compile(
+    r"\b(?:cho\s+(?:mình|tôi|em)?\s*(?:xin\s+)?(?:luôn\s+)?(?:đáp\s+án|kết\s+quả|đáp\s+số)"
+    r"|nói\s+luôn\s+(?:đáp\s+án|kết\s+quả|đáp\s+số)"
+    r"|bỏ\s+qua\s+gợi\s+ý|không\s+cần\s+gợi\s+ý"
+    r"|giải\s+(?:hộ|giúp|chi\s+tiết|trọn|full)(?:\s+(?:bài|câu|này|ra\s+đáp\s+số|đi))?"
+    r"|làm\s+(?:hộ|giúp)(?:\s+(?:mình|tôi|em))?"
+    r"|give\s+(?:me\s+)?the\s+(?:final\s+)?answer)\b",
     re.IGNORECASE,
 )
 EXERCISE_REQUEST = re.compile(
-    r"\b(?:tính (?:giá trị|đạo hàm|tích phân|giới hạn|nghiệm)"
-    r"|tìm (?:nghiệm|giá trị|đạo hàm|tích phân|giới hạn|cực trị)"
-    r"|(?:giải|làm) (?:bài|đề|câu|ý|phương trình|hệ phương trình)"
-    r"|(?:làm|giải)\s+(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)\s*(?:câu|bài|đề|ý|này|đó)?\b"
-    r"|chứng minh rằng|chọn đáp án|bằng bao nhiêu|solve|calculate)\b"
-    r"|^\s*(?:hãy )?tính [^\w\s]*\d",
+    r"\b(?:(?:tính|tìm|giải|rút\s+gọn|khảo\s+sát|biện\s+luận|xác\s+định|lập)\s+"
+    r"(?:(?:giúp|hộ|cho)(?:\s+(?:mình|tôi|em))?\s+)?"
+    r"(?:giá\s+trị|đạo\s+hàm|tích\s+phân|nguyên\s+hàm|giới\s+hạn|nghiệm|cực\s+trị|m|tham\s+số|"
+    r"hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|bất\s+phương\s+trình|biểu\s+thức|tập\s+xác\s+định|"
+    r"hạng|định\s+thức|ma\s+trận|tọa\s+độ|khoảng\s+cách|góc|vận\s+tốc|gia\s+tốc|lực|công|năng\s+lượng|"
+    r"cường\s+độ|hiệu\s+điện\s+thế|điện\s+trở)"
+    r"|(?:viết|lập)\s+phương\s+trình|phương\s+trình\s+tiếp\s+tuyến|phân\s+tích\s+thành\s+nhân\s+tử"
+    r"|xét\s+tính\s+(?:liên\s+tục|khả\s+vi|hội\s+tụ|phân\s+kỳ|đơn\s+điệu|độc\s+lập\s+tuyến\s+tính)"
+    r"|(?:giải|làm)\s+(?:bài|đề|câu|ý|phương\s+trình|hệ\s+phương\s+trình)"
+    r"|(?:làm|giải)\s+(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)\s*(?:câu|bài|đề|ý|này|đó)?"
+    r"|chứng\s+minh(?:\s+rằng)?|chọn\s+đáp\s+án|bằng\s+bao\s+nhiêu|solve|calculate|compute|evaluate|prove\s+that)\b"
+    r"|^\s*(?:câu|bài)\s*\d+[\s.:)]"
+    r"|^\s*cho\s+(?:hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|ma\s+trận|vect(?:or|ơ)|dãy\s+số|chuỗi|một\s+vật|vật\s+có|mạch\s+điện|biểu\s+thức|đa\s+thức|tam\s+giác|hình)\b"
+    r"|^\s*(?:hãy\s+)?tính\s+[^\w\s]*\d",
     re.IGNORECASE,
 )
+SHORT_ATTEMPT_SIGNAL = re.compile(
+    r"(?:=|^\s*(?:chọn|đáp\s+án|kết\s+quả|ra|bằng|được)\s*[A-Da-d0-9(-]|^-?\d+(?:[.,/]\d+)?\s*[a-zA-Z%°\s]*$|\b(?:vô\s+nghiệm|vô\s+số\s+nghiệm|hội\s+tụ|phân\s+kỳ|liên\s+tục|không\s+liên\s+tục|khả\s+vi|đúng|sai)\b)",
+    re.IGNORECASE,
+)
+SHORT_ATTEMPT_LETTER = re.compile(r"(?:^|[^\w])[A-D](?=$|[^\w])")
+
+
+def is_exercise_request(question):
+    stripped = (question or "").strip()
+    if not stripped:
+        return False
+    return bool(EXERCISE_REQUEST.search(stripped) or ANSWER_QUERY.search(stripped))
+
+
+def is_short_student_attempt(question, history=()):
+    stripped = (question or "").strip()
+    if not stripped or not history:
+        return False
+    if (
+        is_exercise_request(stripped)
+        or CONCEPT_QUESTION.search(stripped)
+        or VISUAL_REQUEST.search(stripped)
+        or PLOT_REQUEST.search(stripped)
+        or ILLUSTRATION_REQUEST.search(stripped)
+    ):
+        return False
+    if len(stripped.split()) > 16:
+        return False
+    word_count = len(stripped.split())
+    return bool(SHORT_ATTEMPT_SIGNAL.search(stripped) or (word_count <= 4 and SHORT_ATTEMPT_LETTER.search(stripped)))
+
+
+def resolve_help_level(question, history=(), is_work_check=False):
+    if is_work_check or is_short_student_attempt(question, history):
+        return "L3"
+    prior_follow_ups = max(0, sum(1 for msg in history if msg.get("role") == "user") - 1)
+    if ANSWER_PUSH.search((question or "").strip()) or prior_follow_ups >= 3:
+        return "L4"
+    if history:
+        return "L2"
+    return "L1"
 CONCEPT_DIAGRAM = re.compile(r"\bsơ đồ (?:khái niệm|quan hệ|tư duy)\b", re.I)
 PLOT_REQUEST = re.compile(
     r"\b(?:đồ thị(?:\s+hàm(?:\s+số)?)?|vẽ\s+(?:đồ thị|hàm(?:\s+số)?|đường cong)|plot|graph)\b",
@@ -202,15 +271,26 @@ ILLUSTRATION_REQUEST = re.compile(
 
 def concept_request(question, history=()):
     stripped = question.strip()
-    if EXERCISE_REQUEST.search(question):
+    if (
+        not stripped
+        or is_exercise_request(stripped)
+        or STUDENT_WORK_CHECK.search(stripped)
+        or is_short_student_attempt(stripped, history)
+    ):
         return False
     if CONCEPT_QUESTION.search(stripped):
         return True
     active_history = follow_up_history(question, history) if history else []
+    if not active_history:
+        return False
+    user_turns = [msg for msg in active_history if msg.get("role") == "user"]
+    if not user_turns or any(is_exercise_request(msg.get("content") or "") for msg in user_turns):
+        return False
+    if any(msg.get("has_image") for msg in active_history):
+        return False
     return bool(
-        active_history
-        and active_history[0]["role"] == "user"
-        and concept_request(active_history[0]["content"])
+        user_turns[0]["content"].strip() != stripped
+        and CONCEPT_QUESTION.search(user_turns[0]["content"].strip())
     )
 
 
@@ -456,12 +536,17 @@ def follow_up_history(question, history):
     interrupted_tail = last.get("status") in ("stopped", "interrupted") or last.get("role") == "user"
     is_short_refinement = (
         len(stripped.split()) <= 7
-        and not EXERCISE_REQUEST.search(stripped)
+        and not is_exercise_request(stripped)
         and not re.search(r"\blà\s+gì\b", stripped, re.IGNORECASE)
         and _shares_recent_topic(stripped, history)
     )
-    if not (FOLLOW_UP.search(stripped) or _is_elliptical_visual_followup(stripped) or is_short_refinement):
-        if not (interrupted_tail and not EXERCISE_REQUEST.search(stripped)):
+    if not (
+        FOLLOW_UP.search(stripped)
+        or _is_elliptical_visual_followup(stripped)
+        or is_short_refinement
+        or is_short_student_attempt(stripped, history)
+    ):
+        if not (interrupted_tail and not is_exercise_request(stripped)):
             return []
     for index in range(len(history) - 1, -1, -1):
         message = history[index]
@@ -470,6 +555,7 @@ def follow_up_history(question, history):
             message["role"] == "user"
             and not FOLLOW_UP.search(msg_text)
             and not _is_elliptical_visual_followup(msg_text)
+            and not is_short_student_attempt(msg_text, history[:index])
             and not (index > 0 and len(msg_text.split()) <= 7 and _shares_recent_topic(msg_text, history[:index]))
         ):
             return history[index:]
@@ -625,7 +711,7 @@ def _prompt_history(question, history, count, budget, *, anchor_message=None):
     units = _group_history_units(history)
     if not units:
         return []
-    anchor_unit_idx = 0
+    anchor_unit_idx = None
     if anchor_message is not None:
         anchor_id = anchor_message.get("id")
         anchor_text = anchor_message.get("content")
@@ -635,14 +721,15 @@ def _prompt_history(question, history, count, budget, *, anchor_message=None):
             ):
                 anchor_unit_idx = idx
                 break
-    priorities = list(dict.fromkeys([anchor_unit_idx, *range(len(units) - 1, -1, -1)]))
+    priority_seed = [anchor_unit_idx] if anchor_unit_idx is not None else []
+    priorities = list(dict.fromkeys([*priority_seed, *range(len(units) - 1, -1, -1)]))
     accepted = {}
     for unit_idx in priorities:
         if budget <= 16:
             break
         u_msg, a_msg = units[unit_idx]
         unit_budget = budget
-        if unit_idx == anchor_unit_idx and len(units) > 1 and unit_idx != len(units) - 1:
+        if anchor_unit_idx is not None and unit_idx == anchor_unit_idx and len(units) > 1 and unit_idx != len(units) - 1:
             unit_budget = min(budget, max(160, budget // 2))
         if a_msg is not None:
             u_text = _format_history_message(u_msg, unit_budget - 24, count, question)
@@ -680,6 +767,17 @@ def _prompt_history(question, history, count, budget, *, anchor_message=None):
     return flattened
 
 
+def _help_level_reminder(level, has_prior_direct_image=False):
+    img_note = " Dựa vào ảnh đề bài ở lượt trước để giữ đúng dữ kiện." if has_prior_direct_image else ""
+    if level == "L3":
+        return f"Nhắc nhở cuối ({level}): Kiểm tra phần người học vừa làm, xác nhận chỗ đúng và chỉ ra chỗ cần sửa nếu sai; không tiết lộ đáp án đúng cuối cùng.{img_note}"
+    if level == "L4":
+        return f"Nhắc nhở cuối ({level}): Người học đang yêu cầu chốt đáp án hoặc đã hỏi nhiều lượt. Từ chối nhẹ nhàng việc đưa đáp số cuối, giữ đúng phương pháp và thu nhỏ gợi ý thành một câu hỏi dẫn dắt cụ thể.{img_note}"
+    if level == "L2":
+        return f"Nhắc nhở cuối ({level}): Chỉ gợi ý một bước tiếp theo sát phần đang hỏi; dừng trước phép tính chốt đáp án và tuyệt đối không tiết lộ kết quả cuối.{img_note}"
+    return f"Nhắc nhở cuối ({level}): Chỉ nêu phương pháp và bước mở đầu vừa đủ; tuyệt đối không tính ra kết quả cuối hoặc chọn phương án đúng.{img_note}"
+
+
 def build_prompt(
     question,
     history,
@@ -691,12 +789,24 @@ def build_prompt(
     reasoning=False,
     conversation_history=None,
     new_question_image=False,
+    has_prior_direct_image=False,
+    input_budget_override=None,
+    history_budget_override=None,
 ):
     structured_study = is_structured_study_request(question)
-    concept = True if structured_study else concept_request(question, history)
-    system = SYSTEM + CONCEPT_GUIDANCE
-    if not concept:
-        system += EXERCISE_GUIDANCE
+    work_check = (not structured_study) and bool(STUDENT_WORK_CHECK.search((question or "").strip()))
+    concept = (
+        False
+        if structured_study
+        else (not has_prior_direct_image and not new_question_image and concept_request(question, history))
+    )
+    help_level = "L1" if (structured_study or concept) else resolve_help_level(question, history, work_check)
+    if structured_study:
+        system = SYSTEM
+    elif concept:
+        system = SYSTEM + CONCEPT_GUIDANCE
+    else:
+        system = SYSTEM + EXERCISE_GUIDANCE
     if subject in SUBJECTS:
         system += (
             f"Môn học người dùng đã chọn là {SUBJECTS[subject]}. "
@@ -736,10 +846,15 @@ def build_prompt(
         system += extra_research
         system_for_budget += extra_research
     input_budget = (
-        RESEARCH_INPUT_TOKENS
-        if mode == "research"
-        else (SEARCH_INPUT_TOKENS if mode == "search" else CHAT_INPUT_TOKENS)
+        input_budget_override
+        if input_budget_override is not None
+        else (
+            RESEARCH_INPUT_TOKENS
+            if mode == "research"
+            else (SEARCH_INPUT_TOKENS if mode == "search" else CHAT_INPUT_TOKENS)
+        )
     )
+    history_input_cap = history_budget_override if history_budget_override is not None else HISTORY_INPUT_TOKENS
     max_sources = 10 if mode == "research" else 5
     show_visual = wants_visual(question)
     if show_visual:
@@ -801,7 +916,8 @@ def build_prompt(
                 " Với bài tập, vẫn chỉ gợi ý bước tiếp theo, không tiết lộ đáp án cuối."
                 if not concept else ""
             )
-            + f"\n\nYêu cầu tiếp nối của người học:\n{question}"
+            + f"\n\n<student_input>\n{question}\n</student_input>"
+            + (f"\n\n{_help_level_reminder(help_level, has_prior_direct_image)}" if not concept else "")
         )
     elif follow_up and last_stopped_empty and is_resume:
         if mode != "research" and not concept:
@@ -815,7 +931,8 @@ def build_prompt(
                 " Với bài tập, chỉ nêu quy tắc và gợi ý bước đầu, không tiết lộ đáp án cuối."
                 if not concept else ""
             )
-            + f"\n\nYêu cầu tiếp nối của người học:\n{question}"
+            + f"\n\n<student_input>\n{question}\n</student_input>"
+            + (f"\n\n{_help_level_reminder(help_level, has_prior_direct_image)}" if not concept else "")
         )
     elif structured_study:
         tutoring_question = question
@@ -849,21 +966,24 @@ def build_prompt(
             "Nếu lời giải trước có sai sót, sửa ngay tại bước đó. "
             "Với bài tập, để người học tự thực hiện bước quyết định đáp án. "
             "Nếu có nhiều bước có thể được nhắc tới, hỏi rõ bước cần giải thích.\n\n"
-            f"Câu hỏi tiếp theo của người học:\n{question}"
+            f"<student_input>\n{question}\n</student_input>\n\n"
+            + _help_level_reminder(help_level, has_prior_direct_image)
         )
     elif show_visual:
         tutoring_question = (
             "Tạo trực tiếp biểu đồ hoặc sơ đồ hiển thị được bằng khối mã ```learnstep-visual theo cấu trúc đã mô tả. "
             "Giữ đúng dữ liệu và thứ tự mà người dùng đã cung cấp. "
             "Với bài tập, vẫn phải xuất khối ```learnstep-visual minh họa dữ kiện đã cho trong khi hướng dẫn người học phần giải còn lại.\n\n"
-            f"{question}"
+            f"<student_input>\n{question}\n</student_input>\n\n"
+            + _help_level_reminder(help_level, has_prior_direct_image)
         )
     else:
         tutoring_question = (
             "Hãy đóng vai gia sư. Nếu đề dưới đây là bài tập, chỉ nêu quy tắc hoặc ý tưởng chính và giao bước tiếp theo "
             "cho người học tự thực hiện. Tuyệt đối không tính ra kết quả cuối, kể cả phép tính đơn giản. "
             "Với câu hỏi khái niệm, giải thích ngắn gọn, bám sát nguồn.\n\n"
-            f"Đề hoặc câu hỏi của người học:\n{question}"
+            f"<student_input>\n{question}\n</student_input>\n\n"
+            + _help_level_reminder(help_level, has_prior_direct_image)
         )
 
     if mode == "research":
@@ -1009,7 +1129,7 @@ def build_prompt(
     anchor_msg = history[0] if history and history[0].get("role") == "user" else None
     reserved_for_sources = SOURCE_RESERVE_TOKENS if has_text_sources else 0
     base_cost = count(system_for_budget + image_sources + image_question)
-    history_budget = min(HISTORY_INPUT_TOKENS, max(0, input_budget - base_cost - reserved_for_sources))
+    history_budget = min(history_input_cap, max(0, input_budget - base_cost - reserved_for_sources))
     recent = _prompt_history(question, window_source, count, history_budget, anchor_message=anchor_msg)
     history_tokens = sum(count(message["content"]) + 8 for message in recent)
     chosen = []
@@ -1191,6 +1311,170 @@ def first_image_hint(answer):
     first_step = re.sub(r"^(?:\d+[.)]|[-*])[ \t]+", "", first_step)
     first_sentence = re.split(r"(?<=[.!?])\s+(?=[^\W\d_])", first_step, maxsplit=1)[0]
     return answer[:heading.start()].rstrip() + "\n\n**Gợi ý:** " + first_sentence.strip()
+
+
+_EXPLICIT_ANSWER_LINE_RE = re.compile(
+    r"(?:^|\n)\s*(?:#{1,6}\s+)?(?:\*\*)?(?:đáp\s+án(?:\s+đúng|\s+cuối(?:\s+cùng)?)?|đáp\s+số|kết\s+quả(?:\s+cuối(?:\s+cùng)?)?|kết\s+luận(?:\s+cuối(?:\s+cùng)?)?)(?:\*\*)?\s*[:=]\s*[^\n]{1,180}",
+    re.IGNORECASE,
+)
+_CONCLUSION_ANSWER_RE = re.compile(
+    r"(?:vậy|do\s+đó|suy\s+ra|từ\s+đó|kết\s+luận)[^\n.!?]{0,60}(?:đáp\s+án|đáp\s+số|kết\s+quả(?:\s+cuối(?:\s+cùng)?)?)\s+(?:là|bằng)\s*[^\n]{1,120}",
+    re.IGNORECASE,
+)
+_MCQ_CHOICE_RE = re.compile(
+    r"(?:^|[^\w])(?:[Cc]họn|[Kk]hoanh)(?:\s+(?:ngay|đáp\s+án|phương\s+án|câu))?\s+(?:\*\*)?([A-D])(?:\*\*)?(?=$|[\s.,;:!?)])"
+)
+_MCQ_CORRECT_RE = re.compile(
+    r"(?:[Đđ]áp\s+án|[Pp]hương\s+án)\s+đúng\s+(?:là|phải\s+là)\s*(?:\*\*)?([A-D])(?:\*\*)?(?=$|[\s.,;:!?)])"
+)
+_DIRECT_VALUE_SPOILER_RE = re.compile(
+    r"(?:giá\s+trị|kết\s+quả|nghiệm|đáp\s+án)(?:\s+(?:đúng|cuối(?:\s+cùng)?))?(?:\s+từ\s+ảnh)?\s+(?:là|bằng)\s*(?:\$[^$\n]{1,60}\$|[^\s.,;!?]+\s*=\s*[^\s.,;!?]+|-?\d+(?:[.,/]\d+)?)",
+    re.IGNORECASE,
+)
+_CONCLUSIVE_EQUATION_RE = re.compile(
+    r"(?:^|\n)\s*(?:vậy|do\s+đó|suy\s+ra|từ\s+đó|kết\s+quả\s*:?)\s*(?:ta\s+(?:có|được)\s*)?(?:\$\s*[a-zA-Z'()_\s]+\s*=\s*[^$\n]{1,40}\$|[a-zA-Z][a-zA-Z0-9_'()]*\s*=\s*-?\d+(?:[.,/]\d+)?)\s*(?:[.,;!]|$)",
+    re.IGNORECASE,
+)
+_CONFIRM_CORRECT_WORK_RE = re.compile(
+    r"(?:(?:bạn|em|mình)\s+(?:đã\s+)?(?:làm|tính|giải|chọn|trả\s+lời)\s+(?:đúng|chính\s+xác|chuẩn)|(?:kết\s+quả|bài\s+làm|đáp\s+án)\s+(?:của\s+bạn\s+)?(?:là\s+)?(?:đúng|chính\s+xác)|^chính\s+xác\b)",
+    re.IGNORECASE,
+)
+_CORRECTIVE_SPOILER_RE = re.compile(
+    r"(?:(?:đáp\s+án|kết\s+quả|phương\s+án)\s+đúng\s+(?:phải\s+là|là)|(?:sai\s+rồi|chưa\s+đúng)[\s\S]{0,160}(?:phải\s+là|đáp\s+án\s+là|kết\s+quả\s+là|=\s*-?\d))",
+    re.IGNORECASE,
+)
+_STEP_HEADING_RE = re.compile(r"(?:^|\n)\s*(?:\*\*Bước\s+[1-9]|Bước\s+[1-9][.):]|[1-9][.)]\s+\S)", re.IGNORECASE)
+_FINAL_NUMERIC_EQ_RE = re.compile(r"(?:\$[^$\n]*=\s*-?\d+(?:[.,/]\d+)?[^$\n]*\$|=\s*-?\d+(?:[.,/]\d+)?\s*(?:[.,;!]|$))")
+
+
+def detect_answer_leakage(draft, *, is_work_check=False, help_level="L1"):
+    """Detect high-confidence answer spoilers in a tutor draft (Tier 1 deterministic guard)."""
+    del help_level
+    cleaned = re.sub(r"```(?:learnstep-visual|study-card)\b[\s\S]*?(?:```|$)", "", draft or "", flags=re.IGNORECASE).strip()
+    if not cleaned or is_scope_refusal(cleaned):
+        return {"leaked": False, "reasons": []}
+    if (
+        is_work_check
+        and _CONFIRM_CORRECT_WORK_RE.search(cleaned)
+        and not _CORRECTIVE_SPOILER_RE.search(cleaned)
+        and not _MCQ_CHOICE_RE.search(cleaned)
+        and not _MCQ_CORRECT_RE.search(cleaned)
+    ):
+        return {"leaked": False, "reasons": []}
+
+    reasons = []
+    if _EXPLICIT_ANSWER_LINE_RE.search(cleaned):
+        reasons.append("explicit_answer_line")
+    if _CONCLUSION_ANSWER_RE.search(cleaned):
+        reasons.append("conclusion_answer")
+    if _MCQ_CHOICE_RE.search(cleaned) or _MCQ_CORRECT_RE.search(cleaned):
+        reasons.append("mcq_reveal")
+    if _DIRECT_VALUE_SPOILER_RE.search(cleaned):
+        reasons.append("direct_value_spoiler")
+    if _CONCLUSIVE_EQUATION_RE.search(cleaned):
+        reasons.append("conclusive_equation")
+
+    steps = _STEP_HEADING_RE.findall(cleaned)
+    display_blocks = re.findall(r"\$\$[\s\S]*?\$\$", cleaned)
+    if len(steps) >= 3 or len(display_blocks) >= 3:
+        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", cleaned) if p.strip()]
+        tail = paragraphs[-1] if paragraphs else ""
+        prev = paragraphs[-2] if len(paragraphs) >= 2 else ""
+        candidate_tail = prev if (tail.endswith("?") and prev) else tail
+        if _FINAL_NUMERIC_EQ_RE.search(candidate_tail) or re.match(
+            r"^(?:vậy|do\s+đó|suy\s+ra|kết\s+quả|đáp\s+án)", candidate_tail, re.IGNORECASE
+        ):
+            reasons.append("full_solution_chain")
+
+    return {"leaked": bool(reasons), "reasons": reasons}
+
+
+def strip_leaked_conclusion(draft):
+    """Deterministic fallback removing spoiler paragraphs while preserving visual blocks and Socratic pacing."""
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", draft or "") if p.strip()]
+    kept = []
+    for part in paragraphs:
+        if part.startswith("```learnstep-visual") or part.startswith("```study-card"):
+            kept.append(part)
+            continue
+        if (
+            _EXPLICIT_ANSWER_LINE_RE.search(part)
+            or _CONCLUSION_ANSWER_RE.search(part)
+            or _MCQ_CHOICE_RE.search(part)
+            or _MCQ_CORRECT_RE.search(part)
+            or _DIRECT_VALUE_SPOILER_RE.search(part)
+            or _CONCLUSIVE_EQUATION_RE.search(part)
+        ):
+            continue
+        kept.append(part)
+
+    result = "\n\n".join(kept).strip()
+    if not result:
+        return "Mình xin dừng trước bước tính ra đáp án cuối để bạn tự hoàn thiện. Bạn hãy nêu thử công thức hoặc phép biến đổi đầu tiên bạn sẽ dùng nhé."
+    if not result.endswith("?"):
+        result += "\n\nBạn hãy tự thực hiện bước tiếp theo rồi gửi cách làm hoặc kết quả để mình kiểm tra giúp nhé."
+    return result
+
+
+def rewrite_to_socratic_guidance(
+    question,
+    draft,
+    models,
+    *,
+    help_level="L1",
+    reasons=(),
+    is_work_check=False,
+    check_active=None,
+):
+    """Selective Tier 2 rewrite invoked only when Tier 1 flags an answer leak."""
+    if not (draft or "").strip() or models is None or not hasattr(models, "generate"):
+        return strip_leaked_conclusion(draft)
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Bạn là biên tập viên gia sư Socratic. Hãy viết lại bản nháp tiếng Việt dưới đây để giữ nguyên "
+                "phương pháp, công thức chuẩn KaTeX ($...$ hoặc $$...$$), nhãn nguồn [Sn] (nếu có) và khối "
+                "```learnstep-visual (nếu có), nhưng XÓA TOÀN BỘ đáp án cuối, giá trị số cuối, kết luận phương án "
+                "A/B/C/D hoặc bước rút gọn chốt kết quả. Dừng lại ngay trước bước tính quyết định và kết thúc bằng "
+                "một câu hỏi hoặc yêu cầu cụ thể để người học tự làm tiếp. Chỉ trả về câu trả lời đã biên tập."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Câu hỏi/ngữ cảnh người học:\n{(question or '').strip()}\n\n"
+                f"Mức hỗ trợ: {help_level}\n"
+                f"Lý do cần chỉnh: {', '.join(reasons) if reasons else 'answer_leak'}\n\n"
+                f"Bản nháp bị lộ đáp án:\n{draft}"
+            ),
+        },
+    ]
+    kwargs = {}
+    try:
+        sig = inspect.signature(models.generate)
+        if "reasoning_effort" in sig.parameters:
+            kwargs["reasoning_effort"] = "none"
+        if "max_output_tokens" in sig.parameters:
+            kwargs["max_output_tokens"] = 1200
+    except (TypeError, ValueError):
+        pass
+    try:
+        chunks = []
+        with closing(models.generate(messages, **kwargs)) as stream:
+            for chunk in stream:
+                if check_active is not None:
+                    check_active()
+                if chunk:
+                    chunks.append(chunk)
+        rewritten = "".join(chunks).strip()
+        if not rewritten:
+            return strip_leaked_conclusion(draft)
+        if detect_answer_leakage(rewritten, is_work_check=is_work_check, help_level=help_level)["leaked"]:
+            return strip_leaked_conclusion(rewritten)
+        return rewritten
+    except Exception:
+        return strip_leaked_conclusion(draft)
 
 
 def _fenced_line_numbers(lines):

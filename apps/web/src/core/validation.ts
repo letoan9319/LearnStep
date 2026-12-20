@@ -98,6 +98,7 @@ export const messageSchema = z.object({
   mode: z.enum(["documents", "search"]).optional(),
   subject: subjectSchema.optional(),
   image: messageImageSchema.optional(),
+  structured: z.boolean().optional(),
 });
 export const keySchema = z.object({ key: uuid });
 
