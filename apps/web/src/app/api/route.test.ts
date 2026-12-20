@@ -1647,4 +1647,98 @@ describe("API authorization and asynchronous boundaries", () => {
 
     expect((await POST(request("focus", { minutes: 0 }))).status).toBe(400);
   });
+
+  it("supports section assignments, submissions, grading, anonymized insights, and group shared resources", async () => {
+    const assignId = "818b12a1-0c59-45a3-bd28-5304d98b92e9";
+    const subId = "918b12a1-0c59-45a3-bd28-5304d98b92e9";
+    const resId = "a18b12a1-0c59-45a3-bd28-5304d98b92e9";
+
+    mocks.rpc.mockResolvedValueOnce({ data: [{ id: assignId, title: "Bài 1" }], error: null });
+    expect((await GET(request(`sections/${id}/assignments`))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_section_assignments", { p_section: id });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id: assignId }, error: null });
+    expect(
+      (await POST(request(`sections/${id}/assignments`, {
+        title: "Bài tập tuần 2",
+        description: "Nộp trước thứ 6",
+        weekNumber: 2,
+        assignmentType: "text",
+        maxScore: 10,
+      }))).status,
+    ).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_create_section_assignment", {
+      p_section: id,
+      p_title: "Bài tập tuần 2",
+      p_description: "Nộp trước thứ 6",
+      p_week_number: 2,
+      p_due_at: null,
+      p_assignment_type: "text",
+      p_quiz_items: [],
+      p_max_score: 10,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { submission: { id: subId } }, error: null });
+    expect((await POST(request(`sections/assignments/${assignId}/submit`, { answerText: "Lời giải" }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_submit_section_assignment", {
+      p_assignment: assignId,
+      p_answer_text: "Lời giải",
+      p_quiz_answers: [],
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: [{ id: subId, username: "sv1" }], error: null });
+    expect((await GET(request(`sections/assignments/${assignId}/submissions`))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_assignment_submissions", { p_assignment: assignId });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id: subId, score: 9 }, error: null });
+    expect((await POST(request(`sections/submissions/${subId}/grade`, { score: 9, feedback: "Rất tốt" }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_grade_assignment_submission", {
+      p_submission: subId,
+      p_score: 9,
+      p_feedback: "Rất tốt",
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { deleted: true }, error: null });
+    expect((await DELETE(new NextRequest(`http://localhost:3000/api/sections/assignments/${assignId}`, {
+      method: "DELETE",
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+    }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_delete_section_assignment", { p_assignment: assignId });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { enrolled_students: 20, active_students_7d: 14 }, error: null });
+    expect((await GET(request(`sections/${id}/insights`))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_section_class_insights", { p_section: id });
+
+    mocks.rpc.mockResolvedValueOnce({ data: [{ id: resId, kind: "flashcards" }], error: null });
+    expect((await GET(request(`groups/${id}/resources`))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_group_resources", { p_group: id });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id: resId }, error: null });
+    expect((await POST(request(`groups/${id}/resources`, {
+      kind: "flashcards",
+      title: "Bộ thẻ ôn thi",
+      subject: "calculus",
+      topic: "Đạo hàm",
+      payload: { cards: [{ front: "A", back: "B" }] },
+    }))).status).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_share_group_resource", {
+      p_group: id,
+      p_kind: "flashcards",
+      p_title: "Bộ thẻ ôn thi",
+      p_subject: "calculus",
+      p_topic: "Đạo hàm",
+      p_payload: { cards: [{ front: "A", back: "B" }] },
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { plan_id: id, cards_added: 1, clone_count: 1 }, error: null });
+    expect((await POST(request(`groups/resources/${resId}/clone`, {}))).status).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_clone_group_resource", { p_resource: resId });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { deleted: true }, error: null });
+    expect((await DELETE(new NextRequest(`http://localhost:3000/api/groups/resources/${resId}`, {
+      method: "DELETE",
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+    }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_delete_group_resource", { p_resource: resId });
+  });
 });

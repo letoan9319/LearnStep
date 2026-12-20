@@ -49,6 +49,12 @@ import {
   updateSectionSchema,
 } from "@/core/course-sections";
 import {
+  createAssignmentSchema,
+  gradeSubmissionSchema,
+  shareResourceSchema,
+  submitAssignmentSchema,
+} from "@/core/class-features";
+import {
   documentSubjectSchema,
   fileTypeMime,
   isImageFileType,
@@ -837,6 +843,74 @@ async function handle(request: NextRequest) {
         checkCommunity(error);
         return json(data, 201);
       }
+      if (rawId === "assignments") {
+        if (parts.length === 3 && method === "DELETE") {
+          const { data, error } = await db.rpc("app_delete_section_assignment", {
+            p_assignment: uuid.parse(action),
+          });
+          checkCommunity(error);
+          return json(data);
+        }
+        if (parts.length === 4 && parts[3] === "submit" && method === "POST") {
+          const value = submitAssignmentSchema.parse(await body());
+          const { data, error } = await db.rpc("app_submit_section_assignment", {
+            p_assignment: uuid.parse(action),
+            p_answer_text: value.answerText,
+            p_quiz_answers: value.quizAnswers,
+          });
+          checkCommunity(error);
+          return json(data);
+        }
+        if (parts.length === 4 && parts[3] === "submissions" && method === "GET") {
+          const { data, error } = await db.rpc("app_list_assignment_submissions", {
+            p_assignment: uuid.parse(action),
+          });
+          checkCommunity(error);
+          return json(data ?? []);
+        }
+      }
+      if (rawId === "submissions" && parts.length === 4 && parts[3] === "grade" && method === "POST") {
+        const value = gradeSubmissionSchema.parse(await body());
+        const { data, error } = await db.rpc("app_grade_assignment_submission", {
+          p_submission: uuid.parse(action),
+          p_score: value.score,
+          p_feedback: value.feedback,
+        });
+        checkCommunity(error);
+        return json(data);
+      }
+      if (rawId && action === "assignments" && parts.length === 3) {
+        const sectionId = uuid.parse(rawId);
+        if (method === "GET") {
+          const { data, error } = await db.rpc("app_list_section_assignments", {
+            p_section: sectionId,
+          });
+          checkCommunity(error);
+          return json(data ?? []);
+        }
+        if (method === "POST") {
+          const value = createAssignmentSchema.parse(await body());
+          const { data, error } = await db.rpc("app_create_section_assignment", {
+            p_section: sectionId,
+            p_title: value.title,
+            p_description: value.description,
+            p_week_number: value.weekNumber ?? null,
+            p_due_at: value.dueAt ?? null,
+            p_assignment_type: value.assignmentType,
+            p_quiz_items: value.quizItems ?? [],
+            p_max_score: value.maxScore,
+          });
+          checkCommunity(error);
+          return json(data, 201);
+        }
+      }
+      if (rawId && action === "insights" && parts.length === 3 && method === "GET") {
+        const { data, error } = await db.rpc("app_section_class_insights", {
+          p_section: uuid.parse(rawId),
+        });
+        checkCommunity(error);
+        return json(data);
+      }
       throw new ApiError(404, "Không tìm thấy API.");
     }
     if (resource === "groups") {
@@ -886,6 +960,44 @@ async function handle(request: NextRequest) {
         const { data, error } = await db.rpc("app_group_pinned_messages", { p_group: uuid.parse(rawId) });
         checkCommunity(error);
         return json(data ?? []);
+      }
+      if (rawId === "resources") {
+        if (parts.length === 3 && method === "DELETE") {
+          const { data, error } = await db.rpc("app_delete_group_resource", {
+            p_resource: uuid.parse(action),
+          });
+          checkCommunity(error);
+          return json(data);
+        }
+        if (parts.length === 4 && parts[3] === "clone" && method === "POST") {
+          emptyBodySchema.parse(await body());
+          const { data, error } = await db.rpc("app_clone_group_resource", {
+            p_resource: uuid.parse(action),
+          });
+          checkCommunity(error);
+          return json(data, 201);
+        }
+      }
+      if (rawId && action === "resources" && parts.length === 3) {
+        const groupId = uuid.parse(rawId);
+        if (method === "GET") {
+          const { data, error } = await db.rpc("app_list_group_resources", { p_group: groupId });
+          checkCommunity(error);
+          return json(data ?? []);
+        }
+        if (method === "POST") {
+          const value = shareResourceSchema.parse(await body());
+          const { data, error } = await db.rpc("app_share_group_resource", {
+            p_group: groupId,
+            p_kind: value.kind,
+            p_title: value.title,
+            p_subject: value.subject,
+            p_topic: value.topic,
+            p_payload: value.payload,
+          });
+          checkCommunity(error);
+          return json(data, 201);
+        }
       }
       if (action === "images" && parts.length === 3 && method === "POST") {
         const value = groupImageSchema.parse(await readJsonBody(request, 710_000));

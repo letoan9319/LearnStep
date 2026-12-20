@@ -44,7 +44,10 @@ import type { UserPermissions } from "@/core/roles";
 import type { StudyDocument } from "@/core/types";
 import { subjects } from "@/core/validation";
 import { CourseSectionMaterials } from "./course-section-materials";
+import { GroupSharedResourcesModal } from "./group-shared-resources-modal";
 import { Markdown } from "./markdown";
+import { SectionAssignmentsModal } from "./section-assignments-modal";
+import { SectionInsightsModal } from "./section-insights-modal";
 import { SelectField } from "./select-field";
 import styles from "./study-groups.module.css";
 
@@ -708,6 +711,9 @@ export function StudyGroups({
   const [joiningSection, setJoiningSection] = useState(false);
   const [showClassMaterials, setShowClassMaterials] = useState(false);
   const [showAnnouncementForm, setShowAnnouncementForm] = useState(false);
+  const [assignmentsOpen, setAssignmentsOpen] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [sharedResourcesOpen, setSharedResourcesOpen] = useState(false);
   const [annTitle, setAnnTitle] = useState("");
   const [annContent, setAnnContent] = useState("");
   const [annBusy, setAnnBusy] = useState(false);
@@ -2239,6 +2245,31 @@ export function StudyGroups({
                       Tài liệu ({activeSection.document_count})
                     </button>
                   )}
+                  {activeSection && (
+                    <button
+                      type="button"
+                      className={styles.leaveButton}
+                      onClick={() => setAssignmentsOpen(true)}
+                    >
+                      Bài tập
+                    </button>
+                  )}
+                  {activeSection?.can_manage && (
+                    <button
+                      type="button"
+                      className={styles.leaveButton}
+                      onClick={() => setInsightsOpen(true)}
+                    >
+                      Thống kê lớp
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.leaveButton}
+                    onClick={() => setSharedResourcesOpen(true)}
+                  >
+                    Kho chia sẻ
+                  </button>
                   {activeSection && canPostAnnouncement && (
                     <button
                       type="button"
@@ -3234,6 +3265,30 @@ export function StudyGroups({
             </div>
           </div>
         </div>
+      )}
+      {activeSection && assignmentsOpen && (
+        <SectionAssignmentsModal
+          open={assignmentsOpen}
+          onClose={() => setAssignmentsOpen(false)}
+          section={activeSection}
+          canCreate={canPostAnnouncement}
+        />
+      )}
+      {activeSection?.can_manage && insightsOpen && (
+        <SectionInsightsModal
+          open={insightsOpen}
+          onClose={() => setInsightsOpen(false)}
+          section={activeSection}
+        />
+      )}
+      {selectedGroup?.joined && sharedResourcesOpen && (
+        <GroupSharedResourcesModal
+          open={sharedResourcesOpen}
+          onClose={() => setSharedResourcesOpen(false)}
+          groupId={selectedGroup.id}
+          groupName={selectedGroup.name}
+          groupSubject={selectedGroup.subject}
+        />
       )}
     </section>
   );
