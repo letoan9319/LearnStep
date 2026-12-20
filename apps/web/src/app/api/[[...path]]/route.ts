@@ -201,13 +201,19 @@ const studioVideoSchema = z.object({
 }).strict();
 const studioCreateItemSchema = z.object({
   conversationId: uuid.nullable().optional(),
-  kind: z.enum(["flashcards", "quiz"]),
+  kind: z.enum(["flashcards", "quiz", "mindmap"]),
   title: z.string().trim().min(1).max(180),
   topic: z.string().trim().min(1).max(500),
   subject: subjectSchema.nullable().optional(),
   payload: studioPayloadSchema,
   sourceCount: z.number().int().min(0).max(50).optional(),
   key: uuid,
+}).strict();
+const focusSessionSchema = z.object({
+  planId: uuid.nullable().optional(),
+  subject: z.string().trim().max(80).nullable().optional(),
+  topic: z.string().trim().max(180).nullable().optional(),
+  minutes: z.number().int().min(1).max(180),
 }).strict();
 const studioUpdateItemSchema = z.object({
   payload: studioPayloadSchema,
@@ -1141,6 +1147,24 @@ async function handle(request: NextRequest) {
       const { data, error } = await db.rpc("app_learning_insights");
       checkCourse(error, "Phân tích học tập");
       return json(data);
+    }
+    if (resource === "focus" && parts.length === 1) {
+      if (method === "GET") {
+        const { data, error } = await db.rpc("app_focus_summary");
+        checkCourse(error, "Phiên tập trung");
+        return json(data);
+      }
+      if (method === "POST") {
+        const value = focusSessionSchema.parse(await body());
+        const { data, error } = await db.rpc("app_record_focus_session", {
+          p_plan: value.planId ?? null,
+          p_subject: value.subject ?? null,
+          p_topic: value.topic ?? null,
+          p_minutes: value.minutes,
+        });
+        checkCourse(error, "Phiên tập trung");
+        return json(data, 201);
+      }
     }
     if (resource === "quota" && method === "GET" && parts.length === 1) {
       const { data, error } = await db.rpc("app_get_ai_quota");

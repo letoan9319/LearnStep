@@ -101,7 +101,7 @@ export type AiQuota = {
   window_5h: AiQuotaWindow;
   daily: AiQuotaWindow;
 };
-export type StudioItemKind = "video" | "flashcards" | "quiz";
+export type StudioItemKind = "video" | "flashcards" | "quiz" | "mindmap";
 export type StudioItemStatus = "queued" | "running" | "ready" | "failed";
 export type StudioItem = {
   id: string;

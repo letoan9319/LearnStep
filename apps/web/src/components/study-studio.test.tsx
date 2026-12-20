@@ -57,6 +57,7 @@ describe("StudyStudio", () => {
     expect(html).toContain("Studio");
     expect(html).toContain('aria-label="Thu gọn Studio"');
     expect(html).toContain("Video giải thích");
+    expect(html).toContain("Sơ đồ tư duy");
     expect(html).toContain("Thẻ ghi nhớ");
     expect(html).toContain("Bài kiểm tra");
     expect(html).toContain("0 mục");
@@ -390,5 +391,25 @@ describe("StudyStudio", () => {
     expect(quotaBlockedFlashcards).not.toContain("Tài khoản đang tạm chạm hạn mức AI.");
     const qbFlashBtn = quotaBlockedFlashcards.match(/<button[^>]*>Tạo thẻ ghi nhớ<\/button>/)?.[0] ?? "";
     expect(qbFlashBtn).not.toContain("disabled");
+
+    const mindMapHtml = renderToStaticMarkup(
+      <StudyStudio
+        conversationId="conv-1"
+        temporary={false}
+        selectedDocuments={[]}
+        chatSubject="calculus"
+        defaultTopic="Đạo hàm"
+        workerOnline
+        quotaBlocked
+        onQuotaChanged={noop}
+        onCollapse={noop}
+        initialItems={[]}
+        initialDrawer="mindmap"
+      />,
+    );
+    expect(mindMapHtml).toContain("Tạo Sơ đồ tư duy");
+    const mindMapBtn = mindMapHtml.match(/<button[^>]*>Tạo sơ đồ tư duy<\/button>/)?.[0] ?? "";
+    expect(mindMapBtn).not.toContain("disabled");
+    expect(buildStudioTitle("mindmap", "Đạo hàm")).toBe("Sơ đồ tư duy: Đạo hàm");
   });
 });

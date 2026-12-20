@@ -133,6 +133,11 @@
   color: var(--info-ink);
 }
 
+.tileBadge[data-kind="mindmap"] {
+  background: var(--primary-soft);
+  color: var(--primary-edge);
+}
+
 .tileBadge svg {
   width: 16px;
   height: 16px;

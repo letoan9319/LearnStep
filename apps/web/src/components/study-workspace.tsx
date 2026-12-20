@@ -43,8 +43,9 @@ import type { UserPermissions } from "@/core/roles";
 import type { AvatarId } from "@/core/pixel-packs";
 import { LearningPlans } from "./learning-plans";
 import { selfStudyTutorPrompt } from "@/core/learning-plan";
-import { tutorPrompt } from "@/core/course";
+import { course, tutorPrompt } from "@/core/course";
 import type { CardSummary } from "@/core/study-cards";
+import { CommandPalette, type CommandPaletteItem } from "./command-palette";
 import { StudyGroups } from "./study-groups";
 import { useStudyPreferences } from "./use-study-preferences";
 import { shouldSendQuestion } from "@/core/study-preferences";
@@ -295,6 +296,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT_WIDTH);
   const [rightWidth, setRightWidth] = useState(DEFAULT_RIGHT_WIDTH);
   const [resizingSide, setResizingSide] = useState<"left" | "right" | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const shellRef = useRef<HTMLElement>(null);
   const sidebarLayoutReady = useRef(false);
   const resizeCleanup = useRef<(() => void) | null>(null);
@@ -618,6 +620,17 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   useEffect(() => {
     if (leftCollapsed) setConversationMenu(null);
   }, [leftCollapsed]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
 
   useEffect(() => {
     if (!questionImage?.file || typeof URL.createObjectURL !== "function") {
@@ -1296,7 +1309,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
           loading={loading} provider={worker.provider}
           quota={liveQuota} quotaError={quotaError}
           streak={streak} streakError={streakError} onSignOut={signOut}
-          onOpenConversation={openConversation} onOpenGroup={openGroup} onOpenDirectThread={openDirectThread} onOpenSettings={() => setView("settings")} onOpenGuide={openGuide}
+          onOpenConversation={openConversation} onOpenGroup={openGroup} onOpenDirectThread={openDirectThread} onOpenSettings={() => setView("settings")} onOpenGuide={openGuide} onOpenSearch={() => setPaletteOpen(true)}
           showStreak={view !== "overview"}
           leadingAction={leftCollapsed ? (
             <button
@@ -1383,6 +1396,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
             reviewRequest={reviewRequest}
             onCardsChanged={() => setDueReload(value => value + 1)}
             onQuotaChanged={() => void refreshQuota()}
+            onStreakChanged={() => void refresh()}
             onAskLesson={(subject, lessonId) => {
               openConversation(null);
               setSelected([]);
@@ -2024,6 +2038,14 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
                   localWorkerOnline={worker.localWorkerOnline ?? worker.online}
                   quotaBlocked={quotaBlocked}
                   onQuotaChanged={() => void refreshQuota()}
+                  onAskNode={(prompt, nodeSubject) => {
+                    setView("study");
+                    setTab("chat");
+                    setSelected([]);
+                    setChatSubject(nodeSubject);
+                    setQuestion(prompt.slice(0, 1900));
+                    requestAnimationFrame(() => questionInput.current?.focus());
+                  }}
                   onCollapse={() => {
                     setRightPanel(null);
                     setTab("chat");
@@ -2089,6 +2111,110 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
       </div>
       {guide && <StudyGuideDialog mode={guide} onClose={() => closeGuide()}
         onOpenFullGuide={() => finishWelcome("guide")} onNavigate={navigateFromGuide} />}
+      {paletteOpen && (
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          items={([
+            {
+              id: "act-new-chat",
+              group: "Thao tác nhanh",
+              label: "Phiên chat mới",
+              subtitle: "Bắt đầu cuộc trò chuyện mới với trợ giảng",
+              badge: "Chat",
+              onSelect: () => openConversation(null),
+            },
+            {
+              id: "act-plans",
+              group: "Thao tác nhanh",
+              label: "Kế hoạch học tập",
+              subtitle: "Lộ trình, thẻ ghi nhớ FSRS, Pomodoro, Feynman",
+              badge: "Mục",
+              onSelect: showPlans,
+            },
+            {
+              id: "act-library",
+              group: "Thao tác nhanh",
+              label: "Kho tài liệu chung",
+              subtitle: "Giáo trình và tài liệu tham khảo",
+              badge: "Mục",
+              onSelect: () => showLibrary("knowledge"),
+            },
+            {
+              id: "act-personal-docs",
+              group: "Thao tác nhanh",
+              label: "Tài liệu cá nhân",
+              subtitle: "Tài liệu bạn đã tải lên",
+              badge: "Mục",
+              onSelect: () => showLibrary("documents"),
+            },
+            {
+              id: "act-groups",
+              group: "Thao tác nhanh",
+              label: "Nhóm học & lớp học phần",
+              subtitle: "Thảo luận nhóm và nhắn tin riêng",
+              badge: "Mục",
+              onSelect: () => setView("groups"),
+            },
+            {
+              id: "act-settings",
+              group: "Thao tác nhanh",
+              label: "Cài đặt",
+              subtitle: "Tùy chỉnh giao diện và tài khoản",
+              badge: "Mục",
+              onSelect: () => setView("settings"),
+            },
+            ...conversations.slice(0, 12).map((conv) => ({
+              id: `conv-${conv.id}`,
+              group: "Hội thoại gần đây",
+              label: conv.title,
+              subtitle: conv.pinned_at ? "Đã ghim" : "Hội thoại",
+              badge: "Chat",
+              onSelect: () => openConversation(conv.id),
+            })),
+            ...[...documents, ...knowledge].slice(0, 16).map((doc) => ({
+              id: `doc-${doc.id}`,
+              group: "Tài liệu",
+              label: doc.name,
+              subtitle: doc.subject && doc.subject in subjects ? subjects[doc.subject as Subject] : "Tài liệu",
+              badge: doc.file_type.toUpperCase(),
+              onSelect: () => {
+                choose(doc.id);
+                setView("study");
+                setTab("chat");
+              },
+            })),
+            ...sections.slice(0, 8).map((sec) => ({
+              id: `sec-${sec.id}`,
+              group: "Lớp học phần",
+              label: `${sec.code} · ${sec.title}`,
+              subtitle: sec.semester || "Lớp học phần",
+              badge: "Lớp",
+              onSelect: () => {
+                setView("groups");
+                if (sec.group_id) setGroupToOpen(sec.group_id);
+              },
+            })),
+            ...(Object.keys(course) as Subject[]).flatMap((subj) =>
+              course[subj].flatMap((chapter) =>
+                chapter.lessons.map((lesson) => ({
+                  id: `lesson-${lesson.id}`,
+                  group: "Bài học lộ trình",
+                  label: `${chapter.number}. ${lesson.title}`,
+                  subtitle: `${subjects[subj]} · ${chapter.title}`,
+                  badge: "Bài",
+                  onSelect: () => {
+                    openConversation(null);
+                    setSelected([]);
+                    setChatSubject(subj);
+                    setQuestion(tutorPrompt(lesson.id));
+                  },
+                })),
+              ),
+            ),
+          ] satisfies CommandPaletteItem[])}
+        />
+      )}
       {previewImage && (() => {
         const internalUrl = safeStudyDocumentUrl(previewImage.url);
         const safeUrl = safeExternalUrl(previewImage.url);

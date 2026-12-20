@@ -15,7 +15,7 @@ import styles from "./study-workspace.module.css";
 
 type Panel = "streak" | "status" | "quota" | "account";
 
-export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide }: {
+export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch }: {
   username: string;
   avatar: AvatarId | null;
   permissions: UserPermissions;
@@ -38,6 +38,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
   onOpenDirectThread?: (id: string) => void;
   onOpenSettings: () => void;
   onOpenGuide: (trigger: HTMLButtonElement) => void;
+  onOpenSearch?: () => void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -97,6 +98,20 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
           <span className={styles.streakUnit}>ngày</span>
         </button>}
         <NotificationCenter onOpenConversation={onOpenConversation} onOpenGroup={onOpenGroup} onOpenDirectThread={onOpenDirectThread} />
+        {onOpenSearch && (
+          <button
+            type="button"
+            className={styles.guideButton}
+            aria-label="Tìm nhanh (Ctrl+K)"
+            title="Tìm nhanh (Ctrl+K)"
+            onClick={() => {
+              setPanel(null);
+              onOpenSearch();
+            }}
+          >
+            Tìm nhanh
+          </button>
+        )}
         <button type="button" className={styles.guideButton} aria-label="Hướng dẫn sử dụng" aria-haspopup="dialog"
           onClick={(event) => {
             setPanel(null);

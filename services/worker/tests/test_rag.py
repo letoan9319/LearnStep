@@ -912,6 +912,19 @@ def test_structured_study_requests_skip_visuals_reasoning_and_citation_rules():
     )
     assert is_structured_study_request(mistake_prompt) is True
 
+    mindmap_prompt = (
+        'Sơ đồ tư duy về "Đạo hàm", môn Giải tích, dựa trên giáo trình của môn.\n'
+        'Nhánh 1: Định nghĩa | Giới hạn tỷ số gia'
+    )
+    feynman_prompt = (
+        'Đánh giá giảng lại về "Định lý Rolle", môn Giải tích.\n'
+        'Điểm rõ ràng: <số nguyên 0-100>\nNhận xét chung: ...'
+    )
+    assert is_structured_study_request(mindmap_prompt) is True
+    assert structured_study_topic(mindmap_prompt) == "Đạo hàm Giải tích"
+    assert is_structured_study_request(feynman_prompt) is True
+    assert structured_study_topic(feynman_prompt) == "Định lý Rolle Giải tích"
+
 
 def test_pipeline_chat_uses_fast_path_for_structured_study_requests(monkeypatch):
     import threading

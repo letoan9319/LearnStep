@@ -45,6 +45,8 @@ describe("deploy-direct helpers", () => {
   it("detects structured study prompts and scores matching chunks", async () => {
     const { cardPrompt, extractNotesPrompt, polishNotePrompt, quizPrompt, summarizeNotesPrompt } = await import("./self-study-ai");
     const { mistakeAnalysisPrompt } = await import("./learning-insights");
+    const { mindMapPrompt } = await import("./mindmap");
+    const { feynmanEvaluatePrompt } = await import("./feynman");
     expect(isStructuredStudyPrompt("Tạo 10 thẻ:\nThẻ 1\nMặt trước: A\nMặt sau: B")).toBe(true);
     expect(isStructuredStudyPrompt(cardPrompt("Ôn tập cuối kỳ", "", 30, false, [], "hard"))).toBe(true);
     expect(isStructuredStudyPrompt(quizPrompt("Đạo hàm và vi phân", "calculus", 15, false, "easy"))).toBe(true);
@@ -52,6 +54,8 @@ describe("deploy-direct helpers", () => {
     expect(isStructuredStudyPrompt(polishNotePrompt("f'(x)=2x", "calculus", "Đạo hàm"))).toBe(true);
     expect(isStructuredStudyPrompt(summarizeNotesPrompt("Đạo hàm", "calculus", ["Ý 1", "Ý 2"]))).toBe(true);
     expect(isStructuredStudyPrompt(mistakeAnalysisPrompt([], "calculus"))).toBe(true);
+    expect(isStructuredStudyPrompt(mindMapPrompt("Đạo hàm", "calculus", true))).toBe(true);
+    expect(isStructuredStudyPrompt(feynmanEvaluatePrompt("Định lý Rolle", "calculus", "Hàm liên tục có f(a)=f(b)", false))).toBe(true);
     expect(isStructuredStudyPrompt("Giải giúp mình câu này: cho hàm số y = x^3 - 3x")).toBe(false);
     expect(isStructuredStudyPrompt("Giải thích tích phân từng phần")).toBe(false);
 

@@ -39,14 +39,23 @@ import {
   polishNotePrompt,
   summarizeNotesPrompt,
 } from "@/core/self-study-ai";
+import {
+  buildPrintableCheatSheetHtml,
+  exportPlanToMarkdown,
+  openPrintableWindow,
+  safeExportSlug,
+  triggerTextDownload,
+} from "@/core/study-export";
 import { subjects, type Subject } from "@/core/validation";
 import type { CardSummary, StudyCard } from "@/core/study-cards";
 import "@fontsource-variable/inter";
 import { CardReview } from "./card-review";
 import { CoursePath } from "./course-path";
+import { FeynmanModal } from "./feynman-modal";
 import { Markdown } from "./markdown";
 import { PlanCards } from "./plan-cards";
 import { PlanPractice } from "./plan-practice";
+import { PomodoroTimer } from "./pomodoro-timer";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
 import styles from "./learning-plans.module.css";
@@ -85,6 +94,7 @@ export function LearningPlans({
   reviewRequest = 0,
   onCardsChanged,
   onQuotaChanged,
+  onStreakChanged,
   initialMode = "guided",
 }: {
   documents: PlanDocument[];
@@ -94,6 +104,7 @@ export function LearningPlans({
   reviewRequest?: number;
   onCardsChanged?: () => void;
   onQuotaChanged?: () => void;
+  onStreakChanged?: () => void;
   initialMode?: PlanInput["mode"];
 }) {
   const [summary, setSummary] = useState<CardSummary | null>(null);
@@ -171,6 +182,8 @@ export function LearningPlans({
   const [cardAiBusy, setCardAiBusy] = useState(false);
   const [cardAiJobId, setCardAiJobId] = useState<string | null>(null);
   const cardAiCancelled = useRef(false);
+  const [feynmanOpen, setFeynmanOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const tabRefs = useRef<Partial<Record<SelfStudyTab, HTMLButtonElement | null>>>({});
   const today = localDate();
@@ -222,6 +235,44 @@ export function LearningPlans({
     setSummaryReload(value => value + 1);
     setCardReload(value => value + 1);
     onCardsChanged?.();
+  }
+
+  async function fetchPlanCardsBestEffort(planId: string): Promise<StudyCard[]> {
+    try {
+      const response = await fetch(`/api/learning-plans/${planId}/cards`, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) return [];
+      const data = await response.json().catch(() => []);
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function handleExportPlan(format: "print" | "markdown") {
+    if (!draft || !content || exporting) return;
+    setExporting(true);
+    try {
+      const planCards = draft.revision !== null ? await fetchPlanCardsBestEffort(draft.id) : [];
+      const exportData = {
+        topic: content.topic,
+        subject: content.subject,
+        goal: content.goal,
+        schedule: content.schedule,
+        summary: content.summary,
+        notes: content.notes.map((note) => ({ text: note.text, source: note.source ?? undefined })),
+      };
+      if (format === "markdown") {
+        const md = exportPlanToMarkdown(exportData, planCards);
+        triggerTextDownload(`${safeExportSlug(content.topic || "to-on-tap")}.md`, md, "text/markdown;charset=utf-8");
+        setMessage("Đã tải tờ ôn tập Markdown (.md).");
+      } else {
+        const html = buildPrintableCheatSheetHtml(exportData, planCards);
+        const opened = openPrintableWindow(html);
+        if (!opened) setMessage("Trình duyệt đang chặn cửa sổ in. Hãy cho phép popup rồi thử lại.");
+      }
+    } finally {
+      setExporting(false);
+    }
   }
 
   const cardCounts = new Map((summary?.plans ?? []).map(item => [item.plan_id, item]));
@@ -1158,6 +1209,15 @@ export function LearningPlans({
               </div>}
             </div>
             <div className={styles.headerActions}>
+              <PomodoroTimer
+                planId={draft.revision !== null ? draft.id : null}
+                subject={content.subject}
+                topic={content.topic}
+                onLogged={onStreakChanged}
+              />
+              <button type="button" disabled={busy} onClick={() => setFeynmanOpen(true)}>
+                Giảng lại (Feynman)
+              </button>
               <button type="button" disabled={busy}
                 onClick={() => onAsk(content.documents, content.topic, content.subject)}>
                 Hỏi trợ giảng
@@ -1294,6 +1354,12 @@ export function LearningPlans({
                   <p className={styles.meta}>Hỗ trợ Markdown, công thức KaTeX ($...$) và tối đa {MAX_NOTE_LENGTH} ký tự mỗi ghi chú.</p>
                 </div>
                 <div className={styles.actions}>
+                  <button type="button" disabled={busy || exporting} onClick={() => void handleExportPlan("print")}>
+                    In tờ ôn tập (A4)
+                  </button>
+                  <button type="button" disabled={busy || exporting} onClick={() => void handleExportPlan("markdown")}>
+                    Tải Markdown (.md)
+                  </button>
                   <button type="button" disabled={busy || content.notes.length >= MAX_PLAN_NOTES} onClick={openAiNotesModal}>
                     AI gợi ý ghi chú
                   </button>
@@ -1794,6 +1860,15 @@ export function LearningPlans({
               {cardError && <p className={styles.alertBox} role="alert">{cardError}</p>}
             </div>
           </StudyModal>
+
+          <FeynmanModal
+            open={feynmanOpen}
+            onClose={() => setFeynmanOpen(false)}
+            topic={content.topic}
+            subject={content.subject}
+            documentIds={readyPlanDocuments}
+            onAskTutor={(prompt) => onAsk(content.documents, content.topic, content.subject, prompt)}
+          />
         </div>}
 
         {draft && content && lesson && step === null && mode === "guided" && <form onSubmit={save}>

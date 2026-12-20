@@ -96,6 +96,10 @@ export function isStructuredStudyPrompt(question: string): boolean {
   const mistakeFields =
     /(?:^|\n)\s*mẫu\s+lỗi\s+1\s*:/i.test(q)
     && /(?:^|\n)\s*nhầm\s+lẫn\s*:/i.test(q);
+  const mindMapHeader = /^sơ\s+đồ\s+tư\s+duy(?=$|[^\p{L}\p{N}_])/imu.test(q);
+  const mindMapFields = /(?:^|\n)\s*nhánh\s+1\s*:/i.test(q);
+  const feynmanHeader = /^đánh\s+giá\s+giảng\s+lại(?=$|[^\p{L}\p{N}_])/imu.test(q);
+  const feynmanFields = /(?:^|\n)\s*điểm\s+rõ\s+ràng\s*:/i.test(q);
   return (
     (flashcardHeader && flashcardFields)
     || (quizHeader && quizFields)
@@ -103,6 +107,8 @@ export function isStructuredStudyPrompt(question: string): boolean {
     || (polishNoteHeader && polishNoteFields)
     || (summarizeNotesHeader && summarizeNotesFields)
     || (mistakeHeader && mistakeFields)
+    || (mindMapHeader && mindMapFields)
+    || (feynmanHeader && feynmanFields)
   );
 }
 

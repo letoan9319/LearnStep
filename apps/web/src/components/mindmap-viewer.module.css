@@ -1,0 +1,213 @@
+.viewer {
+  display: grid;
+  gap: 14px;
+}
+
+.rootCard {
+  padding: 14px 16px;
+  border: 1px solid var(--green-strong-line);
+  border-radius: 14px;
+  background: var(--primary-soft);
+  display: grid;
+  gap: 6px;
+}
+
+.rootRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rootPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--green-strong-line);
+  color: var(--primary-edge);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rootCard h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--text);
+}
+
+.rootSummary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.controlButton {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.controlButton:hover {
+  background: var(--neutral-hover);
+}
+
+.tree {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.branchCard {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.branchCard[data-selected="true"] {
+  border-color: var(--primary-edge);
+  background: var(--surface);
+}
+
+.branchHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.branchTitleButton {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.branchTitleButton:hover {
+  color: var(--primary-edge);
+}
+
+.branchToggle {
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.branchToggle:hover {
+  background: var(--neutral-hover);
+  color: var(--text);
+}
+
+.branchSummary {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.childList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+
+.childChip {
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.childChip:hover {
+  border-color: var(--green-strong-line);
+  background: var(--primary-soft);
+}
+
+.childChip[data-selected="true"] {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-edge);
+  font-weight: 700;
+}
+
+.detailCard {
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+}
+
+.detailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detailHeader strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.detailBody {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.askButton {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--primary-edge);
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.askButton:hover {
+  background: var(--primary-hover);
+}

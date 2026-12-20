@@ -1605,4 +1605,46 @@ describe("API authorization and asynchronous boundaries", () => {
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "STAFF_ONLY_CHAT" } });
     expect((await POST(request(`groups/${id}/messages`, { content: "Alo", key: id }))).status).toBe(403);
   });
+
+  it("supports studio mindmap items and focus session summary/record routes", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: { id, kind: "mindmap", title: "Sơ đồ tư duy: Đạo hàm" }, error: null });
+    const mindmapRes = await POST(request("studio/items", {
+      kind: "mindmap",
+      title: "Sơ đồ tư duy: Đạo hàm",
+      topic: "Đạo hàm",
+      subject: "calculus",
+      payload: { root: "Đạo hàm", summary: "Tốc độ biến thiên", branches: [{ id: "b-1", label: "Định nghĩa", summary: "", children: [] }] },
+      sourceCount: 0,
+      key: id,
+    }));
+    expect(mindmapRes.status).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_create_studio_item", {
+      p_conversation: null,
+      p_kind: "mindmap",
+      p_title: "Sơ đồ tư duy: Đạo hàm",
+      p_topic: "Đạo hàm",
+      p_subject: "calculus",
+      p_payload: { root: "Đạo hàm", summary: "Tốc độ biến thiên", branches: [{ id: "b-1", label: "Định nghĩa", summary: "", children: [] }] },
+      p_source_count: 0,
+      p_key: id,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { today_minutes: 25, week_minutes: 100, sessions_count: 4, recent: [] }, error: null });
+    const getFocus = await GET(request("focus"));
+    expect(getFocus.status).toBe(200);
+    expect(await getFocus.json()).toMatchObject({ today_minutes: 25, week_minutes: 100, sessions_count: 4 });
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_focus_summary");
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id, minutes: 25, completed_at: "2026-12-21T00:00:00Z" }, error: null });
+    const postFocus = await POST(request("focus", { planId: id, subject: "calculus", topic: "Đạo hàm", minutes: 25 }));
+    expect(postFocus.status).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_record_focus_session", {
+      p_plan: id,
+      p_subject: "calculus",
+      p_topic: "Đạo hàm",
+      p_minutes: 25,
+    });
+
+    expect((await POST(request("focus", { minutes: 0 }))).status).toBe(400);
+  });
 });

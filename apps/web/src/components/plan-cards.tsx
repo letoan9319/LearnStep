@@ -7,6 +7,7 @@ import {
   nextFsrsReview, studyToday,
   type Grade, type StudyCard,
 } from "@/core/study-cards";
+import { exportCardsToAnkiCsv, safeExportSlug, triggerTextDownload } from "@/core/study-export";
 import type { Subject } from "@/core/validation";
 import { AiCardGenerator } from "./ai-card-generator";
 import { FlashcardBoard, type FlashcardDraftEdit, type FlashcardItem } from "./flashcard-board";
@@ -308,6 +309,16 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
           onClick={() => { setError(""); setGeneratorOpen(false); setManualOpen(true); }}
         >
           Thêm thẻ thủ công
+        </button>
+        <button
+          type="button"
+          disabled={cards.length === 0}
+          onClick={() => {
+            const csv = exportCardsToAnkiCsv(cards, `learnstep-${subject}`);
+            triggerTextDownload(`${safeExportSlug(`the-ghi-nho-${subject}`)}.csv`, csv, "text/csv;charset=utf-8");
+          }}
+        >
+          Xuất Anki (.csv)
         </button>
       </div>
     </header>

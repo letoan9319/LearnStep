@@ -14,10 +14,13 @@ import {
   type PracticeItem,
   type StudyDifficulty,
 } from "@/core/self-study-ai";
+import { mindMapPrompt, parseMindMap, readMindMapPayload } from "@/core/mindmap";
+import { exportCardsToAnkiCsv, safeExportSlug, triggerTextDownload } from "@/core/study-export";
 import type { StudioItem, StudioItemKind } from "@/core/types";
 import { subjects, type Subject } from "@/core/validation";
 import { FlashcardBoard, type FlashcardItem } from "./flashcard-board";
 import { Markdown } from "./markdown";
+import { MindMapViewer } from "./mindmap-viewer";
 import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
@@ -160,7 +163,14 @@ export function readQuizPayload(payload: Record<string, unknown> | null | undefi
 
 export function buildStudioTitle(kind: StudioItemKind, topic: string): string {
   const clean = topic.trim().replace(/\s+/g, " ");
-  const prefix = kind === "video" ? "Video" : kind === "flashcards" ? "Thẻ ghi nhớ" : "Bài kiểm tra";
+  const prefix =
+    kind === "video"
+      ? "Video"
+      : kind === "flashcards"
+        ? "Thẻ ghi nhớ"
+        : kind === "mindmap"
+          ? "Sơ đồ tư duy"
+          : "Bài kiểm tra";
   const maxBody = 120;
   const snippet = clean.length > maxBody ? `${clean.slice(0, maxBody - 1).trimEnd()}…` : clean;
   return `${prefix}: ${snippet}`.slice(0, 180);
@@ -183,6 +193,17 @@ function KindIcon({ kind }: { kind: StudioItemKind }) {
       </svg>
     );
   }
+  if (kind === "mindmap") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="6" cy="12" r="2.2" />
+        <circle cx="18" cy="6" r="2.2" />
+        <circle cx="18" cy="12" r="2.2" />
+        <circle cx="18" cy="18" r="2.2" />
+        <path d="M8.2 12H15.8M11 12c2 0 1.8-6 4.8-6M11 12c2 0 1.8 6 4.8 6" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
       <rect x="4" y="4" width="16" height="16" rx="3" />
@@ -200,9 +221,9 @@ export function StudyStudio({
   defaultTopic,
   workerOnline,
   localWorkerOnline,
-  quotaBlocked,
   onQuotaChanged,
   onCollapse,
+  onAskNode,
   initialItems,
   initialDrawer = null,
   initialViewerItem = null,
@@ -217,6 +238,7 @@ export function StudyStudio({
   quotaBlocked: boolean;
   onQuotaChanged: () => void;
   onCollapse: () => void;
+  onAskNode?: (prompt: string, subject: Subject | "") => void;
   initialItems?: StudioItem[];
   initialDrawer?: StudioItemKind | null;
   initialViewerItem?: StudioItem | null;
@@ -238,7 +260,7 @@ export function StudyStudio({
   const [drawerError, setDrawerError] = useState("");
   const [submittingVideo, setSubmittingVideo] = useState(false);
   const [runningTutor, setRunningTutor] = useState<{
-    kind: "flashcards" | "quiz";
+    kind: "flashcards" | "quiz" | "mindmap";
     startedAt: number;
     jobId: string | null;
     drafted: number;
@@ -377,7 +399,7 @@ export function StudyStudio({
 
   async function handleGenerateVideo() {
     const cleanTopic = topic.trim();
-    if (!cleanTopic || submittingVideo || hasActiveVideo || !effectiveLocalOnline || quotaBlocked) return;
+    if (!cleanTopic || submittingVideo || hasActiveVideo || !effectiveLocalOnline) return;
     setSubmittingVideo(true);
     setDrawerError("");
     try {
@@ -410,10 +432,10 @@ export function StudyStudio({
     return Math.min(MAX_STUDIO_CARDS, Math.max(1, Math.round(parsed)));
   }
 
-  async function handleGenerateTutor(kind: "flashcards" | "quiz") {
+  async function handleGenerateTutor(kind: "flashcards" | "quiz" | "mindmap") {
     const cleanTopic = topic.trim();
-    if (!cleanTopic || runningTutor || !workerOnline || quotaBlocked) return;
-    const target = kind === "flashcards" ? resolveCardTarget() : quizCount;
+    if (!cleanTopic || runningTutor || !workerOnline) return;
+    const target = kind === "flashcards" ? resolveCardTarget() : kind === "quiz" ? quizCount : 1;
     if (kind === "flashcards") setCardCountInput(String(target));
     const startedAt = Date.now();
     tutorCancelled.current = false;
@@ -511,6 +533,38 @@ export function StudyStudio({
               back: card.back,
             })),
           },
+          sourceCount: selectedDocuments.length,
+          key: crypto.randomUUID(),
+        });
+        if (!mounted.current) return;
+        setItems((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+        setActiveDrawer(null);
+        openViewer(saved);
+      } else if (kind === "mindmap") {
+        const question = mindMapPrompt(cleanTopic, subject, withDocuments);
+        const answer = await generateWithTutor({
+          question,
+          documentIds: selectedDocuments,
+          subject: withDocuments || !subject ? undefined : subject,
+          structured: true,
+          onJob: (jobId) => setRunningTutor((current) => current && { ...current, jobId }),
+          onStatus: (status) => setRunningTutor((current) => current && {
+            ...current,
+            retrying: status === "interrupted",
+          }),
+          isCancelled: () => tutorCancelled.current,
+        });
+        const parsed = parseMindMap(answer.content, cleanTopic);
+        if (!parsed) {
+          throw new Error("AI chưa trả về sơ đồ tư duy đúng định dạng. Hãy thử diễn đạt cụ thể hơn.");
+        }
+        const saved = await callStudio<StudioItem>("studio/items", "POST", {
+          conversationId: !temporary && conversationId ? conversationId : null,
+          kind: "mindmap",
+          title: buildStudioTitle("mindmap", cleanTopic),
+          topic: cleanTopic,
+          subject: subject || null,
+          payload: { mindmap: parsed },
           sourceCount: selectedDocuments.length,
           key: crypto.randomUUID(),
         });
@@ -664,7 +718,7 @@ export function StudyStudio({
         <div className={styles.tileGrid} role="group" aria-label="Công cụ tạo nội dung học tập">
           <button
             type="button"
-            className={`${styles.tile} ${styles.tileWide}`}
+            className={styles.tile}
             aria-expanded={activeDrawer === "video"}
             onClick={() => openDrawer("video")}
           >
@@ -673,7 +727,22 @@ export function StudyStudio({
             </span>
             <span className={styles.tileText}>
               <strong>Video giải thích</strong>
-              <span>{effectiveLocalOnline ? "Video minh họa kèm giọng đọc (MP4)" : "Tạm chưa khả dụng"}</span>
+              <span>{effectiveLocalOnline ? "Video minh họa kèm giọng đọc" : "Tạm chưa khả dụng"}</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.tile}
+            aria-expanded={activeDrawer === "mindmap"}
+            onClick={() => openDrawer("mindmap")}
+          >
+            <span className={styles.tileBadge} data-kind="mindmap">
+              <KindIcon kind="mindmap" />
+            </span>
+            <span className={styles.tileText}>
+              <strong>Sơ đồ tư duy</strong>
+              <span>Cây kiến thức tương tác</span>
             </span>
           </button>
 
@@ -716,7 +785,9 @@ export function StudyStudio({
               ? "Tạo Video giải thích"
               : activeDrawer === "flashcards"
                 ? "Tạo Thẻ ghi nhớ"
-                : "Tạo Bài kiểm tra"
+                : activeDrawer === "mindmap"
+                  ? "Tạo Sơ đồ tư duy"
+                  : "Tạo Bài kiểm tra"
           }
           subtitle={temporary ? "Đang ở chat tạm thời: nội dung Studio sẽ được lưu vào danh sách chung của bạn." : undefined}
           size="md"
@@ -743,7 +814,11 @@ export function StudyStudio({
                   disabled={!topic.trim() || !workerOnline}
                   onClick={() => void handleGenerateTutor(activeDrawer)}
                 >
-                  {activeDrawer === "flashcards" ? "Tạo thẻ ghi nhớ" : "Tạo bài kiểm tra"}
+                  {activeDrawer === "flashcards"
+                    ? "Tạo thẻ ghi nhớ"
+                    : activeDrawer === "mindmap"
+                      ? "Tạo sơ đồ tư duy"
+                      : "Tạo bài kiểm tra"}
                 </button>
               )}
             </div>
@@ -833,7 +908,7 @@ export function StudyStudio({
                       ))}
                     </div>
                   </div>
-                ) : (
+                ) : activeDrawer === "quiz" ? (
                   <label className={styles.field}>
                     Số câu hỏi
                     <select
@@ -848,7 +923,7 @@ export function StudyStudio({
                       ))}
                     </select>
                   </label>
-                )}
+                ) : null}
               </div>
 
               {activeDrawer === "video" ? (
@@ -878,7 +953,7 @@ export function StudyStudio({
                     </select>
                   </label>
                 </div>
-              ) : (
+              ) : activeDrawer !== "mindmap" ? (
                 <div className={styles.field}>
                   <span>Mức độ</span>
                   <div className={styles.presetRow} role="group" aria-label="Mức độ nội dung">
@@ -896,6 +971,10 @@ export function StudyStudio({
                     ))}
                   </div>
                 </div>
+              ) : (
+                <p className={styles.drawerNote}>
+                  AI sẽ sắp xếp chủ đề thành 4–6 nhánh kiến thức có thể mở rộng, xem công thức và hỏi trợ giảng trực tiếp từng nhánh.
+                </p>
               )}
 
               {activeDrawer === "video" && !effectiveLocalOnline && (
@@ -920,7 +999,9 @@ export function StudyStudio({
                     ? `Kết nối tạm gián đoạn, đang thử lại (${tutorElapsed}s)…`
                     : runningTutor.kind === "flashcards"
                       ? `Đang tạo thẻ ghi nhớ… ${Math.min(runningTutor.targetCount, runningTutor.completedCount + runningTutor.drafted)}/${runningTutor.targetCount} thẻ · ${tutorElapsed}s`
-                      : `Đang tạo bài kiểm tra… ${tutorElapsed}s${runningTutor.drafted > 0 ? ` (${runningTutor.drafted})` : ""}`}
+                      : runningTutor.kind === "mindmap"
+                        ? `Đang dựng sơ đồ tư duy… ${tutorElapsed}s`
+                        : `Đang tạo bài kiểm tra… ${tutorElapsed}s${runningTutor.drafted > 0 ? ` (${runningTutor.drafted})` : ""}`}
                 </p>
               )}
 
@@ -953,6 +1034,7 @@ export function StudyStudio({
                 const isVideoRunning = item.kind === "video" && (item.status === "queued" || item.status === "running");
                 const isReady = item.status === "ready";
                 const cardCountMeta = item.kind === "flashcards" ? readFlashcards(item.payload).length : 0;
+                const mindMapMeta = item.kind === "mindmap" ? readMindMapPayload(item.payload) : null;
                 const quizMeta = item.kind === "quiz" ? readQuizPayload(item.payload) : null;
                 const videoDuration = item.kind === "video" ? formatDuration(item.duration_seconds) : null;
                 const metaParts: string[] = [];
@@ -962,6 +1044,9 @@ export function StudyStudio({
                 } else if (item.kind === "flashcards") {
                   metaParts.push(`${cardCountMeta} thẻ`);
                   metaParts.push("Thẻ ghi nhớ");
+                } else if (item.kind === "mindmap") {
+                  metaParts.push(`${mindMapMeta?.branches.length ?? 0} nhánh`);
+                  metaParts.push("Sơ đồ tư duy");
                 } else if (quizMeta) {
                   metaParts.push(`${quizMeta.items.length} câu`);
                   if (quizMeta.lastScore) {
@@ -1083,6 +1168,20 @@ export function StudyStudio({
                     Tải MP4
                   </a>
                 )}
+                {viewerItem.kind === "flashcards" && (
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => {
+                      const cards = readFlashcards(viewerItem.payload);
+                      if (!cards.length) return;
+                      const csv = exportCardsToAnkiCsv(cards, `learnstep-${viewerItem.subject || "studio"}`);
+                      triggerTextDownload(`${safeExportSlug(viewerItem.title)}.csv`, csv, "text/csv;charset=utf-8");
+                    }}
+                  >
+                    Xuất Anki (.csv)
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.secondaryButton}
@@ -1118,6 +1217,25 @@ export function StudyStudio({
                   deckLabel={viewerItem.title}
                 />
               )}
+
+              {viewerItem.kind === "mindmap" && (() => {
+                const mapData = readMindMapPayload(viewerItem.payload);
+                if (!mapData) {
+                  return <p className={styles.drawerNote}>Không đọc được dữ liệu sơ đồ tư duy này.</p>;
+                }
+                const itemSubject = viewerItem.subject && viewerItem.subject in subjects
+                  ? (viewerItem.subject as Subject)
+                  : "";
+                return (
+                  <MindMapViewer
+                    data={mapData}
+                    onAskNode={onAskNode ? (prompt) => {
+                      onAskNode(prompt, itemSubject);
+                      setViewerItem(null);
+                    } : undefined}
+                  />
+                );
+              })()}
 
               {viewerItem.kind === "quiz" && (() => {
                 const { items: quizItems } = readQuizPayload(viewerItem.payload);
