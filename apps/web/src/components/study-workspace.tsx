@@ -803,6 +803,8 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
     sending.current = true;
     setBusy(true);
     setNotice("");
+    setQuestion("");
+    if (submittedImage) setQuestionImage(null);
     try {
       if (submittedImage) {
         if (typeof URL.createObjectURL === "function") {
@@ -867,8 +869,6 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
         if (["queued", "running"].includes(job.status)) {
           setWorker(current => ({ ...current, activeChat: { id: job.id, conversation_id: id, temporary } }));
         }
-        setQuestion(current => current === submittedDraft ? "" : current);
-        if (submittedImage) setQuestionImage(null);
         requestIdentity.current = null;
       }
       await latestRefresh.current();
@@ -884,6 +884,8 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
       }
       if (isCurrent()) {
         setNotice((error as Error).message);
+        setQuestion((current) => (current === "" ? submittedDraft : current));
+        if (submittedImage) setQuestionImage((current) => current ?? submittedImage);
         if (!wasDocked && messages.length === 0) setDocked(false);
       }
     } finally {
