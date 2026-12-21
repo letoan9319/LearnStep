@@ -4,10 +4,12 @@ import {
   DEPLOY_STRUCTURED_MAX_TOKENS,
   DeployDirectError,
   detectAnswerLeakage,
+  detectVisualIntent,
   isConceptRequest,
   isExerciseRequest,
   isShortStudentAttempt,
   isStructuredStudyPrompt,
+  repairVisualBlocks,
   resolveHelpLevel,
   selectActiveHistory,
   selectRelevantChunks,
@@ -459,5 +461,62 @@ describe("deploy-direct helpers", () => {
     expect(calls[1].reasoning_effort).toBe("none");
     expect(res.content).not.toContain("$x = 5$");
     expect(res.usedSources).toEqual([{ label: "S1", chunk_id: "c-1", document_id: "d-1" }]);
+  });
+
+  it("detects visual intent, instructs contour learnstep-visual without ASCII art, and repairs malformed visual fences", async () => {
+    process.env.DEPLOY_API_KEY = "deploy-secret";
+    expect(detectVisualIntent("Minh họa gradient trong giải tích")).toEqual({
+      wantsVisual: true,
+      explicit: true,
+      kind: "contour",
+    });
+
+    const fence = "```";
+    const inlineOpened = `${fence}learnstep-visual {"type":"contour","title":"Gradient","expr":"x^2+y^2","xDomain":[-2,2],"yDomain":[-2,2]}\n${fence}`;
+    expect(repairVisualBlocks(inlineOpened, true)).toContain(`${fence}learnstep-visual\n{"type":"contour"`);
+
+    const jsonTagged = `${fence}json\n{"type":"plot","title":"Ham bac 2","xDomain":[-2,2],"functions":[{"expr":"x^2"}]}\n${fence}`;
+    expect(repairVisualBlocks(jsonTagged, true).startsWith(`${fence}learnstep-visual\n`)).toBe(true);
+
+    const unclosed = `${fence}learnstep-visual\n{"type":"contour","title":"Gradient","expr":"x^2+y^2"}\n\nGiải thích thêm bên dưới.`;
+    const repairedUnclosed = repairVisualBlocks(unclosed, true);
+    expect(repairedUnclosed).toContain(`\n${fence}\n\nGiải thích thêm bên dưới.`);
+
+    const bare = `{"type":"contour","title":"Gradient","expr":"x^2+y^2","xDomain":[-2,2],"yDomain":[-2,2]}\n\nChú thích.`;
+    const repairedBare = repairVisualBlocks(bare, true);
+    expect(repairedBare.startsWith(`${fence}learnstep-visual\n`)).toBe(true);
+    expect(repairedBare).toContain(`\n${fence}\n\nChú thích.`);
+
+    const captured: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    const mockFetch: typeof fetch = vi.fn(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body)));
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content:
+                  '{"type":"contour","title":"Gradient","expr":"x^2+y^2","xDomain":[-2,2],"yDomain":[-2,2]}\n\nMũi tên luôn vuông góc với đường mức.',
+              },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const result = await callDeployDirect({
+      question: "Minh họa gradient trong giải tích",
+      history: [],
+      chunks: [],
+      fetchImpl: mockFetch,
+    });
+    const sysPrompt = captured[0].messages[0].content;
+    const userPrompt = captured[0].messages[1].content;
+    expect(sysPrompt).toContain("learnstep-visual");
+    expect(sysPrompt).toContain("ASCII");
+    expect(userPrompt).toContain('"type":"contour"');
+    expect(result.content.startsWith(`${fence}learnstep-visual\n`)).toBe(true);
   });
 });

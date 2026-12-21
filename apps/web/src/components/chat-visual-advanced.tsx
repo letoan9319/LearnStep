@@ -22,7 +22,26 @@ import {
   type VisualParamSpec,
   type VisualTone,
 } from "./chat-visual-shared";
+import {
+  exprToTex,
+  manimSmooth,
+  phaseProgress,
+  useManimPlayback,
+  VisualTex,
+  type StageMode,
+} from "./visual-katex";
 import styles from "./chat-visual.module.css";
+
+export const CONTOUR_PLOT_RECT = {
+  svgW: 580,
+  svgH: 348,
+  padL: 52,
+  padR: 22,
+  padT: 20,
+  padB: 40,
+  plotW: 580 - 52 - 22,
+  plotH: 348 - 20 - 40,
+};
 
 export type ContourPointSpec = {
   x: number;
@@ -198,43 +217,87 @@ export function parseParametricVisual(candidate: Record<string, unknown>, title:
   };
 }
 
-function heatColor(t: number): string {
+function heatRgb(t: number, stageMode: StageMode): [number, number, number] {
   const u = clamp(t, 0, 1);
-  // Balanced academic ramp: deep indigo -> teal -> sage-emerald -> warm amber -> muted coral.
-  const stops: Array<[number, number, number]> = [
-    [38, 70, 140],
-    [20, 148, 138],
-    [114, 196, 102],
-    [234, 179, 54],
-    [214, 84, 62],
-  ];
+  const stops: Array<[number, number, number]> =
+    stageMode === "cinema"
+      ? [
+          [26, 46, 108],
+          [22, 128, 148],
+          [62, 180, 132],
+          [235, 192, 68],
+          [226, 96, 82],
+        ]
+      : [
+          [44, 79, 148],
+          [26, 148, 138],
+          [116, 194, 106],
+          [234, 182, 58],
+          [212, 86, 66],
+        ];
   const scaled = u * (stops.length - 1);
   const idx = Math.min(stops.length - 2, Math.floor(scaled));
   const frac = scaled - idx;
   const [r1, g1, b1] = stops[idx];
   const [r2, g2, b2] = stops[idx + 1];
-  const r = Math.round(r1 + (r2 - r1) * frac);
-  const g = Math.round(g1 + (g2 - g1) * frac);
-  const b = Math.round(b1 + (b2 - b1) * frac);
-  return `rgb(${r}, ${g}, ${b})`;
+  return [
+    Math.round(r1 + (r2 - r1) * frac),
+    Math.round(g1 + (g2 - g1) * frac),
+    Math.round(b1 + (b2 - b1) * frac),
+  ];
+}
+
+function heatColor(t: number, stageMode: StageMode, shadeFactor = 1): string {
+  const [r, g, b] = heatRgb(t, stageMode);
+  const f = clamp(shadeFactor, 0.35, 1.3);
+  return `rgb(${clamp(Math.round(r * f), 0, 255)}, ${clamp(Math.round(g * f), 0, 255)}, ${clamp(Math.round(b * f), 0, 255)})`;
+}
+
+function pickInitialProbe(
+  fn2d: (x: number, y: number, params?: Record<string, number>) => number,
+  xDomain: [number, number],
+  yDomain: [number, number],
+  points: ContourPointSpec[] | undefined,
+  params: Record<string, number>,
+): { x: number; y: number } {
+  const [xMin, xMax] = xDomain;
+  const [yMin, yMax] = yDomain;
+  const fallback = {
+    x: xMin + 0.68 * (xMax - xMin),
+    y: yMin + 0.62 * (yMax - yMin),
+  };
+  const candidate = points?.[0];
+  if (candidate) {
+    const g = numericGradient2D(fn2d, candidate.x, candidate.y, params);
+    if (Number.isFinite(Math.hypot(g.fx, g.fy)) && Math.hypot(g.fx, g.fy) > 1e-4) {
+      return { x: clamp(candidate.x, xMin, xMax), y: clamp(candidate.y, yMin, yMax) };
+    }
+  }
+  return fallback;
 }
 
 export function ContourPlot({
   visual,
   svgRef,
+  stageMode = "cinema",
+  onBackdropCanvas,
 }: {
   visual: ContourVisual;
   svgRef?: RefObject<SVGSVGElement | null>;
+  stageMode?: StageMode;
+  onBackdropCanvas?: (canvas: HTMLCanvasElement | null) => void;
 }) {
   const clipId = useId();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, number>>(() =>
     buildInitialParamState(visual.params),
   );
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
-  const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null);
-  const [azimuth, setAzimuth] = useState(0.65);
-  const [elevation, setElevation] = useState(0.58);
-  const dragging = useRef<{ x: number; y: number; az: number; el: number } | null>(null);
+  const [azimuth, setAzimuth] = useState(0.68);
+  const [elevation, setElevation] = useState(0.56);
+  const [draggingProbe, setDraggingProbe] = useState(false);
+  const dragging3d = useRef<{ x: number; y: number; az: number; el: number } | null>(null);
+  const playback = useManimPlayback(2600);
 
   const fn2d = useMemo(
     () => compileMathExpr2D(visual.expr, visual.params?.map((p) => p.name) ?? []),
@@ -243,33 +306,41 @@ export function ContourPlot({
 
   const [xMin, xMax] = visual.xDomain;
   const [yMin, yMax] = visual.yDomain;
-  const cols = 30;
-  const rows = 22;
 
-  const hoverEval = useMemo(() => {
-    if (!hoverPoint || !fn2d) return null;
-    const z = fn2d(hoverPoint.x, hoverPoint.y, paramValues);
-    const grad = numericGradient2D(fn2d, hoverPoint.x, hoverPoint.y, paramValues);
-    return { ...hoverPoint, z, grad };
-  }, [hoverPoint, fn2d, paramValues]);
+  const [probe, setProbe] = useState<{ x: number; y: number }>(() => {
+    if (!fn2d) return { x: (xMin + xMax) * 0.5, y: (yMin + yMax) * 0.5 };
+    return pickInitialProbe(fn2d, visual.xDomain, visual.yDomain, visual.points, buildInitialParamState(visual.params));
+  });
 
-  const gridData = useMemo(() => {
+  const probeEval = useMemo(() => {
     if (!fn2d) return null;
-    const dx = (xMax - xMin) / cols;
-    const dy = (yMax - yMin) / rows;
-    const cells: Array<{ ix: number; iy: number; x: number; y: number; z: number }> = [];
-    const finiteZ: number[] = [];
+    const z = fn2d(probe.x, probe.y, paramValues);
+    const grad = numericGradient2D(fn2d, probe.x, probe.y, paramValues);
+    const mag = Math.hypot(grad.fx, grad.fy);
+    return { x: probe.x, y: probe.y, z, grad, mag };
+  }, [probe, fn2d, paramValues]);
 
-    for (let iy = 0; iy < rows; iy++) {
-      const cy = yMin + (iy + 0.5) * dy;
-      for (let ix = 0; ix < cols; ix++) {
-        const cx = xMin + (ix + 0.5) * dx;
-        const z = fn2d(cx, cy, paramValues);
-        cells.push({ ix, iy, x: cx, y: cy, z });
+  const fieldData = useMemo(() => {
+    if (!fn2d) return null;
+    const isoCols = 36;
+    const isoRows = 28;
+    const dx = (xMax - xMin) / isoCols;
+    const dy = (yMax - yMin) / isoRows;
+    const finiteZ: number[] = [];
+    const nodeZ: number[][] = [];
+
+    for (let j = 0; j <= isoRows; j += 1) {
+      const y = yMin + j * dy;
+      const row: number[] = [];
+      for (let i = 0; i <= isoCols; i += 1) {
+        const x = xMin + i * dx;
+        const z = fn2d(x, y, paramValues);
+        row.push(z);
         if (Number.isFinite(z) && Math.abs(z) <= 1e5) {
           finiteZ.push(z);
         }
       }
+      nodeZ.push(row);
     }
 
     finiteZ.sort((a, b) => a - b);
@@ -277,26 +348,14 @@ export function ContourPlot({
     const zMax = finiteZ.length ? finiteZ[Math.floor(finiteZ.length * 0.97)] : 1;
     const zSpan = Math.max(zMax - zMin, 1e-4);
 
-    // Marching-squares style isolines for 6 intermediate levels.
-    const isoSegments: Array<{ level: number; x1: number; y1: number; x2: number; y2: number }> = [];
-    const isoCols = 24;
-    const isoRows = 18;
-    const idxStepX = (xMax - xMin) / isoCols;
-    const idxStepY = (yMax - yMin) / isoRows;
-    const nodeZ: number[][] = [];
-    for (let j = 0; j <= isoRows; j++) {
-      const y = yMin + j * idxStepY;
-      const row: number[] = [];
-      for (let i = 0; i <= isoCols; i++) {
-        const x = xMin + i * idxStepX;
-        row.push(fn2d(x, y, paramValues));
-      }
-      nodeZ.push(row);
-    }
-    const levels = Array.from({ length: 6 }, (_, idx) => zMin + ((idx + 1) / 7) * zSpan);
-    for (const level of levels) {
-      for (let j = 0; j < isoRows; j++) {
-        for (let i = 0; i < isoCols; i++) {
+    // Marching-squares isolines grouped into 8 contour levels.
+    const isoSegments: Array<{ level: number; norm: number; x1: number; y1: number; x2: number; y2: number }> = [];
+    const numLevels = 8;
+    for (let l = 1; l <= numLevels; l += 1) {
+      const norm = l / (numLevels + 1);
+      const level = zMin + norm * zSpan;
+      for (let j = 0; j < isoRows; j += 1) {
+        for (let i = 0; i < isoCols; i += 1) {
           const z00 = nodeZ[j][i];
           const z10 = nodeZ[j][i + 1];
           const z11 = nodeZ[j + 1][i + 1];
@@ -309,10 +368,10 @@ export function ContourPlot({
               crossings.push({ x: ax + t * (bx - ax), y: ay + t * (by - ay) });
             }
           };
-          const x0 = xMin + i * idxStepX;
-          const x1 = xMin + (i + 1) * idxStepX;
-          const y0 = yMin + j * idxStepY;
-          const y1 = yMin + (j + 1) * idxStepY;
+          const x0 = xMin + i * dx;
+          const x1 = xMin + (i + 1) * dx;
+          const y0 = yMin + j * dy;
+          const y1 = yMin + (j + 1) * dy;
           interp(z00, z10, x0, y0, x1, y0);
           interp(z10, z11, x1, y0, x1, y1);
           interp(z11, z01, x1, y1, x0, y1);
@@ -320,6 +379,7 @@ export function ContourPlot({
           if (crossings.length >= 2) {
             isoSegments.push({
               level,
+              norm,
               x1: crossings[0].x,
               y1: crossings[0].y,
               x2: crossings[1].x,
@@ -332,11 +392,11 @@ export function ContourPlot({
 
     const gradArrows: Array<{ x: number; y: number; ux: number; uy: number; mag: number }> = [];
     if (visual.showGradientField) {
-      const gxCount = 7;
-      const gyCount = 5;
-      for (let gy = 0; gy < gyCount; gy++) {
+      const gxCount = 8;
+      const gyCount = 6;
+      for (let gy = 0; gy < gyCount; gy += 1) {
         const y = yMin + ((gy + 0.5) / gyCount) * (yMax - yMin);
-        for (let gx = 0; gx < gxCount; gx++) {
+        for (let gx = 0; gx < gxCount; gx += 1) {
           const x = xMin + ((gx + 0.5) / gxCount) * (xMax - xMin);
           const g = numericGradient2D(fn2d, x, y, paramValues);
           const mag = Math.hypot(g.fx, g.fy);
@@ -347,12 +407,51 @@ export function ContourPlot({
       }
     }
 
-    return { cells, zMin, zMax, zSpan, isoSegments, gradArrows };
+    return { zMin, zMax, zSpan, isoSegments, gradArrows };
   }, [fn2d, xMin, xMax, yMin, yMax, paramValues, visual.showGradientField]);
 
+  // Smooth high-resolution Canvas2D heatmap drawn strictly on the client.
+  useEffect(() => {
+    if (viewMode !== "2d" || !fn2d || !fieldData || typeof document === "undefined") return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const image = ctx.createImageData(w, h);
+    const data = image.data;
+    const alpha = stageMode === "cinema" ? 152 : 108;
+
+    for (let py = 0; py < h; py += 1) {
+      const y = yMax - ((py + 0.5) / h) * (yMax - yMin);
+      for (let px = 0; px < w; px += 1) {
+        const x = xMin + ((px + 0.5) / w) * (xMax - xMin);
+        const z = fn2d(x, y, paramValues);
+        const offset = (py * w + px) * 4;
+        if (!Number.isFinite(z)) {
+          data[offset + 3] = 0;
+          continue;
+        }
+        const norm = (z - fieldData.zMin) / fieldData.zSpan;
+        const [r, g, b] = heatRgb(norm, stageMode);
+        data[offset] = r;
+        data[offset + 1] = g;
+        data[offset + 2] = b;
+        data[offset + 3] = alpha;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }, [viewMode, fn2d, fieldData, xMin, xMax, yMin, yMax, paramValues, stageMode]);
+
+  useEffect(() => {
+    onBackdropCanvas?.(viewMode === "2d" ? canvasRef.current : null);
+    return () => onBackdropCanvas?.(null);
+  }, [viewMode, onBackdropCanvas]);
+
   const surface3d = useMemo(() => {
-    if (!fn2d || !gridData) return null;
-    const meshN = 16;
+    if (!fn2d || !fieldData) return null;
+    const meshN = 22;
     const xSpan = Math.max(xMax - xMin, 1e-4);
     const ySpan = Math.max(yMax - yMin, 1e-4);
     const cosAz = Math.cos(azimuth);
@@ -363,92 +462,169 @@ export function ContourPlot({
     const project = (nx: number, ny: number, nz: number) => {
       const rx = nx * cosAz - ny * sinAz;
       const ry = nx * sinAz + ny * cosAz;
-      const sx = 280 + rx * 145;
-      const sy = 168 - (nz * cosEl - ry * sinEl) * 115;
-      return { sx, sy };
+      const sx = CONTOUR_PLOT_RECT.svgW * 0.5 + rx * 148;
+      const sy = CONTOUR_PLOT_RECT.svgH * 0.52 - (nz * cosEl - ry * sinEl) * 116;
+      return { sx, sy, depth: ry };
     };
 
-    const gridPts: Array<Array<{ sx: number; sy: number; normZ: number; valid: boolean }>> = [];
-    for (let j = 0; j <= meshN; j++) {
-      const row: Array<{ sx: number; sy: number; normZ: number; valid: boolean }> = [];
+    const gridPts: Array<Array<{ nx: number; ny: number; nz: number; sx: number; sy: number; normZ: number; valid: boolean }>> = [];
+    for (let j = 0; j <= meshN; j += 1) {
+      const row: Array<{ nx: number; ny: number; nz: number; sx: number; sy: number; normZ: number; valid: boolean }> = [];
       const y = yMin + (j / meshN) * ySpan;
-      const ny = ((y - yMin) / ySpan - 0.5) * 1.6;
-      for (let i = 0; i <= meshN; i++) {
+      const ny = ((y - yMin) / ySpan - 0.5) * 1.65;
+      for (let i = 0; i <= meshN; i += 1) {
         const x = xMin + (i / meshN) * xSpan;
-        const nx = ((x - xMin) / xSpan - 0.5) * 1.6;
+        const nx = ((x - xMin) / xSpan - 0.5) * 1.65;
         const z = fn2d(x, y, paramValues);
         const normZ = Number.isFinite(z)
-          ? clamp((z - gridData.zMin) / gridData.zSpan, 0, 1)
+          ? clamp((z - fieldData.zMin) / fieldData.zSpan, 0, 1)
           : 0.5;
-        const nz = (normZ - 0.5) * 1.1;
+        const nz = (normZ - 0.5) * 1.15;
         const projected = project(nx, ny, nz);
-        row.push({ ...projected, normZ, valid: Number.isFinite(z) });
+        row.push({ nx, ny, nz, sx: projected.sx, sy: projected.sy, normZ, valid: Number.isFinite(z) });
       }
       gridPts.push(row);
     }
 
+    const light = [-0.45, -0.55, 0.72];
+    const lightNorm = Math.hypot(light[0], light[1], light[2]);
+    const lx = light[0] / lightNorm;
+    const ly = light[1] / lightNorm;
+    const lz = light[2] / lightNorm;
+
     const quads: Array<{ points: string; fill: string; depth: number }> = [];
-    for (let j = 0; j < meshN; j++) {
-      for (let i = 0; i < meshN; i++) {
+    for (let j = 0; j < meshN; j += 1) {
+      for (let i = 0; i < meshN; i += 1) {
         const p00 = gridPts[j][i];
         const p10 = gridPts[j][i + 1];
         const p11 = gridPts[j + 1][i + 1];
         const p01 = gridPts[j + 1][i];
         if (!p00.valid || !p10.valid || !p11.valid || !p01.valid) continue;
+        const ux = p10.nx - p00.nx;
+        const uy = p10.ny - p00.ny;
+        const uz = p10.nz - p00.nz;
+        const vx = p01.nx - p00.nx;
+        const vy = p01.ny - p00.ny;
+        const vz = p01.nz - p00.nz;
+        let nxv = uy * vz - uz * vy;
+        let nyv = uz * vx - ux * vz;
+        let nzv = ux * vy - uy * vx;
+        const nLen = Math.hypot(nxv, nyv, nzv) || 1;
+        nxv /= nLen;
+        nyv /= nLen;
+        nzv /= nLen;
+        if (nzv < 0) {
+          nxv = -nxv;
+          nyv = -nyv;
+          nzv = -nzv;
+        }
+        const diffuse = Math.max(0, nxv * lx + nyv * ly + nzv * lz);
+        const shadeFactor = 0.58 + 0.55 * diffuse;
         const avgZ = (p00.normZ + p10.normZ + p11.normZ + p01.normZ) * 0.25;
-        const nx = (((i + 0.5) / meshN) - 0.5) * 1.6;
-        const ny = (((j + 0.5) / meshN) - 0.5) * 1.6;
-        const depth = nx * sinAz + ny * cosAz;
+        const cx = (p00.nx + p11.nx) * 0.5;
+        const cy = (p00.ny + p11.ny) * 0.5;
+        const depth = cx * sinAz + cy * cosAz;
         quads.push({
           points: `${p00.sx.toFixed(1)},${p00.sy.toFixed(1)} ${p10.sx.toFixed(1)},${p10.sy.toFixed(1)} ${p11.sx.toFixed(1)},${p11.sy.toFixed(1)} ${p01.sx.toFixed(1)},${p01.sy.toFixed(1)}`,
-          fill: heatColor(avgZ),
+          fill: heatColor(avgZ, stageMode, shadeFactor),
           depth,
         });
       }
     }
     quads.sort((a, b) => b.depth - a.depth);
-    return { quads };
-  }, [fn2d, gridData, xMin, xMax, yMin, yMax, azimuth, elevation, paramValues]);
 
-  if (!gridData || !fn2d) return null;
+    const axes3d = {
+      origin: project(0, 0, -0.58),
+      xEnd: project(0.95, 0, -0.58),
+      yEnd: project(0, 0.95, -0.58),
+      zEnd: project(0, 0, 0.72),
+    };
+    return { quads, axes3d };
+  }, [fn2d, fieldData, xMin, xMax, yMin, yMax, azimuth, elevation, paramValues, stageMode]);
 
-  const SVG_W = 560;
-  const SVG_H = 330;
-  const PAD_L = 52;
-  const PAD_R = 22;
-  const PAD_T = 18;
-  const PAD_B = 38;
-  const plotW = SVG_W - PAD_L - PAD_R;
-  const plotH = SVG_H - PAD_T - PAD_B;
+  if (!fieldData || !fn2d) return null;
+
+  const { svgW: SVG_W, svgH: SVG_H, padL: PAD_L, padT: PAD_T, plotW, plotH } = CONTOUR_PLOT_RECT;
   const mapX = (x: number) => PAD_L + ((x - xMin) / (xMax - xMin)) * plotW;
   const mapY = (y: number) => PAD_T + ((yMax - y) / (yMax - yMin)) * plotH;
-  const cellW = plotW / cols;
-  const cellH = plotH / rows;
   const xTicks = niceTicks(xMin, xMax, 6);
   const yTicks = niceTicks(yMin, yMax, 5);
 
-  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    if (viewMode === "3d") {
-      if (!dragging.current) return;
-      const dx = event.clientX - dragging.current.x;
-      const dy = event.clientY - dragging.current.y;
-      setAzimuth(dragging.current.az + dx * 0.01);
-      setElevation(clamp(dragging.current.el + dy * 0.008, 0.12, 1.35));
-      return;
-    }
+  const heatmapPhase = phaseProgress(playback.progress, 0.0, 0.35);
+  const contourPhase = phaseProgress(playback.progress, 0.15, 0.62);
+  const fieldPhase = phaseProgress(playback.progress, 0.45, 0.85);
+  const probePhase = phaseProgress(playback.progress, 0.62, 1.0);
+
+  const updateProbeFromEvent = (event: PointerEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const sx = ((event.clientX - rect.left) / rect.width) * SVG_W;
     const sy = ((event.clientY - rect.top) / rect.height) * SVG_H;
     const mx = xMin + (clamp(sx - PAD_L, 0, plotW) / plotW) * (xMax - xMin);
     const my = yMax - (clamp(sy - PAD_T, 0, plotH) / plotH) * (yMax - yMin);
-    setHoverPoint({ x: mx, y: my });
+    setProbe({ x: mx, y: my });
   };
+
+  const probePx = mapX(probe.x);
+  const probePy = mapY(probe.y);
+  const probeGeom = (() => {
+    if (!probeEval || !Number.isFinite(probeEval.mag) || probeEval.mag <= 1e-6) return null;
+    const gx = probeEval.grad.fx / probeEval.mag;
+    const gy = probeEval.grad.fy / probeEval.mag;
+    const ux = gx;
+    const uy = -gy;
+    const tx = -uy;
+    const ty = ux;
+    const arrowLen = clamp(34 + Math.log1p(probeEval.mag) * 14, 36, 78) * probePhase;
+    const ex = probePx + ux * arrowLen;
+    const ey = probePy + uy * arrowLen;
+    const head = 9;
+    const hw = 4.6;
+    const shaftEndX = ex - ux * Math.min(head * 0.8, arrowLen);
+    const shaftEndY = ey - uy * Math.min(head * 0.8, arrowLen);
+    const arrowHead = `${ex.toFixed(1)},${ey.toFixed(1)} ${(ex - ux * head - uy * hw).toFixed(1)},${(ey - uy * head + ux * hw).toFixed(1)} ${(ex - ux * head + uy * hw).toFixed(1)},${(ey - uy * head - ux * hw).toFixed(1)}`;
+    const tanHalf = 56 * probePhase;
+    const sq = 9;
+    const sqPath = `M ${(probePx + ux * sq).toFixed(1)} ${(probePy + uy * sq).toFixed(1)} L ${(probePx + ux * sq + tx * sq).toFixed(1)} ${(probePy + uy * sq + ty * sq).toFixed(1)} L ${(probePx + tx * sq).toFixed(1)} ${(probePy + ty * sq).toFixed(1)}`;
+    const badgeLeftPct = clamp(((ex + ux * 16) / SVG_W) * 100, 14, 72);
+    const badgeTopPct = clamp(((ey + uy * 14) / SVG_H) * 100, 10, 78);
+    return {
+      ex,
+      ey,
+      shaftEndX,
+      shaftEndY,
+      arrowHead,
+      tanX1: probePx - tx * tanHalf,
+      tanY1: probePy - ty * tanHalf,
+      tanX2: probePx + tx * tanHalf,
+      tanY2: probePy + ty * tanHalf,
+      sqPath,
+      badgeLeftPct,
+      badgeTopPct,
+    };
+  })();
+
+  const heatmapLeftPct = `${(PAD_L / SVG_W) * 100}%`;
+  const heatmapTopPct = `${(PAD_T / SVG_H) * 100}%`;
+  const heatmapWidthPct = `${(plotW / SVG_W) * 100}%`;
+  const heatmapHeightPct = `${(plotH / SVG_H) * 100}%`;
+
+  const gradTex = probeEval
+    ? `\\nabla f(${formatCompact(probeEval.x)},\\,${formatCompact(probeEval.y)}) = (${formatCompact(probeEval.grad.fx)},\\,${formatCompact(probeEval.grad.fy)})`
+    : "";
 
   return (
     <div className={styles.stemPlot}>
       <div className={styles.controlBar}>
         <div className={styles.controlGroup}>
+          <button
+            type="button"
+            className={styles.modeButton}
+            data-active={playback.playing}
+            onClick={() => (playback.playing ? playback.stop() : playback.play())}
+          >
+            {playback.playing ? "Dừng" : "Phát hoạt hình"}
+          </button>
           <button
             type="button"
             className={styles.modeButton}
@@ -471,8 +647,8 @@ export function ContourPlot({
             type="button"
             className={styles.visualActionBtn}
             onClick={() => {
-              setAzimuth(0.65);
-              setElevation(0.58);
+              setAzimuth(0.68);
+              setElevation(0.56);
             }}
           >
             Đặt lại góc nhìn
@@ -480,166 +656,259 @@ export function ContourPlot({
         )}
       </div>
 
-      <div className={styles.readoutBar} aria-live="polite">
-        {viewMode === "2d" && hoverEval ? (
+      <div className={styles.formulaBar} aria-live="polite">
+        <VisualTex tex={`f(x,y) = ${exprToTex(visual.expr)}`} className={styles.formulaItem} />
+        {viewMode === "2d" && probeEval ? (
           <>
-            <span className={styles.readoutCoord}>
-              ({formatCompact(hoverEval.x)}; {formatCompact(hoverEval.y)})
-            </span>
-            <span className={styles.readoutItem} data-tone="primary">
-              <span>f = {formatCompact(hoverEval.z)}</span>
-            </span>
-            <span className={styles.readoutItem} data-tone="info">
-              <span>
-                grad f = ({formatCompact(hoverEval.grad.fx)}; {formatCompact(hoverEval.grad.fy)})
-              </span>
+            <span className={styles.formulaSep}>·</span>
+            <VisualTex tex={gradTex} className={styles.formulaAccent} />
+            <span className={styles.formulaHint}>
+              (f = {formatCompact(probeEval.z)})
             </span>
           </>
         ) : (
-          <span className={styles.readoutHint}>
-            {viewMode === "2d"
-              ? "Di chuột để xem giá trị f(x, y) và vectơ gradient"
-              : "Kéo chuột trên mặt 3D để xoay góc quan sát"}
-          </span>
+          <span className={styles.formulaHint}>Kéo chuột để xoay mặt cong 3D</span>
         )}
       </div>
 
-      <svg
-        ref={svgRef}
-        className={styles.stemSvg}
-        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-        role="img"
-        aria-label={`${visual.title}: đường đồng mức ${visual.expr}`}
-        onPointerDown={(event) => {
-          if (viewMode === "3d") {
-            dragging.current = { x: event.clientX, y: event.clientY, az: azimuth, el: elevation };
-          }
-        }}
-        onPointerUp={() => {
-          dragging.current = null;
-        }}
-        onPointerMove={onPointerMove}
-        onPointerLeave={() => {
-          dragging.current = null;
-          setHoverPoint(null);
-        }}
-      >
-        <defs>
-          <clipPath id={clipId}>
-            <rect x={PAD_L} y={PAD_T} width={plotW} height={plotH} />
-          </clipPath>
-        </defs>
+      <div className={styles.plotCanvasStack}>
+        {viewMode === "2d" && (
+          <canvas
+            ref={canvasRef}
+            width={220}
+            height={160}
+            className={styles.heatmapCanvas}
+            style={{
+              left: heatmapLeftPct,
+              top: heatmapTopPct,
+              width: heatmapWidthPct,
+              height: heatmapHeightPct,
+              opacity: heatmapPhase,
+            }}
+            aria-hidden="true"
+          />
+        )}
 
-        <rect x={8} y={8} width={SVG_W - 16} height={SVG_H - 16} rx={10} className={styles.plotBg} />
+        <svg
+          ref={svgRef}
+          className={styles.stemSvg}
+          data-interactive={viewMode === "2d" ? (draggingProbe ? "grabbing" : "grab") : "orbit"}
+          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+          role="img"
+          aria-label={`${visual.title}: đường đồng mức ${visual.expr}`}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            if (viewMode === "3d") {
+              dragging3d.current = { x: event.clientX, y: event.clientY, az: azimuth, el: elevation };
+              return;
+            }
+            setDraggingProbe(true);
+            updateProbeFromEvent(event);
+          }}
+          onPointerMove={(event) => {
+            if (viewMode === "3d") {
+              if (!dragging3d.current) return;
+              const dx = event.clientX - dragging3d.current.x;
+              const dy = event.clientY - dragging3d.current.y;
+              setAzimuth(dragging3d.current.az + dx * 0.01);
+              setElevation(clamp(dragging3d.current.el + dy * 0.008, 0.12, 1.35));
+              return;
+            }
+            if (draggingProbe) {
+              updateProbeFromEvent(event);
+            }
+          }}
+          onPointerUp={(event) => {
+            event.currentTarget.releasePointerCapture?.(event.pointerId);
+            dragging3d.current = null;
+            setDraggingProbe(false);
+          }}
+          onPointerCancel={() => {
+            dragging3d.current = null;
+            setDraggingProbe(false);
+          }}
+        >
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={PAD_L} y={PAD_T} width={plotW} height={plotH} rx={8} />
+            </clipPath>
+          </defs>
 
-        {viewMode === "2d" ? (
-          <>
-            <g clipPath={`url(#${clipId})`} data-role="contour-2d">
-              {gridData.cells.map((cell) => {
-                if (!Number.isFinite(cell.z)) return null;
-                const t = (cell.z - gridData.zMin) / gridData.zSpan;
-                return (
-                  <rect
-                    key={`cell-${cell.ix}-${cell.iy}`}
-                    x={PAD_L + cell.ix * cellW}
-                    y={PAD_T + (rows - 1 - cell.iy) * cellH}
-                    width={cellW + 0.6}
-                    height={cellH + 0.6}
-                    fill={heatColor(t)}
-                    fillOpacity={0.34}
+          <rect
+            x={PAD_L}
+            y={PAD_T}
+            width={plotW}
+            height={plotH}
+            rx={8}
+            className={viewMode === "2d" ? styles.plotFrameOnly : styles.plotBg}
+          />
+
+          {viewMode === "2d" ? (
+            <>
+              <g clipPath={`url(#${clipId})`} data-role="contour-2d">
+                <g style={{ opacity: contourPhase }}>
+                  {fieldData.isoSegments.map((seg, idx) => (
+                    <line
+                      key={`iso-${idx}`}
+                      x1={mapX(seg.x1)}
+                      y1={mapY(seg.y1)}
+                      x2={mapX(seg.x2)}
+                      y2={mapY(seg.y2)}
+                      className={styles.contourLine}
+                    />
+                  ))}
+                </g>
+
+                {fieldPhase > 0.02 &&
+                  fieldData.gradArrows.map((arrow, idx) => {
+                    const px = mapX(arrow.x);
+                    const py = mapY(arrow.y);
+                    const scaleLen = clamp(9 + Math.log1p(arrow.mag) * 4.2, 10, 21) * fieldPhase;
+                    const x2 = px + arrow.ux * scaleLen;
+                    const y2 = py - arrow.uy * scaleLen;
+                    const ux = arrow.ux;
+                    const uy = -arrow.uy;
+                    const head = 4.5;
+                    const leftX = x2 - ux * head - uy * (head * 0.52);
+                    const leftY = y2 - uy * head + ux * (head * 0.52);
+                    const rightX = x2 - ux * head + uy * (head * 0.52);
+                    const rightY = y2 - uy * head - ux * (head * 0.52);
+                    return (
+                      <g key={`ga-${idx}`} data-role="gradient-arrow" style={{ opacity: fieldPhase }}>
+                        <line x1={px} y1={py} x2={x2} y2={y2} className={styles.gradientShaft} />
+                        <polygon
+                          points={`${x2.toFixed(1)},${y2.toFixed(1)} ${leftX.toFixed(1)},${leftY.toFixed(1)} ${rightX.toFixed(1)},${rightY.toFixed(1)}`}
+                          className={styles.gradientHead}
+                        />
+                      </g>
+                    );
+                  })}
+
+                {(visual.points ?? []).map((pt, idx) => {
+                  const px = mapX(pt.x);
+                  const py = mapY(pt.y);
+                  return (
+                    <g key={`cpt-${idx}`} data-role="contour-point">
+                      <circle cx={px} cy={py} r={4.5} className={styles.pointDot} />
+                      {pt.label && (
+                        <text x={px + 9} y={py - 7} className={styles.pointLabel}>
+                          {pt.label}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+
+                {probePhase > 0.02 && (
+                  <g data-role="gradient-probe" style={{ opacity: probePhase }}>
+                    {probeGeom && (
+                      <>
+                        <line
+                          x1={probeGeom.tanX1}
+                          y1={probeGeom.tanY1}
+                          x2={probeGeom.tanX2}
+                          y2={probeGeom.tanY2}
+                          className={styles.probeTangent}
+                        />
+                        <path d={probeGeom.sqPath} className={styles.rightAngleMark} />
+                        <line
+                          x1={probePx}
+                          y1={probePy}
+                          x2={probeGeom.shaftEndX}
+                          y2={probeGeom.shaftEndY}
+                          className={styles.probeArrowShaft}
+                        />
+                        <polygon points={probeGeom.arrowHead} className={styles.probeArrowHead} />
+                      </>
+                    )}
+                    <circle cx={probePx} cy={probePy} r={10} className={styles.probeHalo} />
+                    <circle cx={probePx} cy={probePy} r={5} className={styles.probeCore} />
+                  </g>
+                )}
+              </g>
+
+              {xTicks.map((tick) => (
+                <g key={`cxt-${tick}`}>
+                  <line x1={mapX(tick)} y1={PAD_T + plotH} x2={mapX(tick)} y2={PAD_T + plotH + 4} className={styles.tickMark} />
+                  <text x={mapX(tick)} y={PAD_T + plotH + 17} textAnchor="middle" className={styles.tickLabel}>
+                    {formatCompact(tick)}
+                  </text>
+                </g>
+              ))}
+              {yTicks.map((tick) => (
+                <g key={`cyt-${tick}`}>
+                  <line x1={PAD_L - 4} y1={mapY(tick)} x2={PAD_L} y2={mapY(tick)} className={styles.tickMark} />
+                  <text x={PAD_L - 8} y={mapY(tick) + 4} textAnchor="end" className={styles.tickLabel}>
+                    {formatCompact(tick)}
+                  </text>
+                </g>
+              ))}
+              <text x={PAD_L + plotW} y={SVG_H - 8} textAnchor="end" className={styles.axisName}>
+                {visual.xLabel}
+              </text>
+              <text x={PAD_L + 4} y={PAD_T - 6} textAnchor="start" className={styles.axisName}>
+                {visual.yLabel}
+              </text>
+            </>
+          ) : (
+            <g data-role="surface-3d">
+              {surface3d && (
+                <g>
+                  <line
+                    x1={surface3d.axes3d.origin.sx}
+                    y1={surface3d.axes3d.origin.sy}
+                    x2={surface3d.axes3d.xEnd.sx}
+                    y2={surface3d.axes3d.xEnd.sy}
+                    className={styles.axisLine}
                   />
-                );
-              })}
-
-              {gridData.isoSegments.map((seg, idx) => (
-                <line
-                  key={`iso-${idx}`}
-                  x1={mapX(seg.x1)}
-                  y1={mapY(seg.y1)}
-                  x2={mapX(seg.x2)}
-                  y2={mapY(seg.y2)}
-                  className={styles.contourLine}
+                  <line
+                    x1={surface3d.axes3d.origin.sx}
+                    y1={surface3d.axes3d.origin.sy}
+                    x2={surface3d.axes3d.yEnd.sx}
+                    y2={surface3d.axes3d.yEnd.sy}
+                    className={styles.axisLine}
+                  />
+                  <line
+                    x1={surface3d.axes3d.origin.sx}
+                    y1={surface3d.axes3d.origin.sy}
+                    x2={surface3d.axes3d.zEnd.sx}
+                    y2={surface3d.axes3d.zEnd.sy}
+                    className={styles.axisLine}
+                  />
+                  <text x={surface3d.axes3d.xEnd.sx + 6} y={surface3d.axes3d.xEnd.sy + 4} className={styles.axisName}>
+                    {visual.xLabel}
+                  </text>
+                  <text x={surface3d.axes3d.yEnd.sx + 6} y={surface3d.axes3d.yEnd.sy + 4} className={styles.axisName}>
+                    {visual.yLabel}
+                  </text>
+                  <text x={surface3d.axes3d.zEnd.sx + 6} y={surface3d.axes3d.zEnd.sy + 4} className={styles.axisName}>
+                    z
+                  </text>
+                </g>
+              )}
+              {surface3d?.quads.map((q, idx) => (
+                <polygon
+                  key={`q-${idx}`}
+                  points={q.points}
+                  fill={q.fill}
+                  fillOpacity={0.92}
+                  stroke={stageMode === "cinema" ? "rgba(255, 255, 255, 0.14)" : "rgba(15, 23, 42, 0.18)"}
+                  strokeWidth={0.55}
                 />
               ))}
-
-              {gridData.gradArrows.map((arrow, idx) => {
-                const px = mapX(arrow.x);
-                const py = mapY(arrow.y);
-                const scaleLen = clamp(8 + Math.log1p(arrow.mag) * 4.5, 9, 20);
-                const x2 = px + arrow.ux * scaleLen;
-                const y2 = py - arrow.uy * scaleLen;
-                const ux = arrow.ux;
-                const uy = -arrow.uy;
-                const head = 4.5;
-                const leftX = x2 - ux * head - uy * (head * 0.5);
-                const leftY = y2 - uy * head + ux * (head * 0.5);
-                const rightX = x2 - ux * head + uy * (head * 0.5);
-                const rightY = y2 - uy * head - ux * (head * 0.5);
-                return (
-                  <g key={`ga-${idx}`} data-role="gradient-arrow">
-                    <line x1={px} y1={py} x2={x2} y2={y2} className={styles.gradientShaft} />
-                    <polygon
-                      points={`${x2.toFixed(1)},${y2.toFixed(1)} ${leftX.toFixed(1)},${leftY.toFixed(1)} ${rightX.toFixed(1)},${rightY.toFixed(1)}`}
-                      className={styles.gradientHead}
-                    />
-                  </g>
-                );
-              })}
-
-              {(visual.points ?? []).map((pt, idx) => {
-                const px = mapX(pt.x);
-                const py = mapY(pt.y);
-                return (
-                  <g key={`cpt-${idx}`} data-role="contour-point">
-                    <circle cx={px} cy={py} r={4.5} className={styles.pointDot} />
-                    {pt.label && (
-                      <text x={px + 8} y={py - 6} className={styles.pointLabel}>
-                        {pt.label}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
             </g>
+          )}
+        </svg>
 
-            {xTicks.map((tick) => (
-              <g key={`cxt-${tick}`}>
-                <line x1={mapX(tick)} y1={PAD_T + plotH} x2={mapX(tick)} y2={PAD_T + plotH + 4} className={styles.tickMark} />
-                <text x={mapX(tick)} y={PAD_T + plotH + 17} textAnchor="middle" className={styles.tickLabel}>
-                  {formatCompact(tick)}
-                </text>
-              </g>
-            ))}
-            {yTicks.map((tick) => (
-              <g key={`cyt-${tick}`}>
-                <line x1={PAD_L - 4} y1={mapY(tick)} x2={PAD_L} y2={mapY(tick)} className={styles.tickMark} />
-                <text x={PAD_L - 8} y={mapY(tick) + 4} textAnchor="end" className={styles.tickLabel}>
-                  {formatCompact(tick)}
-                </text>
-              </g>
-            ))}
-            <text x={PAD_L + plotW} y={SVG_H - 6} textAnchor="end" className={styles.axisName}>
-              {visual.xLabel}
-            </text>
-            <text x={PAD_L + 4} y={PAD_T - 5} textAnchor="start" className={styles.axisName}>
-              {visual.yLabel}
-            </text>
-          </>
-        ) : (
-          <g data-role="surface-3d">
-            {surface3d?.quads.map((q, idx) => (
-              <polygon
-                key={`q-${idx}`}
-                points={q.points}
-                fill={q.fill}
-                fillOpacity={0.82}
-                stroke="rgba(255, 255, 255, 0.22)"
-                strokeWidth={0.6}
-              />
-            ))}
-          </g>
+        {viewMode === "2d" && probeGeom && probePhase > 0.7 && (
+          <div
+            className={styles.katexOverlay}
+            style={{ left: `${probeGeom.badgeLeftPct}%`, top: `${probeGeom.badgeTopPct}%` }}
+          >
+            <VisualTex tex={`\\nabla f(P)`} />
+          </div>
         )}
-      </svg>
+      </div>
 
       {visual.params && visual.params.length > 0 && (
         <div className={styles.sliderGroup}>
@@ -671,11 +940,11 @@ export function ContourPlot({
       <div className={styles.legend}>
         <span className={styles.legendItem} data-tone="primary">
           <span className={styles.legendLine} />
-          <span>f(x, y) = {visual.expr}</span>
+          <span>Kéo điểm P để xem tiếp tuyến đường mức & góc vuông</span>
         </span>
         <span className={styles.legendItem} data-tone="info">
           <span>
-            Miền z ≈ [{formatCompact(gridData.zMin)}; {formatCompact(gridData.zMax)}]
+            Miền z ≈ [{formatCompact(fieldData.zMin)}; {formatCompact(fieldData.zMax)}]
           </span>
         </span>
       </div>
@@ -719,21 +988,28 @@ function realEigen2x2(a: number, b: number, c: number, d: number): Array<{ lambd
 export function Transform2DDiagram({
   visual,
   svgRef,
+  stageMode = "cinema",
 }: {
   visual: Transform2DVisual;
   svgRef?: RefObject<SVGSVGElement | null>;
+  stageMode?: StageMode;
 }) {
   const [t, setT] = useState(1);
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     if (!playing) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setT(1);
+      setPlaying(false);
+      return;
+    }
     const startedAt = performance.now();
-    const duration = 1800;
+    const duration = 2000;
     let frame = 0;
     const step = (now: number) => {
       const progress = clamp((now - startedAt) / duration, 0, 1);
-      setT(progress);
+      setT(manimSmooth(progress));
       if (progress < 1) {
         frame = requestAnimationFrame(step);
       } else {
@@ -759,8 +1035,8 @@ export function Transform2DDiagram({
 
   const tx = (x: number, y: number): [number, number] => [ma * x + mb * y, mc * x + md * y];
 
-  const SVG_W = 540;
-  const SVG_H = 320;
+  const SVG_W = 560;
+  const SVG_H = 330;
   const corners = [
     tx(0, 0),
     tx(1, 0),
@@ -812,21 +1088,22 @@ export function Transform2DDiagram({
     );
   };
 
+  const matrixTex = `A = \\begin{bmatrix}${formatCompact(a)} & ${formatCompact(b)}\\\\ ${formatCompact(c)} & ${formatCompact(d)}\\end{bmatrix}`;
+
   return (
-    <div className={styles.stemPlot}>
-      <div className={styles.readoutBar} aria-live="polite">
+    <div className={styles.stemPlot} data-stage={stageMode}>
+      <div className={styles.formulaBar} aria-live="polite">
         <span className={styles.readoutCoord}>det(A) = {formatCompact(det)}</span>
-        <span className={styles.readoutItem} data-tone="primary">
-          <span>
-            A = [[{formatCompact(a)}, {formatCompact(b)}], [{formatCompact(c)}, {formatCompact(d)}]]
-          </span>
-        </span>
+        <span className={styles.formulaSep}>·</span>
+        <VisualTex tex={matrixTex} className={styles.formulaItem} />
         {eigen.length > 0 && (
-          <span className={styles.readoutItem} data-tone="warn">
-            <span>
-              Tri rieng: {eigen.map((e, i) => `λ${i + 1}=${formatCompact(e.lambda)}`).join(", ")}
-            </span>
-          </span>
+          <>
+            <span className={styles.formulaSep}>·</span>
+            <VisualTex
+              tex={eigen.map((e, i) => `\\lambda_${i + 1}=${formatCompact(e.lambda)}`).join(",\\;")}
+              className={styles.formulaAccent}
+            />
+          </>
         )}
       </div>
 
@@ -839,7 +1116,6 @@ export function Transform2DDiagram({
       >
         <rect x={8} y={8} width={SVG_W - 16} height={SVG_H - 16} rx={10} className={styles.plotBg} />
 
-        {/* Faint reference grid */}
         {gridRange.map((k) => (
           <g key={`bg-${k}`}>
             <line x1={mapX(k)} y1={16} x2={mapX(k)} y2={SVG_H - 16} className={styles.gridLine} />
@@ -847,7 +1123,6 @@ export function Transform2DDiagram({
           </g>
         ))}
 
-        {/* Transformed grid */}
         {gridRange.map((k) => {
           const v1 = tx(k, -3);
           const v2 = tx(k, 3);
@@ -861,14 +1136,12 @@ export function Transform2DDiagram({
           );
         })}
 
-        {/* Shaded unit-square image */}
         <polygon
           points={`${mapX(p00[0])},${mapY(p00[1])} ${mapX(p10[0])},${mapY(p10[1])} ${mapX(p11[0])},${mapY(p11[1])} ${mapX(p01[0])},${mapY(p01[1])}`}
           className={styles.shadeArea}
           data-tone={det >= 0 ? "primary" : "warn"}
         />
 
-        {/* Eigenvector invariant lines */}
         {eigen.map((eig, idx) => (
           <line
             key={`eig-${idx}`}
@@ -890,7 +1163,7 @@ export function Transform2DDiagram({
           return drawArrow(tv[0], tv[1], v.label, v.tone ?? DEFAULT_VECTOR_TONES[(idx + 2) % DEFAULT_VECTOR_TONES.length], `tv-${idx}`);
         })}
 
-        <circle cx={cx} cy={cy} r={3} className={styles.originDot} />
+        <circle cx={cx} cy={cy} r={3.5} className={styles.originDot} />
       </svg>
 
       <div className={styles.sliderGroup}>
@@ -921,7 +1194,7 @@ export function Transform2DDiagram({
               }
             }}
           >
-            {playing ? "Tạm dừng" : "Chạy biến đổi"}
+            {playing ? "Tạm dừng" : "Phát hoạt hình"}
           </button>
         </div>
       </div>
@@ -932,9 +1205,11 @@ export function Transform2DDiagram({
 export function ParametricPlot({
   visual,
   svgRef,
+  stageMode = "cinema",
 }: {
   visual: ParametricVisual;
   svgRef?: RefObject<SVGSVGElement | null>;
+  stageMode?: StageMode;
 }) {
   const [paramValues, setParamValues] = useState<Record<string, number>>(() =>
     buildInitialParamState(visual.params),
@@ -949,12 +1224,17 @@ export function ParametricPlot({
 
   useEffect(() => {
     if (!playing) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setCurrentT(tMax);
+      setPlaying(false);
+      return;
+    }
     const startedAt = performance.now();
     const duration = 2600;
     let frame = 0;
     const tick = (now: number) => {
       const frac = clamp((now - startedAt) / duration, 0, 1);
-      setCurrentT(tMin + frac * (tMax - tMin));
+      setCurrentT(tMin + manimSmooth(frac) * (tMax - tMin));
       if (frac < 1) {
         frame = requestAnimationFrame(tick);
       } else {
@@ -973,7 +1253,7 @@ export function ParametricPlot({
     let maxX = Number.NEGATIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxY = Number.NEGATIVE_INFINITY;
-    for (let i = 0; i <= steps; i++) {
+    for (let i = 0; i <= steps; i += 1) {
       const t = i === steps ? tMax : tMin + (i / steps) * (tMax - tMin);
       const x = xFn(t, paramValues);
       const y = yFn(t, paramValues);
@@ -997,8 +1277,8 @@ export function ParametricPlot({
 
   if (!sampled || !xFn || !yFn) return null;
 
-  const SVG_W = 560;
-  const SVG_H = 320;
+  const SVG_W = 580;
+  const SVG_H = 330;
   const PAD_L = 54;
   const PAD_R = 22;
   const PAD_T = 20;
@@ -1025,10 +1305,10 @@ export function ParametricPlot({
     if (!visual.showVelocity || !Number.isFinite(speed) || speed <= 1e-6) return null;
     const ux = vx / speed;
     const uy = -vy / speed;
-    const len = 36;
+    const len = 38;
     const ex = px + ux * len;
     const ey = py + uy * len;
-    const head = 7;
+    const head = 7.5;
     const leftX = ex - ux * head - uy * (head * 0.45);
     const leftY = ey - uy * head + ux * (head * 0.45);
     const rightX = ex - ux * head + uy * (head * 0.45);
@@ -1037,18 +1317,13 @@ export function ParametricPlot({
   })();
 
   return (
-    <div className={styles.stemPlot}>
-      <div className={styles.readoutBar} aria-live="polite">
+    <div className={styles.stemPlot} data-stage={stageMode}>
+      <div className={styles.formulaBar} aria-live="polite">
+        <VisualTex tex={`x(t)=${exprToTex(visual.xExpr)},\\; y(t)=${exprToTex(visual.yExpr)}`} className={styles.formulaItem} />
+        <span className={styles.formulaSep}>·</span>
         <span className={styles.readoutCoord}>t = {formatCompact(currentT)}</span>
-        <span className={styles.readoutItem} data-tone="primary">
-          <span>
-            ({visual.xLabel}, {visual.yLabel}) = ({formatCompact(curX)}; {formatCompact(curY)})
-          </span>
-        </span>
         {Number.isFinite(speed) && (
-          <span className={styles.readoutItem} data-tone="warn">
-            <span>|v| = {formatCompact(speed)}</span>
-          </span>
+          <VisualTex tex={`\\|\\vec{v}\\|=${formatCompact(speed)}`} className={styles.formulaAccent} />
         )}
       </div>
 
@@ -1059,7 +1334,7 @@ export function ParametricPlot({
         role="img"
         aria-label={`${visual.title}: quỹ đạo x(t)=${visual.xExpr}, y(t)=${visual.yExpr}`}
       >
-        <rect x={PAD_L} y={PAD_T} width={plotW} height={plotH} rx={6} className={styles.plotBg} />
+        <rect x={PAD_L} y={PAD_T} width={plotW} height={plotH} rx={10} className={styles.plotBg} />
         {xTicks.map((tick) => (
           <g key={`pxt-${tick}`}>
             <line x1={mapX(tick)} y1={PAD_T} x2={mapX(tick)} y2={PAD_T + plotH} className={styles.gridLine} />
@@ -1084,11 +1359,18 @@ export function ParametricPlot({
           className={styles.curveGhost}
         />
         {trailPts.length >= 2 && (
-          <polyline
-            points={trailPts.map((p) => `${mapX(p.x).toFixed(1)},${mapY(p.y).toFixed(1)}`).join(" ")}
-            className={styles.curveLine}
-            data-tone="primary"
-          />
+          <>
+            <polyline
+              points={trailPts.map((p) => `${mapX(p.x).toFixed(1)},${mapY(p.y).toFixed(1)}`).join(" ")}
+              className={styles.curveGlow}
+              data-tone="primary"
+            />
+            <polyline
+              points={trailPts.map((p) => `${mapX(p.x).toFixed(1)},${mapY(p.y).toFixed(1)}`).join(" ")}
+              className={styles.curveLine}
+              data-tone="primary"
+            />
+          </>
         )}
 
         {velArrow && Number.isFinite(px) && Number.isFinite(py) && (
@@ -1099,7 +1381,10 @@ export function ParametricPlot({
         )}
 
         {Number.isFinite(px) && Number.isFinite(py) && (
-          <circle cx={px} cy={py} r={5.5} className={styles.particleDot} data-role="parametric-particle" />
+          <g>
+            <circle cx={px} cy={py} r={10} className={styles.probeHalo} />
+            <circle cx={px} cy={py} r={5.5} className={styles.particleDot} data-role="parametric-particle" />
+          </g>
         )}
 
         <text x={PAD_L + plotW} y={SVG_H - 6} textAnchor="end" className={styles.axisName}>
@@ -1138,7 +1423,7 @@ export function ParametricPlot({
               }
             }}
           >
-            {playing ? "Tạm dừng" : "Chạy quỹ đạo"}
+            {playing ? "Tạm dừng" : "Phát hoạt hình"}
           </button>
         </div>
 

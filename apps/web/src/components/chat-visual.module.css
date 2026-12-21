@@ -31,6 +31,7 @@
 
 .visualActions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -72,6 +73,54 @@
 
 .visualHeader figcaption {
   margin-bottom: 0;
+}
+
+/* Manim-style cinema & paper stages */
+.stageFrame {
+  --stage-bg: #0d1117;
+  --stage-plot-bg: #090d14;
+  --stage-border: #1e293b;
+  --stage-grid: rgba(148, 163, 184, 0.14);
+  --stage-axis: rgba(203, 213, 225, 0.68);
+  --stage-ink: #e6edf3;
+  --stage-muted: #94a3b8;
+  --stage-primary: #58c4dd;
+  --stage-secondary: #c78dff;
+  --stage-info: #6cb4ff;
+  --stage-warn: #f4d35e;
+  --stage-neutral: #94a3b8;
+  --stage-probe: #f4d35e;
+  --stage-contour: rgba(241, 245, 249, 0.5);
+  --stage-grad: rgba(248, 250, 252, 0.72);
+  --stage-surface-bar: rgba(15, 23, 42, 0.72);
+  padding: 14px;
+  border: 1px solid var(--stage-border);
+  border-radius: 14px;
+  background: var(--stage-bg);
+  color: var(--stage-ink);
+  transition:
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+}
+
+.stageFrame[data-stage="paper"] {
+  --stage-bg: var(--surface);
+  --stage-plot-bg: color-mix(in srgb, var(--surface-alt) 62%, var(--surface));
+  --stage-border: var(--line);
+  --stage-grid: color-mix(in srgb, var(--line) 85%, transparent);
+  --stage-axis: color-mix(in srgb, var(--muted) 75%, transparent);
+  --stage-ink: var(--text);
+  --stage-muted: var(--muted);
+  --stage-primary: var(--primary-edge);
+  --stage-secondary: var(--secondary-edge);
+  --stage-info: var(--info-ink);
+  --stage-warn: var(--yellow-accent);
+  --stage-neutral: var(--control-line);
+  --stage-probe: var(--yellow-accent);
+  --stage-contour: color-mix(in srgb, var(--text) 38%, transparent);
+  --stage-grad: color-mix(in srgb, var(--text) 68%, transparent);
+  --stage-surface-bar: var(--surface-alt);
 }
 
 .visual .flow,
@@ -332,37 +381,57 @@
   color: var(--muted);
 }
 
-/* Interactive STEM FunctionPlot & VectorDiagram */
+/* Interactive STEM Stage */
 .stemPlot {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 660px;
+  max-width: 680px;
+  margin: 0 auto;
 }
 
+.formulaBar,
 .readoutBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  min-height: 28px;
-  padding: 5px 12px;
-  border: 1px solid var(--line);
+  gap: 6px 10px;
+  min-height: 30px;
+  padding: 6px 12px;
+  border: 1px solid var(--stage-border);
   border-radius: 10px;
-  background: var(--surface-alt);
-  font-size: 12px;
+  background: var(--stage-surface-bar);
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  color: var(--stage-ink);
+}
+
+.formulaItem {
+  color: var(--stage-ink);
+}
+
+.formulaAccent {
+  color: var(--stage-warn);
+  font-weight: 600;
+}
+
+.formulaSep {
+  color: var(--stage-muted);
+}
+
+.formulaHint {
+  color: var(--stage-muted);
+  font-size: 11.5px;
 }
 
 .readoutCoord {
   font-family: var(--font-mono);
   font-weight: 700;
-  color: var(--text);
+  color: var(--stage-ink);
 }
 
 .readoutHint {
-  color: var(--muted);
+  color: var(--stage-muted);
 }
 
 .readoutItem {
@@ -371,6 +440,7 @@
   gap: 6px;
   font-family: var(--font-mono);
   font-size: 12px;
+  color: var(--stage-ink);
 }
 
 .swatchDot {
@@ -378,15 +448,34 @@
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--primary-edge);
+  background: var(--stage-primary);
 }
 
-.readoutItem[data-tone="secondary"] .swatchDot { background: var(--secondary-edge); }
-.readoutItem[data-tone="info"] .swatchDot { background: var(--info-ink); }
-.readoutItem[data-tone="warn"] .swatchDot { background: var(--yellow-accent); }
-.readoutItem[data-tone="neutral"] .swatchDot { background: var(--control-line); }
+.readoutItem[data-tone="secondary"] .swatchDot { background: var(--stage-secondary); }
+.readoutItem[data-tone="info"] .swatchDot { background: var(--stage-info); }
+.readoutItem[data-tone="warn"] .swatchDot { background: var(--stage-warn); }
+.readoutItem[data-tone="neutral"] .swatchDot { background: var(--stage-neutral); }
+
+.plotCanvasStack {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--stage-plot-bg);
+  border: 1px solid var(--stage-border);
+}
+
+.heatmapCanvas {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 8px;
+  z-index: 0;
+  transition: opacity 220ms var(--ease-out);
+}
 
 .stemSvg {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
@@ -395,184 +484,269 @@
   user-select: none;
 }
 
+.stemSvg[data-interactive="grab"] {
+  cursor: grab;
+}
+
+.stemSvg[data-interactive="grabbing"] {
+  cursor: grabbing;
+}
+
+.stemSvg[data-interactive="orbit"] {
+  cursor: move;
+}
+
+.katexOverlay {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--stage-probe) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--stage-bg) 84%, transparent);
+  color: var(--stage-probe);
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+  white-space: nowrap;
+}
+
 .plotBg {
-  fill: color-mix(in srgb, var(--surface-alt) 58%, var(--surface));
-  stroke: var(--line);
+  fill: var(--stage-plot-bg);
+  stroke: var(--stage-border);
+  stroke-width: 1;
+}
+
+.plotFrameOnly {
+  fill: transparent;
+  stroke: var(--stage-border);
   stroke-width: 1;
 }
 
 .gridLine {
-  stroke: color-mix(in srgb, var(--line) 85%, transparent);
+  stroke: var(--stage-grid);
   stroke-width: 1;
 }
 
 .tickMark {
-  stroke: var(--line-strong);
+  stroke: var(--stage-axis);
   stroke-width: 1;
 }
 
 .tickLabel {
-  fill: var(--muted);
+  fill: var(--stage-muted);
   font-size: 11px;
   font-family: var(--font-mono);
 }
 
 .axisLine {
-  stroke: color-mix(in srgb, var(--muted) 72%, transparent);
-  stroke-width: 1.35;
+  stroke: var(--stage-axis);
+  stroke-width: 1.4;
 }
 
 .axisArrow {
-  fill: color-mix(in srgb, var(--muted) 72%, transparent);
+  fill: var(--stage-axis);
 }
 
 .axisName {
-  fill: var(--text);
+  fill: var(--stage-ink);
   font-size: 12px;
   font-weight: 700;
   font-family: var(--font-mono);
 }
 
-.curveLine {
+.curveGlow {
   fill: none;
-  stroke: var(--primary-edge);
-  stroke-width: 2.5;
+  stroke: var(--stage-primary);
+  stroke-width: 7;
+  stroke-opacity: 0.22;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.curveLine[data-tone="secondary"] { stroke: var(--secondary-edge); }
-.curveLine[data-tone="info"] { stroke: var(--info-ink); }
-.curveLine[data-tone="warn"] { stroke: var(--yellow-accent); }
-.curveLine[data-tone="neutral"] { stroke: var(--control-line); }
+.curveGlow[data-tone="secondary"] { stroke: var(--stage-secondary); }
+.curveGlow[data-tone="info"] { stroke: var(--stage-info); }
+.curveGlow[data-tone="warn"] { stroke: var(--stage-warn); }
+.curveGlow[data-tone="neutral"] { stroke: var(--stage-neutral); }
+
+.curveLine {
+  fill: none;
+  stroke: var(--stage-primary);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.curveLine[data-tone="secondary"] { stroke: var(--stage-secondary); }
+.curveLine[data-tone="info"] { stroke: var(--stage-info); }
+.curveLine[data-tone="warn"] { stroke: var(--stage-warn); }
+.curveLine[data-tone="neutral"] { stroke: var(--stage-neutral); }
 
 .shadeArea {
-  fill: var(--primary-edge);
-  fill-opacity: 0.2;
+  fill: var(--stage-primary);
+  fill-opacity: 0.22;
   stroke: none;
 }
 
-.shadeArea[data-tone="secondary"] { fill: var(--secondary-edge); }
-.shadeArea[data-tone="info"] { fill: var(--info-ink); }
-.shadeArea[data-tone="warn"] { fill: var(--yellow-accent); }
-.shadeArea[data-tone="neutral"] { fill: var(--control-line); }
+.shadeArea[data-tone="secondary"] { fill: var(--stage-secondary); }
+.shadeArea[data-tone="info"] { fill: var(--stage-info); }
+.shadeArea[data-tone="warn"] { fill: var(--stage-warn); }
+.shadeArea[data-tone="neutral"] { fill: var(--stage-neutral); }
 
 .tangentLine {
-  stroke: var(--yellow-accent);
-  stroke-width: 1.8;
+  stroke: var(--stage-warn);
+  stroke-width: 2;
   stroke-dasharray: 6 4;
 }
 
 .tangentDot {
-  fill: var(--yellow-accent);
-  stroke: var(--surface);
+  fill: var(--stage-warn);
+  stroke: var(--stage-bg);
   stroke-width: 2;
 }
 
 .pointDot {
-  fill: var(--primary-edge);
-  stroke: var(--surface);
+  fill: var(--stage-primary);
+  stroke: var(--stage-bg);
   stroke-width: 2;
 }
 
 .pointLabel {
-  fill: var(--text);
+  fill: var(--stage-ink);
   font-size: 11px;
   font-weight: 700;
   font-family: var(--font-body);
   paint-order: stroke;
-  stroke: var(--surface);
+  stroke: var(--stage-bg);
   stroke-width: 4px;
   stroke-linejoin: round;
 }
 
 .crosshairLine {
-  stroke: color-mix(in srgb, var(--muted) 65%, transparent);
+  stroke: var(--stage-axis);
   stroke-width: 1.1;
   stroke-dasharray: 3 3;
 }
 
 .hoverHalo {
-  fill: var(--primary-edge);
-  fill-opacity: 0.2;
+  fill: var(--stage-primary);
+  fill-opacity: 0.22;
 }
 
-.hoverHalo[data-tone="secondary"] { fill: var(--secondary-edge); }
-.hoverHalo[data-tone="info"] { fill: var(--info-ink); }
-.hoverHalo[data-tone="warn"] { fill: var(--yellow-accent); }
-.hoverHalo[data-tone="neutral"] { fill: var(--control-line); }
+.hoverHalo[data-tone="secondary"] { fill: var(--stage-secondary); }
+.hoverHalo[data-tone="info"] { fill: var(--stage-info); }
+.hoverHalo[data-tone="warn"] { fill: var(--stage-warn); }
+.hoverHalo[data-tone="neutral"] { fill: var(--stage-neutral); }
 
 .hoverDot {
-  fill: var(--primary-edge);
-  stroke: var(--surface);
+  fill: var(--stage-primary);
+  stroke: var(--stage-bg);
   stroke-width: 2;
 }
 
-.hoverDot[data-tone="secondary"] { fill: var(--secondary-edge); }
-.hoverDot[data-tone="info"] { fill: var(--info-ink); }
-.hoverDot[data-tone="warn"] { fill: var(--yellow-accent); }
-.hoverDot[data-tone="neutral"] { fill: var(--control-line); }
+.hoverDot[data-tone="secondary"] { fill: var(--stage-secondary); }
+.hoverDot[data-tone="info"] { fill: var(--stage-info); }
+.hoverDot[data-tone="warn"] { fill: var(--stage-warn); }
+.hoverDot[data-tone="neutral"] { fill: var(--stage-neutral); }
+
+/* Draggable gradient probe & perpendicular tangent */
+.probeTangent {
+  stroke: var(--stage-ink);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  opacity: 0.85;
+}
+
+.rightAngleMark {
+  fill: none;
+  stroke: var(--stage-probe);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.probeArrowShaft {
+  stroke: var(--stage-probe);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.probeArrowHead {
+  fill: var(--stage-probe);
+}
+
+.probeHalo {
+  fill: var(--stage-probe);
+  fill-opacity: 0.24;
+}
+
+.probeCore {
+  fill: var(--stage-probe);
+  stroke: var(--stage-bg);
+  stroke-width: 2.2;
+}
 
 /* Vector & Free-Body Diagram */
 .planeLine {
-  stroke: var(--text);
+  stroke: var(--stage-ink);
   stroke-width: 2;
   stroke-linecap: round;
 }
 
 .planeHatch {
-  stroke: var(--line-strong);
+  stroke: var(--stage-axis);
   stroke-width: 1.1;
 }
 
 .angleRefLine {
-  stroke: var(--muted);
+  stroke: var(--stage-muted);
   stroke-width: 1.2;
   stroke-dasharray: 4 3;
 }
 
 .angleArc {
   fill: none;
-  stroke: var(--info-ink);
-  stroke-width: 1.5;
+  stroke: var(--stage-info);
+  stroke-width: 1.6;
 }
 
 .angleLabel {
-  fill: var(--info-ink);
+  fill: var(--stage-info);
   font-size: 11px;
   font-weight: 700;
   font-family: var(--font-mono);
 }
 
 .bodyBox {
-  fill: var(--surface);
-  stroke: var(--line-strong);
+  fill: var(--stage-surface-bar);
+  stroke: var(--stage-axis);
   stroke-width: 1.8;
 }
 
 .bodyLabel {
-  fill: var(--text);
+  fill: var(--stage-ink);
   font-size: 13px;
   font-weight: 800;
   font-family: var(--font-mono);
 }
 
 .originDot {
-  fill: var(--text);
+  fill: var(--stage-ink);
 }
 
 .vectorGroup {
-  --vec-color: var(--primary-edge);
+  --vec-color: var(--stage-primary);
 }
 
-.vectorGroup[data-tone="secondary"] { --vec-color: var(--secondary-edge); }
-.vectorGroup[data-tone="info"] { --vec-color: var(--info-ink); }
-.vectorGroup[data-tone="warn"] { --vec-color: var(--yellow-accent); }
-.vectorGroup[data-tone="neutral"] { --vec-color: var(--control-line); }
+.vectorGroup[data-tone="secondary"] { --vec-color: var(--stage-secondary); }
+.vectorGroup[data-tone="info"] { --vec-color: var(--stage-info); }
+.vectorGroup[data-tone="warn"] { --vec-color: var(--stage-warn); }
+.vectorGroup[data-tone="neutral"] { --vec-color: var(--stage-neutral); }
 
 .vectorShaft {
   stroke: var(--vec-color);
-  stroke-width: 2.5;
+  stroke-width: 2.6;
   stroke-linecap: round;
 }
 
@@ -586,7 +760,7 @@
   font-weight: 800;
   font-family: var(--font-mono);
   paint-order: stroke;
-  stroke: var(--surface);
+  stroke: var(--stage-bg);
   stroke-width: 4px;
   stroke-linejoin: round;
 }
@@ -596,7 +770,7 @@
   flex-wrap: wrap;
   gap: 6px 14px;
   font-size: 12px;
-  color: var(--text);
+  color: var(--stage-ink);
 }
 
 .legendItem {
@@ -605,13 +779,14 @@
   gap: 6px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  --leg-color: var(--primary-edge);
+  color: var(--stage-ink);
+  --leg-color: var(--stage-primary);
 }
 
-.legendItem[data-tone="secondary"] { --leg-color: var(--secondary-edge); }
-.legendItem[data-tone="info"] { --leg-color: var(--info-ink); }
-.legendItem[data-tone="warn"] { --leg-color: var(--yellow-accent); }
-.legendItem[data-tone="neutral"] { --leg-color: var(--control-line); }
+.legendItem[data-tone="secondary"] { --leg-color: var(--stage-secondary); }
+.legendItem[data-tone="info"] { --leg-color: var(--stage-info); }
+.legendItem[data-tone="warn"] { --leg-color: var(--stage-warn); }
+.legendItem[data-tone="neutral"] { --leg-color: var(--stage-neutral); }
 
 .legendLine {
   width: 16px;
@@ -680,7 +855,7 @@
 .loadingBars span:nth-child(2) { width: 88%; }
 .loadingBars span:nth-child(3) { width: 52%; }
 
-/* Interactive Controls, Sliders, Contour & Transform */
+/* Interactive Controls & Sliders inside stage */
 .controlBar {
   display: flex;
   flex-wrap: wrap;
@@ -695,21 +870,22 @@
   align-items: center;
   gap: 3px;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--stage-border);
   border-radius: 10px;
-  background: var(--surface-alt);
+  background: var(--stage-surface-bar);
 }
 
-.controlGroup .visualActionBtn {
+.stageFrame .visualActionBtn {
   border-color: transparent;
   background: transparent;
+  color: var(--stage-muted);
   border-radius: 7px;
 }
 
-.controlGroup .visualActionBtn:hover {
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--primary-edge);
+.stageFrame .visualActionBtn:hover {
+  border-color: var(--stage-border);
+  background: color-mix(in srgb, var(--stage-ink) 8%, transparent);
+  color: var(--stage-primary);
 }
 
 .modeButton {
@@ -717,11 +893,12 @@
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--stage-muted);
   font-size: 11.5px;
   font-weight: 650;
   padding: 4px 10px;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     background-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease,
@@ -730,23 +907,22 @@
 }
 
 .modeButton:hover {
-  color: var(--text);
+  color: var(--stage-ink);
 }
 
 .modeButton[data-active="true"] {
-  border-color: var(--green-line);
-  background: var(--surface);
-  color: var(--primary-edge);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+  border-color: color-mix(in srgb, var(--stage-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--stage-primary) 16%, transparent);
+  color: var(--stage-primary);
 }
 
 .sliderGroup {
   display: grid;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--stage-border);
   border-radius: 10px;
-  background: var(--surface-alt);
+  background: var(--stage-surface-bar);
 }
 
 .sliderRow {
@@ -755,7 +931,7 @@
   align-items: center;
   gap: 8px 12px;
   font-size: 12px;
-  color: var(--text);
+  color: var(--stage-ink);
 }
 
 .sliderRow input[type="range"] {
@@ -766,7 +942,7 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--line-strong);
+  background: color-mix(in srgb, var(--stage-muted) 40%, transparent);
   outline: none;
   cursor: pointer;
 }
@@ -776,10 +952,10 @@
   appearance: none;
   width: 15px;
   height: 15px;
-  border: 2px solid var(--surface);
+  border: 2px solid var(--stage-bg);
   border-radius: 50%;
-  background: var(--primary-edge);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+  background: var(--stage-primary);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
@@ -790,10 +966,10 @@
 .sliderRow input[type="range"]::-moz-range-thumb {
   width: 15px;
   height: 15px;
-  border: 2px solid var(--surface);
+  border: 2px solid var(--stage-bg);
   border-radius: 50%;
-  background: var(--primary-edge);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+  background: var(--stage-primary);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
@@ -813,7 +989,7 @@
 }
 
 .legendToggle:hover {
-  background: var(--surface-alt);
+  background: color-mix(in srgb, var(--stage-ink) 8%, transparent);
 }
 
 .legendToggle[data-hidden="true"] {
@@ -822,45 +998,43 @@
 }
 
 .contourLine {
-  stroke: color-mix(in srgb, var(--text) 32%, transparent);
-  stroke-width: 1.1;
+  stroke: var(--stage-contour);
+  stroke-width: 1.15;
 }
 
 .gradientShaft {
-  stroke: var(--text);
-  stroke-width: 1.5;
+  stroke: var(--stage-grad);
+  stroke-width: 1.4;
   stroke-linecap: round;
-  opacity: 0.78;
 }
 
 .gradientHead {
-  fill: var(--text);
-  opacity: 0.85;
+  fill: var(--stage-grad);
 }
 
 .transformedGridLine {
-  stroke: var(--primary-edge);
-  stroke-opacity: 0.25;
+  stroke: var(--stage-primary);
+  stroke-opacity: 0.34;
   stroke-width: 1;
 }
 
 .eigenLine {
-  stroke: var(--yellow-accent);
+  stroke: var(--stage-warn);
   stroke-width: 1.6;
   stroke-dasharray: 5 4;
 }
 
 .curveGhost {
   fill: none;
-  stroke: var(--control-line);
+  stroke: var(--stage-muted);
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 .particleDot {
-  fill: var(--primary-edge);
-  stroke: var(--surface);
+  fill: var(--stage-primary);
+  stroke: var(--stage-bg);
   stroke-width: 2.2;
 }
 
@@ -869,9 +1043,14 @@
     padding: 12px 14px;
   }
 
+  .stageFrame {
+    padding: 10px;
+  }
+
+  .formulaBar,
   .readoutBar {
     font-size: 11px;
-    padding: 4px 9px;
+    padding: 5px 9px;
   }
 
   .legend {
@@ -881,6 +1060,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stageFrame,
+  .heatmapCanvas,
   .visualActionBtn,
   .modeButton,
   .bar,

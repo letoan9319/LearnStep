@@ -299,6 +299,10 @@ describe("chat visuals", () => {
       const html = renderToStaticMarkup(<ChatVisual visual={contourSpec} />);
       expect(html).toContain("2D Đường đồng mức");
       expect(html).toContain("3D Mặt cong");
+      expect(html).toContain("Phát hoạt hình");
+      expect(html).toContain("Nền sáng");
+      expect(html).toContain('class="katex"');
+      expect(html).toContain('data-role="gradient-probe"');
       expect(html).toContain('data-role="contour-2d"');
       expect(html).toContain('data-role="gradient-arrow"');
       expect(html).toContain('data-role="contour-point"');

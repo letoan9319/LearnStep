@@ -199,6 +199,212 @@ export function selectRelevantChunks(
     .map((item) => item.chunk);
 }
 
+export type VisualIntentKind = "contour" | "transform2d" | "parametric" | "vector" | "plot" | "concept" | "general";
+
+export type VisualIntent = {
+  wantsVisual: boolean;
+  explicit: boolean;
+  kind: VisualIntentKind | null;
+};
+
+const VISUAL_REQUEST_RE = /(?:biểu\s+đồ|đồ\s+thị(?:\s+hàm)?|vẽ\s+(?:hàm|đồ\s+thị|hình|sơ\s+đồ|minh\s+họa|mặt|đường\s+đồng\s+mức|quỹ\s+đạo)|minh\s+họa|biểu\s+diễn\s+(?:vect(?:or|ơ)|trực\s+quan|hình\s+học|biến\s+đổi|bằng\s+(?:đồ\s+thị|hình|sơ\s+đồ))|đường\s+đồng\s+mức|mặt\s+(?:cong|3d)|điểm\s+yên\s+ngựa|biến\s+đổi\s+tuyến\s+tính|đường\s+cong\s+tham\s+số|quỹ\s+đạo|phân\s+tích\s+lực|mặt\s+phẳng\s+nghiêng|line\s+graph|line\s+chart|sơ\s+đồ|lưu\s+đồ|diagram|flowchart|bar\s+chart|learnstep-visual|study-card)/iu;
+const CONTOUR_INTENT_RE = /(?:gradient|đường\s+đồng\s+mức|mặt\s+cong|mặt\s+3d|yên\s+ngựa|hàm\s+hai\s+biến|hàm\s+2\s+biến|f\s*\(\s*x\s*,\s*y\s*\)|đạo\s+hàm\s+riêng|contour|saddle|level\s+curve)/iu;
+const TRANSFORM_INTENT_RE = /(?:biến\s+đổi\s+tuyến\s+tính|ma\s+trận\s+2\s*[x×]\s*2|vector\s+riêng|vectơ\s+riêng|trị\s+riêng|eigen|transform2d|định\s+thức\s+ma\s+trận)/iu;
+const PARAMETRIC_INTENT_RE = /(?:tham\s+số|quỹ\s+đạo|ném\s+xiên|chuyển\s+động\s+cong|vận\s+tốc\s+tức\s+thời|parametric|trajectory)/iu;
+const VECTOR_INTENT_RE = /(?:vect(?:or|ơ)|phân\s+tích\s+lực|mặt\s+phẳng\s+nghiêng|trọng\s+lực|phản\s+lực|ma\s+sát|free[- ]?body)/iu;
+const PLOT_INTENT_RE = /(?:đồ\s+thị|đạo\s+hàm|tiếp\s+tuyến|tích\s+phân|diện\s+tích|cực\s+trị|tiệm\s+cận|f\s*\(\s*x\s*\)|y\s*=|hàm\s+(?:số|bậc|một\s+biến|lượng\s+giác)|sin\(|cos\(|parabol|plot)/iu;
+const CONCEPT_DIAGRAM_RE = /(?:sơ\s+đồ\s+khái\s+niệm|mind\s*map|bản\s+đồ\s+tư\s+duy|sơ\s+đồ\s+tổng\s+quan|phân\s+loại)/iu;
+
+const VISUAL_TYPES = new Set(["bar", "flow", "line", "concept", "plot", "vector", "contour", "transform2d", "parametric"]);
+const CARD_KINDS = new Set(["steps", "pipeline", "comparison"]);
+
+export function detectVisualIntent(
+  question: string,
+  activeThread: readonly Pick<DirectChatHistoryItem, "role" | "content" | "has_image">[] = [],
+): VisualIntent {
+  const q = question.trim();
+  if (!q) return { wantsVisual: false, explicit: false, kind: null };
+  const explicit = VISUAL_REQUEST_RE.test(q);
+  const concept = isConceptRequest(q, activeThread);
+  const historyBlob = activeThread.slice(-4).map((item) => item.content).join("\n");
+  const combined = `${q}\n${historyBlob}`;
+
+  let kind: VisualIntentKind | null = null;
+  if (explicit && CONCEPT_DIAGRAM_RE.test(q)) {
+    kind = "concept";
+  } else if (CONTOUR_INTENT_RE.test(q) || (explicit && CONTOUR_INTENT_RE.test(combined))) {
+    kind = "contour";
+  } else if (TRANSFORM_INTENT_RE.test(q) || (explicit && TRANSFORM_INTENT_RE.test(combined))) {
+    kind = "transform2d";
+  } else if (PARAMETRIC_INTENT_RE.test(q) || (explicit && PARAMETRIC_INTENT_RE.test(combined))) {
+    kind = "parametric";
+  } else if (VECTOR_INTENT_RE.test(q) || (explicit && VECTOR_INTENT_RE.test(combined))) {
+    kind = "vector";
+  } else if (PLOT_INTENT_RE.test(q) || (explicit && PLOT_INTENT_RE.test(combined))) {
+    kind = "plot";
+  } else if (explicit) {
+    kind = "general";
+  }
+
+  const wantsVisual = explicit || (concept && kind !== null);
+  return { wantsVisual, explicit, kind };
+}
+
+function findBalancedJsonEnd(text: string, start = 0): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let started = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") {
+      depth += 1;
+      started = true;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (started && depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function decodeVisualJsonLenient(text: string): { value: Record<string, unknown>; raw: string; end: number } | null {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  const end = findBalancedJsonEnd(text, start);
+  if (end === -1) return null;
+  const slice = text.slice(start, end);
+  if (slice.length > 6000) return null;
+
+  const tryParse = (candidate: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const noTrailing = slice.replace(/,\s*([}\]])/g, "$1");
+  const escaped = noTrailing
+    .replace(/\\(?!(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))/g, "\\\\")
+    .replace(/\r?\n/g, " ");
+
+  const value = tryParse(slice) ?? tryParse(noTrailing) ?? tryParse(escaped);
+  if (!value) return null;
+  const type = typeof value.type === "string" ? value.type : "";
+  const kind = typeof value.kind === "string" ? value.kind : "";
+  if (!VISUAL_TYPES.has(type) && !CARD_KINDS.has(type) && !CARD_KINDS.has(kind)) {
+    return null;
+  }
+  return { value, raw: slice, end };
+}
+
+export function repairVisualBlocks(answer: string, visualRequested: boolean): string {
+  const fence = "```";
+  const normalized = answer.replace(
+    new RegExp(`^(${fence}(?:learnstep-visual|study-card|json))[ \\t]+(?=\\{)`, "gm"),
+    "$1\n",
+  );
+  const langPattern = visualRequested
+    ? "(?:learnstep-visual|study-card|json)?"
+    : "(?:learnstep-visual|study-card)";
+  const openerRe = new RegExp(`^${fence}${langPattern}[ \\t]*\\r?\\n`, "m");
+  const match = openerRe.exec(normalized);
+
+  if (!match) {
+    if (!visualRequested) return answer;
+    const bareRe = /^[ \t]*(\{\s*"(?:type|kind)"\s*:\s*"[a-z0-9]+"[\s\S]*)$/m;
+    const bareMatch = bareRe.exec(normalized);
+    if (!bareMatch) return answer;
+    const decoded = decodeVisualJsonLenient(bareMatch[1]);
+    if (!decoded) return answer;
+    const objType = typeof decoded.value.type === "string" ? decoded.value.type : "";
+    const objKind = typeof decoded.value.kind === "string" ? decoded.value.kind : "";
+    const lang = CARD_KINDS.has(objKind) || CARD_KINDS.has(objType) ? "study-card" : "learnstep-visual";
+    const startPos = bareMatch.index + (bareMatch[0].length - bareMatch[1].length);
+    const endPos = startPos + decoded.end;
+    const tail = normalized
+      .slice(endPos)
+      .trimStart()
+      .replace(new RegExp(`^\\s*${fence}[ \\t]*(?:\\r?\\n|$)`), "")
+      .trimStart();
+    return `${normalized.slice(0, startPos)}${fence}${lang}\n${decoded.raw}\n${fence}${tail ? `\n\n${tail}` : ""}`;
+  }
+
+  const bodyStart = match.index + match[0].length;
+  const payload = normalized.slice(bodyStart);
+  const trimmedPayload = payload.trimStart();
+  const leadingLen = payload.length - trimmedPayload.length;
+  const decoded = decodeVisualJsonLenient(trimmedPayload);
+  if (!decoded) return answer;
+
+  const opener = match[0];
+  const objType = typeof decoded.value.type === "string" ? decoded.value.type : "";
+  const objKind = typeof decoded.value.kind === "string" ? decoded.value.kind : "";
+  const lang =
+    opener.includes("study-card") || CARD_KINDS.has(objKind) || CARD_KINDS.has(objType)
+      ? "study-card"
+      : "learnstep-visual";
+  const boundary = bodyStart + leadingLen + decoded.end;
+  const tail = normalized.slice(boundary).trimStart();
+  const prefix = `${normalized.slice(0, match.index)}${fence}${lang}\n${payload.slice(0, leadingLen)}${decoded.raw}`;
+  if (tail.startsWith(fence)) {
+    return `${prefix}${normalized.slice(boundary)}`;
+  }
+  return `${prefix}\n${fence}${tail ? `\n\n${tail}` : ""}`;
+}
+
+const VISUAL_SCHEMA_SPEC = [
+  "Nếu hình giúp giải thích (hoặc người học yêu cầu vẽ/minh họa), hãy xuất một khối mã ```learnstep-visual chứa JSON hợp lệ (KHÔNG dùng ```json).",
+  "Tuyệt đối không vẽ sơ đồ, trục tọa độ hay đồ thị bằng ký tự ASCII (|, /, \\, -, +) trong khối mã; luôn dùng khối ```learnstep-visual hoặc ```study-card.",
+  "Chỉ dùng chữ thuần trong mọi chuỗi JSON (không dùng $, dấu \\ hay Markdown). Đặt công thức KaTeX và trích dẫn nguồn bên ngoài khối JSON.",
+  'contour (hàm 2 biến, đường đồng mức, gradient, mặt 3D, điểm yên ngựa): {"type":"contour","title":"...","expr":"x^2 + y^2","xDomain":[-2.5,2.5],"yDomain":[-2.5,2.5],"showGradientField":true,"points":[{"x":1,"y":0,"label":"P"}]}.',
+  'plot (hàm 1 biến, đạo hàm, tiếp tuyến, tích phân): {"type":"plot","title":"...","xDomain":[-3,3],"functions":[{"expr":"x^2","label":"f(x)"}],"params":[{"name":"a","min":-2,"max":2,"value":1}]} (params, tangentAt, points, shade tùy chọn; expr chỉ theo x).',
+  'vector (vector Oxy hoặc phân tích lực 2D): {"type":"vector","title":"...","grid":true,"vectors":[{"label":"v","x":0,"y":0,"dx":2,"dy":1,"tone":"primary"}]} (lực đặt grid=false,"bodyLabel":"m","planeAngle":30).',
+  'transform2d (biến đổi ma trận 2x2): {"type":"transform2d","title":"...","matrix":[[a,b],[c,d]],"showEigen":true,"vectors":[{"label":"u","dx":1,"dy":1}]}.',
+  'parametric (quỹ đạo theo t): {"type":"parametric","title":"...","xExpr":"<x_theo_t>","yExpr":"<y_theo_t>","tDomain":[0,6.28],"showVelocity":true}.',
+  'concept: {"type":"concept","title":"...","center":"...","items":[{"label":"...","detail":"..."}]}; bar: {"type":"bar","title":"...","items":[{"label":"...","value":12}]}; flow: {"type":"flow","title":"...","steps":["...","..."]}; line: {"type":"line","title":"...","xLabel":"x","yLabel":"y","points":[{"x":0,"y":0},{"x":1,"y":2}]}.',
+  'Thẻ quy trình/so sánh: ```study-card {"kind":"steps","steps":[{"title":"...","body":"...","tone":"info"}]} (kind hỗ trợ steps, pipeline, comparison).',
+].join(" ");
+
+function buildVisualDirective(intent: VisualIntent): string {
+  const base =
+    "Người học đã yêu cầu hình minh họa. Bắt buộc chèn đúng một khối mã mở bằng ```learnstep-visual và đóng bằng ``` chứa JSON hợp lệ (không dùng ```json). Tuyệt đối không vẽ sơ đồ bằng ký tự ASCII (|, /, \\, -, +). Chỉ dùng chữ thuần trong JSON, đặt công thức và giải thích bên ngoài khối.";
+  switch (intent.kind) {
+    case "contour":
+      return `${base} Dùng "type":"contour" với "title", "expr" (biểu thức theo x và y bằng chữ thuần như "x^2 + y^2" hoặc "x^2 - y^2"), "xDomain":[a,b], "yDomain":[c,d], "showGradientField":true và tùy chọn "points":[{"x":1,"y":0,"label":"P"}].`;
+    case "transform2d":
+      return `${base} Dùng "type":"transform2d" với "title", "matrix":[[a,b],[c,d]], "showEigen":true và tùy chọn "vectors":[{"label":"u","dx":1,"dy":1}].`;
+    case "parametric":
+      return `${base} Dùng "type":"parametric" với "title", "xExpr", "yExpr" (biểu thức theo biến t), "tDomain":[t0,t1] và "showVelocity":true.`;
+    case "vector":
+      return `${base} Dùng "type":"vector" với "title", "grid" (true cho hệ trục Oxy; false cho sơ đồ lực kèm "planeAngle" và "bodyLabel") và "vectors":[{"label":"P","dx":0,"dy":-3,"tone":"warn"}].`;
+    case "plot":
+      return `${base} Dùng "type":"plot" với "title", "xDomain":[a,b] và "functions":[{"expr":"<bieu_thuc_theo_x>","label":"f(x)"}] (tùy chọn "shade", "tangentAt", "points", "params").`;
+    case "concept":
+      return `${base} Dùng "type":"concept" với "title", "center" và "items":[{"label":"...","detail":"..."}].`;
+    default:
+      return base;
+  }
+}
+
 function buildSystemPrompt({
   structured,
   subject,
@@ -207,6 +413,7 @@ function buildSystemPrompt({
   conceptMode,
   helpLevel,
   analogousRequested = false,
+  wantsVisual = false,
 }: {
   structured: boolean;
   subject?: Subject | null;
@@ -215,6 +422,7 @@ function buildSystemPrompt({
   conceptMode: boolean;
   helpLevel: HelpLevel;
   analogousRequested?: boolean;
+  wantsVisual?: boolean;
 }): string {
   const subjectLabel =
     subject && subject in subjects
@@ -251,6 +459,9 @@ function buildSystemPrompt({
   }
   if (hasChunks && !structured) {
     parts.push("Khi dùng kiến thức từ đoạn trích tài liệu bên dưới, gắn nhãn nguồn tương ứng dạng [S1], [S2]. Không gắn [Sn] vào dữ kiện đề bài.");
+  }
+  if (!structured && (wantsVisual || conceptMode)) {
+    parts.push(VISUAL_SCHEMA_SPEC);
   }
   return parts.join(" ");
 }
@@ -689,6 +900,9 @@ export async function callDeployDirect({
 
   const workCheck = !isStructured && isStudentWorkCheck(question);
   const analogousRequested = !isStructured && isAnalogousExampleRequest(question);
+  const visualIntent = isStructured
+    ? { wantsVisual: false, explicit: false, kind: null }
+    : detectVisualIntent(question, activeThread);
   const conceptMode = !isStructured && !image && !usingPriorImage && isConceptRequest(question, activeThread);
   const helpLevel = isStructured || conceptMode ? "L1" : resolveHelpLevel(question, activeThread, workCheck);
 
@@ -713,6 +927,9 @@ export async function callDeployDirect({
         helpLevelReminder(helpLevel, usingPriorImage, analogousRequested),
       ].join("\n\n");
     }
+    if (visualIntent.explicit) {
+      framedUserText = `${framedUserText}\n\n${buildVisualDirective(visualIntent)}`;
+    }
   }
 
   const finalUserContent = attachedImage
@@ -733,6 +950,7 @@ export async function callDeployDirect({
         conceptMode,
         helpLevel,
         analogousRequested,
+        wantsVisual: visualIntent.wantsVisual,
       }),
     },
     ...priorHistory,
@@ -826,6 +1044,9 @@ export async function callDeployDirect({
       parsed.upstreamError ? `API Deploy báo lỗi: ${parsed.upstreamError}` : "API Deploy trả về nội dung rỗng.",
     );
   }
+  if (!isStructured) {
+    rawContent = repairVisualBlocks(rawContent, visualIntent.wantsVisual);
+  }
 
   // Selective two-tier anti-leakage guardrail for exercise / tutor turns.
   if (!isStructured && !conceptMode) {
@@ -873,7 +1094,9 @@ export async function callDeployDirect({
   const finalContent =
     finishReason === "length" && !isStructured
       ? `${rawContent}\n\n*Đã chạm giới hạn độ dài. Bạn có thể hỏi tiếp về phần còn lại.*`
-      : rawContent;
+      : !isStructured
+        ? repairVisualBlocks(rawContent, visualIntent.wantsVisual)
+        : rawContent;
 
   const usedSources: DirectChatCitation[] = [];
   if (labeledChunks.length > 0 && !isStructured) {
