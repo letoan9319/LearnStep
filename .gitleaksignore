@@ -1,0 +1,2 @@
+# Confirmed false positive: static dummy UUID v4 idempotency key in unit test fixture (not a secret).
+ab64c0ca105bace891ad7e63af3fc30e2f9df00f:apps/web/src/core/course-sections.test.ts:generic-api-key:69

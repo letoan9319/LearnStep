@@ -60,13 +60,14 @@ describe("course sections helpers", () => {
   });
 
   it("validates section creation and join schemas and resolves labels including general", () => {
+    const sampleRequestId = "00000000-0000-4000-8000-000000000001";
     const validCreate = createSectionSchema.safeParse({
       code: "IT3011",
       title: "Cấu trúc dữ liệu và giải thuật",
       subject: "general",
       semester: "2026.1",
       description: "Lớp sáng thứ 3",
-      key: "318b12a1-0c59-45a3-bd28-5304d98b92e9",
+      key: sampleRequestId,
     });
     expect(validCreate.success).toBe(true);
     expect(joinSectionSchema.safeParse({ joinCode: "AB12CD34" }).success).toBe(true);
