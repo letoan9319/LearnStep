@@ -1073,6 +1073,32 @@ def test_natural_help_phrases_route_to_exercise_guidance():
     assert is_out_of_academic_scope("Thời tiết hôm nay bao nhiêu độ?") is True
 
 
+def test_worker_greeting_meta_reply_and_multi_discipline_fail_open():
+    from study_worker.rag import (
+        GREETING_REPLY,
+        HELP_REPLY,
+        THANKS_REPLY,
+        is_out_of_academic_scope,
+        match_greeting_or_meta_reply,
+    )
+
+    assert match_greeting_or_meta_reply("Xin chào!") == GREETING_REPLY
+    assert match_greeting_or_meta_reply("Cảm ơn bạn nhiều ạ") == THANKS_REPLY
+    assert match_greeting_or_meta_reply("Bạn làm được gì?") == HELP_REPLY
+    assert match_greeting_or_meta_reply("Chào bạn, giải tích là gì?") is None
+    sample_history = [
+        {"role": "user", "content": "Đạo hàm là gì?"},
+        {"role": "assistant", "content": "Giới hạn tỉ số."},
+    ]
+    assert match_greeting_or_meta_reply("Cảm ơn", sample_history) == THANKS_REPLY
+    assert match_greeting_or_meta_reply("Cảm ơn, tại sao lại như vậy?", sample_history) is None
+
+    assert is_out_of_academic_scope("Tính độ co giãn giá cầu của vàng trong kinh tế vi mô") is False
+    assert is_out_of_academic_scope("Phân tích yếu tố thời tiết trong bài thơ Tây Tiến") is False
+    assert is_out_of_academic_scope("Phân biệt hợp đồng dân sự và thương mại") is False
+    assert is_out_of_academic_scope("Cho mình xin công thức nấu phở bò") is True
+
+
 def test_mutually_exclusive_prompts_hardened_classification_and_no_old_anchor_pin():
     from study_worker.rag import (
         _prompt_history,

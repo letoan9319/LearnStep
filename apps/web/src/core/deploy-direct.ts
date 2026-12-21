@@ -1,3 +1,12 @@
+import {
+  classifyAmbiguousWithSystem1,
+  classifyChatRouteTier0,
+  GREETING_REPLY,
+  HELP_REPLY,
+  OUT_OF_SCOPE_REPLY,
+  THANKS_REPLY,
+  type ChatRouteDecision,
+} from "./chat-router";
 import { normalizeSearch } from "./document-catalog";
 import {
   isAnalogousExampleRequest,
@@ -13,14 +22,20 @@ import {
 import { subjects, type Subject } from "./validation";
 
 export {
+  classifyChatRouteTier0,
+  GREETING_REPLY,
+  HELP_REPLY,
   isAnalogousExampleRequest,
   isConceptRequest,
   isExerciseRequest,
   isFollowUpTurn,
   isShortStudentAttempt,
   isStudentWorkCheck,
+  OUT_OF_SCOPE_REPLY,
   resolveHelpLevel,
   selectActiveHistory,
+  THANKS_REPLY,
+  type ChatRouteDecision,
   type HelpLevel,
 };
 
@@ -840,6 +855,8 @@ export async function callDeployDirect({
   recentImage,
   structured,
   excludeMessageId,
+  retrievalMode,
+  hasSelectedDocuments,
   fetchImpl = fetch,
 }: {
   question: string;
@@ -850,8 +867,14 @@ export async function callDeployDirect({
   recentImage?: DirectChatRecentImage;
   structured?: boolean;
   excludeMessageId?: string;
+  retrievalMode?: "documents" | "library" | "search";
+  hasSelectedDocuments?: boolean;
   fetchImpl?: typeof fetch;
-}): Promise<{ content: string; usedSources: DirectChatCitation[] }> {
+}): Promise<{
+  content: string;
+  usedSources: DirectChatCitation[];
+  routeDecision?: ChatRouteDecision;
+}> {
   const apiKey = process.env.DEPLOY_API_KEY?.trim();
   if (!apiKey) {
     throw new DeployDirectError(
@@ -870,13 +893,6 @@ export async function callDeployDirect({
   const activeThread = isStructured ? [] : selectActiveHistory(question, filteredHistory);
   const activeRoot = activeThread.find((item) => item.role === "user")?.content ?? "";
 
-  const retrievalQuery = activeRoot && activeRoot !== question ? `${activeRoot} ${question}` : question;
-  const chosenChunks = chunks.length === 0 ? [] : selectRelevantChunks(retrievalQuery, chunks, 8);
-  const labeledChunks = chosenChunks.map((chunk, idx) => ({
-    label: `S${idx + 1}`,
-    chunk,
-  }));
-
   const priorHistory = isStructured ? [] : packPriorHistory(activeThread, filteredHistory);
   const attachedImage =
     !isStructured && image
@@ -888,6 +904,77 @@ export async function callDeployDirect({
         : undefined;
   const usingPriorImage = Boolean(!image && attachedImage);
 
+  const workCheck = !isStructured && isStudentWorkCheck(question);
+  const analogousRequested = !isStructured && isAnalogousExampleRequest(question);
+  const visualIntent = isStructured
+    ? { wantsVisual: false, explicit: false, kind: null }
+    : detectVisualIntent(question, activeThread);
+  const chatUrl = process.env.DEPLOY_CHAT_URL?.trim() || DEPLOY_DEFAULT_URL;
+  const model = process.env.DEPLOY_CHAT_MODEL?.trim() || DEPLOY_DEFAULT_MODEL;
+
+  const tier0 = classifyChatRouteTier0({
+    question,
+    history: filteredHistory,
+    hasImage: Boolean(attachedImage),
+    hasSelectedDocuments: Boolean(hasSelectedDocuments),
+    retrievalMode,
+    subject,
+    isStructured,
+    wantsVisual: visualIntent.explicit,
+  });
+
+  if (tier0.directReply !== null) {
+    const decision: ChatRouteDecision = {
+      ...tier0,
+      route: tier0.route === "ambiguous" ? "study_direct" : tier0.route,
+    };
+    console.info("[chat-router]", {
+      route: decision.route,
+      tier: decision.tier,
+      skipRag: decision.skipRag,
+      effort: decision.effortOverride ?? "none",
+      reason: decision.reason,
+    });
+    return { content: tier0.directReply, usedSources: [], routeDecision: decision };
+  }
+
+  let routeDecision: ChatRouteDecision;
+  if (tier0.route === "ambiguous") {
+    routeDecision = await classifyAmbiguousWithSystem1({
+      question,
+      chatUrl,
+      apiKey,
+      model,
+      retrievalMode,
+      fetchImpl,
+    });
+    if (routeDecision.directReply !== null) {
+      console.info("[chat-router]", {
+        route: routeDecision.route,
+        tier: routeDecision.tier,
+        skipRag: routeDecision.skipRag,
+        effort: routeDecision.effortOverride ?? "none",
+        reason: routeDecision.reason,
+      });
+      return { content: routeDecision.directReply, usedSources: [], routeDecision };
+    }
+  } else {
+    routeDecision = {
+      ...tier0,
+      route: tier0.route,
+    };
+  }
+
+  const retrievalQuery = activeRoot && activeRoot !== question ? `${activeRoot} ${question}` : question;
+  const chosenChunks =
+    routeDecision.skipRag || chunks.length === 0
+      ? []
+      : selectRelevantChunks(retrievalQuery, chunks, 8);
+  const labeledChunks = chosenChunks.map((chunk, idx) => ({
+    label: `S${idx + 1}`,
+    chunk,
+  }));
+
   const contextBlock =
     labeledChunks.length > 0
       ? `\n\nNGUỒN TÀI LIỆU THAM KHẢO:\n${labeledChunks
@@ -898,11 +985,6 @@ export async function callDeployDirect({
           .join("\n\n")}`
       : "";
 
-  const workCheck = !isStructured && isStudentWorkCheck(question);
-  const analogousRequested = !isStructured && isAnalogousExampleRequest(question);
-  const visualIntent = isStructured
-    ? { wantsVisual: false, explicit: false, kind: null }
-    : detectVisualIntent(question, activeThread);
   const conceptMode = !isStructured && !image && !usingPriorImage && isConceptRequest(question, activeThread);
   const helpLevel = isStructured || conceptMode ? "L1" : resolveHelpLevel(question, activeThread, workCheck);
 
@@ -968,10 +1050,17 @@ export async function callDeployDirect({
     } else {
       selectedEffort = "low";
     }
+  } else if (routeDecision.effortOverride && baseEffort !== "none") {
+    selectedEffort = routeDecision.effortOverride;
   }
+  console.info("[chat-router]", {
+    route: routeDecision.route,
+    tier: routeDecision.tier,
+    skipRag: routeDecision.skipRag,
+    effort: selectedEffort,
+    reason: routeDecision.reason,
+  });
   const maxTokens = isStructured ? DEPLOY_STRUCTURED_MAX_TOKENS : DEPLOY_STANDARD_MAX_TOKENS;
-  const chatUrl = process.env.DEPLOY_CHAT_URL?.trim() || DEPLOY_DEFAULT_URL;
-  const model = process.env.DEPLOY_CHAT_MODEL?.trim() || DEPLOY_DEFAULT_MODEL;
 
   const post = (
     payloadMessages: unknown[],
@@ -1112,5 +1201,5 @@ export async function callDeployDirect({
     }
   }
 
-  return { content: finalContent, usedSources };
+  return { content: finalContent, usedSources, routeDecision };
 }

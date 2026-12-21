@@ -32,6 +32,7 @@ import {
 import { profileSchema, USERNAME_HELP } from "@/core/profile";
 import {
   callDeployDirect,
+  classifyChatRouteTier0,
   DeployDirectError,
   isDirectDeployConfigured,
   isStructuredStudyPrompt,
@@ -72,6 +73,31 @@ import {
   uploadSchema,
   uuid,
 } from "@/core/validation";
+
+const FILTERED_BURST_MS = 3_000;
+const FILTERED_BURST_MAX_KEYS = 1_000;
+const filteredBurstTimestamps = new Map<string, number>();
+
+function checkFilteredBurst(userId: string): boolean {
+  const now = Date.now();
+  const prev = filteredBurstTimestamps.get(userId);
+  if (prev !== undefined && now - prev < FILTERED_BURST_MS) {
+    return false;
+  }
+  if (filteredBurstTimestamps.size >= FILTERED_BURST_MAX_KEYS) {
+    for (const [key, ts] of filteredBurstTimestamps) {
+      if (now - ts >= FILTERED_BURST_MS) {
+        filteredBurstTimestamps.delete(key);
+      }
+    }
+    if (filteredBurstTimestamps.size >= FILTERED_BURST_MAX_KEYS) {
+      const oldestKey = filteredBurstTimestamps.keys().next().value;
+      if (oldestKey !== undefined) filteredBurstTimestamps.delete(oldestKey);
+    }
+  }
+  filteredBurstTimestamps.set(userId, now);
+  return true;
+}
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -1694,6 +1720,59 @@ async function handle(request: NextRequest) {
                 "WORKER_OFFLINE",
               );
             }
+            const preflight =
+              !value.image && value.documentIds.length === 0 && !isStructured
+                ? classifyChatRouteTier0({
+                    question: value.question,
+                    history: [],
+                    hasImage: false,
+                    hasSelectedDocuments: false,
+                    retrievalMode,
+                    subject: value.subject ?? null,
+                    isStructured: false,
+                    wantsVisual: false,
+                  })
+                : null;
+            if (preflight?.directReply) {
+              if (!checkFilteredBurst(user.id)) {
+                return json(
+                  {
+                    code: "RATE_LIMIT_BURST",
+                    message: "Vui lòng đợi vài giây trước khi gửi tin nhắn tiếp theo.",
+                  },
+                  429,
+                );
+              }
+              const { data: began, error: beginError } = await db.rpc("app_begin_direct_chat", {
+                p_conversation: id,
+                p_question: value.question,
+                p_documents: value.documentIds,
+                p_key: value.key,
+                p_mode: retrievalMode,
+                p_subject: value.subject ?? null,
+                p_has_image: false,
+                p_skip_quota: true,
+              });
+              if (beginError) {
+                const limited = await rateLimitResponse(db, beginError);
+                if (limited) return limited;
+              }
+              check(beginError);
+              const begun = began as { id: string; already_exists?: boolean };
+              if (begun.already_exists) {
+                return json(begun, 202);
+              }
+              const { data: finished, error: finishError } = await db.rpc("app_complete_direct_chat", {
+                p_job: begun.id,
+                p_content: preflight.directReply,
+                p_status: "completed",
+                p_error: null,
+                p_sources: [],
+              });
+              check(finishError);
+              return json(finished, 202);
+            }
+
             const { data: began, error: beginError } = await db.rpc("app_begin_direct_chat", {
               p_conversation: id,
               p_question: value.question,
@@ -1745,6 +1824,8 @@ async function handle(request: NextRequest) {
                 recentImage: ctx.recent_image ?? undefined,
                 structured: isStructured,
                 excludeMessageId: begun.user_message_id,
+                retrievalMode,
+                hasSelectedDocuments: value.documentIds.length > 0,
               });
               const { data: finished, error: finishError } = await db.rpc("app_complete_direct_chat", {
                 p_job: begun.id,

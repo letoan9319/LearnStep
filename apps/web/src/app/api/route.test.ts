@@ -1367,6 +1367,90 @@ describe("API authorization and asynchronous boundaries", () => {
     }
   });
 
+  it("returns instant Tier-0 greeting and out-of-scope replies with p_skip_quota, no fetch, and 3s burst guard", async () => {
+    const originalFetch = globalThis.fetch;
+    process.env.DEPLOY_API_KEY = "deploy-secret";
+    try {
+      const fetchSpy = vi.fn<typeof fetch>(() => {
+        throw new Error("Should not call Deploy API for Tier-0 instant reply");
+      });
+      globalThis.fetch = fetchSpy;
+      const jobId = "818b12a1-0c59-45a3-bd28-5304d98b92e9";
+      const userMsgId = "918b12a1-0c59-45a3-bd28-5304d98b92e9";
+
+      mocks.getUser.mockResolvedValue({ data: { user: { id: "router-user-greeting" } } });
+      mocks.rpc
+        .mockResolvedValueOnce({ data: false, error: null })
+        .mockResolvedValueOnce({ data: { id: jobId, already_exists: false, user_message_id: userMsgId }, error: null })
+        .mockResolvedValueOnce({ data: { id: jobId, status: "completed" }, error: null });
+
+      const greetRes = await POST(
+        request(`conversations/${id}/messages`, {
+          question: "Xin chào",
+          documentIds: [],
+          key: id,
+        }),
+      );
+      expect(greetRes.status).toBe(202);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith("app_begin_direct_chat", {
+        p_conversation: id,
+        p_question: "Xin chào",
+        p_documents: [],
+        p_key: id,
+        p_mode: "library",
+        p_subject: null,
+        p_has_image: false,
+        p_skip_quota: true,
+      });
+      expect(mocks.rpc).not.toHaveBeenCalledWith("app_fetch_direct_chat_context", expect.anything());
+      expect(mocks.rpc).toHaveBeenLastCalledWith("app_complete_direct_chat", {
+        p_job: jobId,
+        p_content: expect.stringContaining("Chào bạn!"),
+        p_status: "completed",
+        p_error: null,
+        p_sources: [],
+      });
+
+      // Same user spamming within 3s hits local burst guard before any RPC after worker check.
+      mocks.rpc.mockResolvedValueOnce({ data: false, error: null });
+      const spamRes = await POST(
+        request(`conversations/${id}/messages`, {
+          question: "Thời tiết hôm nay bao nhiêu độ?",
+          documentIds: [],
+          key: "a18b12a1-0c59-45a3-bd28-5304d98b92e9",
+        }),
+      );
+      expect(spamRes.status).toBe(429);
+
+      // Distinct user gets instant out-of-scope reply with p_skip_quota.
+      mocks.getUser.mockResolvedValue({ data: { user: { id: "router-user-oos" } } });
+      mocks.rpc
+        .mockResolvedValueOnce({ data: false, error: null })
+        .mockResolvedValueOnce({ data: { id: jobId, already_exists: false, user_message_id: userMsgId }, error: null })
+        .mockResolvedValueOnce({ data: { id: jobId, status: "completed" }, error: null });
+      const oosRes = await POST(
+        request(`conversations/${id}/messages`, {
+          question: "Thời tiết hôm nay bao nhiêu độ?",
+          documentIds: [],
+          key: "b18b12a1-0c59-45a3-bd28-5304d98b92e9",
+        }),
+      );
+      expect(oosRes.status).toBe(202);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenLastCalledWith("app_complete_direct_chat", {
+        p_job: jobId,
+        p_content: expect.stringContaining("trợ giảng học tập của LearnStep"),
+        p_status: "completed",
+        p_error: null,
+        p_sources: [],
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+      delete process.env.DEPLOY_API_KEY;
+    }
+  });
+
   it("updates conversation pin, title, and unread status via PATCH /api/conversations/:id", async () => {
     const updated = {
       id,

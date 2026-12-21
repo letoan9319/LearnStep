@@ -5,10 +5,12 @@ import {
   DeployDirectError,
   detectAnswerLeakage,
   detectVisualIntent,
+  GREETING_REPLY,
   isConceptRequest,
   isExerciseRequest,
   isShortStudentAttempt,
   isStructuredStudyPrompt,
+  OUT_OF_SCOPE_REPLY,
   repairVisualBlocks,
   resolveHelpLevel,
   selectActiveHistory,
@@ -518,5 +520,92 @@ describe("deploy-direct helpers", () => {
     expect(sysPrompt).toContain("ASCII");
     expect(userPrompt).toContain('"type":"contour"');
     expect(result.content.startsWith(`${fence}learnstep-visual\n`)).toBe(true);
+  });
+
+  it("routes greeting and Tier-0 out-of-scope with 0 fetches, skips library chunks for simple concepts, and stops on Tier-1 out_of_scope", async () => {
+    process.env.DEPLOY_API_KEY = "deploy-secret";
+    process.env.DEPLOY_REASONING_EFFORT = "medium";
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const zeroFetch = vi.fn<typeof fetch>(() => {
+        throw new Error("Should not call fetch");
+      });
+      const greetingRes = await callDeployDirect({
+        question: "Xin chào",
+        history: [],
+        chunks: [],
+        retrievalMode: "library",
+        fetchImpl: zeroFetch,
+      });
+      expect(greetingRes.content).toBe(GREETING_REPLY);
+      expect(greetingRes.usedSources).toEqual([]);
+      expect(zeroFetch).not.toHaveBeenCalled();
+
+      const oosRes = await callDeployDirect({
+        question: "Thời tiết hôm nay bao nhiêu độ?",
+        history: [],
+        chunks: [],
+        retrievalMode: "library",
+        fetchImpl: zeroFetch,
+      });
+      expect(oosRes.content).toBe(OUT_OF_SCOPE_REPLY);
+      expect(zeroFetch).not.toHaveBeenCalled();
+
+      const conceptBodies: Array<{ reasoning_effort?: string; messages: Array<{ content: string }> }> = [];
+      const conceptFetch: typeof fetch = vi.fn(async (_url, init) => {
+        conceptBodies.push(JSON.parse(String(init?.body)));
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "Đạo hàm đo tốc độ biến thiên." }, finish_reason: "stop" }] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+      const conceptRes = await callDeployDirect({
+        question: "Định nghĩa đạo hàm là gì?",
+        history: [],
+        chunks: [
+          {
+            id: "noise-1",
+            document_id: "doc-1",
+            document_name: "Giáo trình nhiễu.pdf",
+            content: "Đạo hàm và tài liệu tham khảo.",
+            page: 1,
+            section: null,
+            paragraph: 1,
+          },
+        ],
+        retrievalMode: "library",
+        subject: null,
+        fetchImpl: conceptFetch,
+      });
+      expect(conceptBodies).toHaveLength(1);
+      expect(conceptBodies[0].reasoning_effort).toBe("low");
+      expect(conceptBodies[0].messages[1].content).not.toContain("NGUỒN TÀI LIỆU THAM KHẢO");
+      expect(conceptRes.usedSources).toEqual([]);
+
+      const tier1Calls: Array<{ reasoning_effort?: string; max_completion_tokens?: number }> = [];
+      const tier1Fetch: typeof fetch = vi.fn(async (_url, init) => {
+        tier1Calls.push(JSON.parse(String(init?.body)));
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"route":"out_of_scope","reason":"casual"}' }, finish_reason: "stop" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+      const tier1Res = await callDeployDirect({
+        question: "Cuối tuần này nên đi đâu chơi cho đỡ chán?",
+        history: [],
+        chunks: [],
+        retrievalMode: "library",
+        subject: null,
+        fetchImpl: tier1Fetch,
+      });
+      expect(tier1Calls).toHaveLength(1);
+      expect(tier1Calls[0]).toMatchObject({ reasoning_effort: "none", max_completion_tokens: 80 });
+      expect(tier1Res.content).toBe(OUT_OF_SCOPE_REPLY);
+      expect(tier1Res.routeDecision).toMatchObject({ route: "out_of_scope", tier: 1 });
+    } finally {
+      infoSpy.mockRestore();
+    }
   });
 });

@@ -24,6 +24,21 @@ OUT_OF_SCOPE_MESSAGE = (
     "nghiên cứu kiến thức môn học và tài liệu học tập được cung cấp. "
     "Bạn hãy đặt câu hỏi liên quan đến bài học hoặc bài tập cần hướng dẫn nhé."
 )
+GREETING_REPLY = (
+    "Chào bạn! Mình là trợ giảng học tập LearnStep. Bạn có thể gửi câu hỏi khái niệm, "
+    "bài tập cần gợi ý theo từng bước, ảnh đề bài hoặc chọn tài liệu để mình hỗ trợ ngay nhé."
+)
+THANKS_REPLY = (
+    "Không có gì! Khi nào cần giải thích thêm khái niệm, kiểm tra bài làm hoặc ôn tập tiếp, "
+    "bạn cứ hỏi mình nhé."
+)
+HELP_REPLY = (
+    "Mình có thể hỗ trợ bạn theo các cách sau:\n"
+    "- Giải thích khái niệm, công thức và minh họa trực quan bằng đồ thị hoặc sơ đồ tương tác.\n"
+    "- Hướng dẫn giải bài tập theo từng bước (không đưa đáp án sẵn) từ văn bản hoặc ảnh đề bài.\n"
+    "- Trả lời và trích dẫn dựa trên tài liệu bạn chọn trong kho học liệu.\n\n"
+    "Bạn đang muốn học hoặc ôn phần nào?"
+)
 SYSTEM = """Bạn là trợ giảng hỗ trợ học sinh và sinh viên Việt Nam học tập trên nhiều môn học và lĩnh vực học thuật (Toán, Vật lý, Khoa học máy tính, Trí tuệ nhân tạo, Kỹ thuật, Kinh tế, Ngoại ngữ, Khoa học tự nhiên - xã hội và các tài liệu học tập được cung cấp).
 Phạm vi hỗ trợ: Tập trung giải đáp các câu hỏi phục vụ học tập, ôn luyện, giải thích khái niệm, hướng dẫn giải bài tập và phân tích tài liệu học tập. Nếu câu hỏi rõ ràng không phục vụ học tập (thời tiết thực tế, tin tức thời sự, giá vàng hay chứng khoán, xổ số, cá cược, công thức nấu ăn, tư vấn tình cảm hoặc giải trí ngoài lề), hãy từ chối ngắn gọn, lịch sự trong 1–2 câu và mời người học quay lại nội dung học tập; không trả lời nội dung ngoài lề.
 Ưu tiên định nghĩa, ký hiệu và công thức từ học liệu trường (authority: curriculum) trước nguồn ngoài (web_supplement); chuẩn hóa ký hiệu theo học liệu trường.
@@ -474,8 +489,11 @@ _ACADEMIC_SIGNAL_RE = re.compile(
     r"điện\s+trường|từ\s+trường|điện\s+tích|dòng\s+điện|nhiệt\s+động|entropy|áp\s+suất|chất\s+lưu|quang\s+học|"
     r"thuật\s+toán|cấu\s+trúc\s+dữ\s+liệu|mạng\s+nơ-?ron|transformer|học\s+máy|trí\s+tuệ\s+nhân\s+tạo|ai|moe|"
     r"lập\s+trình|cơ\s+sở\s+dữ\s+liệu|hệ\s+điều\s+hành|kiến\s+trúc|mô\s+hình|"
-    r"hóa\s+học|sinh\s+học|kinh\s+tế|phân\s+tích|so\s+sánh|khái\s+niệm|định\s+nghĩa|"
-    r"phương\s+trình|bất\s+đẳng\s+thức|định\s+lý|định\s+luật|công\s+thức|biểu\s+thức|hệ\s+số|tham\s+số|"
+    r"hóa\s+học|sinh\s+học|kinh\s+tế|vi\s+mô|vĩ\s+mô|độ\s+co\s+giãn|cung\s+cầu|"
+    r"luật|hợp\s+đồng|dân\s+sự|thương\s+mại|hình\s+sự|lịch\s+sử|triết\s+học|văn\s+học|bài\s+thơ|tác\s+phẩm|"
+    r"ngữ\s+pháp|tiếng\s+anh|ngoại\s+ngữ|kế\s+toán|tài\s+chính|giải\s+phẫu|y\s+học|quản\s+trị|marketing|"
+    r"phân\s+tích|so\s+sánh|khái\s+niệm|định\s+nghĩa|"
+    r"phương\s+trình|bất\s+đẳng\s+thức|định\s+lý|định\s+luật|công\s+thức(?!\s+nấu)|biểu\s+thức|hệ\s+số|tham\s+số|"
     r"bài\s+tập|bài\s+toán|đề\s+bài|chứng\s+minh|giải\s+tích|đại\s+số|vật\s+l[ýí]|toán|tài\s+liệu|giáo\s+trình|bài\s+giảng|chương|ôn\s+tập)\b"
     r")",
     re.IGNORECASE,
@@ -487,7 +505,7 @@ _OUT_OF_SCOPE_QUERY_RE = re.compile(
     r"|\b(?:dự\s+báo\s+thời\s+tiết|thời\s+tiết\s+(?:hôm\s+nay|ngày\s+mai|ở|tại))\b"
     r"|\b(?:giá\s+(?:vàng|xăng|dầu|đô|usd|bitcoin|crypto|cổ\s+phiếu|nhà\s+đất|iphone)|tỷ\s+giá\s+hôm\s+nay|chứng\s+khoán\s+hôm\s+nay)\b"
     r"|\b(?:kết\s+quả\s+(?:xổ\s+số|bóng\s+đá|trận\s+đấu)|lịch\s+thi\s+đấu\s+bóng\s+đá|soi\s+kèo|lô\s+đề|tử\s+vi|bói\s+toán|cung\s+hoàng\s+đạo)\b"
-    r"|\b(?:cách\s+nấu|công\s+thức\s+nấu\s+ăn|quán\s+ăn\s+ngon|tư\s+vấn\s+(?:tình\s+cảm|hẹn\s+hò|du\s+lịch|thời\s+trang|làm\s+đẹp)|"
+    r"|\b(?:cách\s+nấu|công\s+thức\s+nấu(?:\s+ăn)?|quán\s+ăn\s+ngon|tư\s+vấn\s+(?:tình\s+cảm|hẹn\s+hò|du\s+lịch|thời\s+trang|làm\s+đẹp)|"
     r"tin\s+tức\s+(?:showbiz|giải\s+trí|thời\s+sự|chính\s+trị)|viết\s+(?:thơ\s+tình|truyện\s+ngôn\s+tình|status\s+thả\s+thính))\b"
     r")",
     re.IGNORECASE,
@@ -499,6 +517,43 @@ _SCOPE_REFUSAL_RE = re.compile(
     r"chỉ\s+hỗ\s+trợ\s+các\s+(?:nội\s+dung|câu\s+hỏi)\s+trong\s+phạm\s+vi\s+học\s+tập)",
     re.IGNORECASE,
 )
+
+
+_GREETING_RE = re.compile(
+    r"^(?:xin\s+chào|chào(?:\s+(?:bạn|ad|admin|ai|learnstep|steppy|cậu|thầy|cô|em|mình|nhé|nha|ạ|ơi))*|"
+    r"hello|hi|hey|alo|chào\s+buổi\s+(?:sáng|trưa|chiều|tối)|good\s+(?:morning|afternoon|evening))[!.?,~\s]*$",
+    re.IGNORECASE,
+)
+
+_THANKS_RE = re.compile(
+    r"^(?:cảm\s+ơn(?:\s+(?:bạn|nhiều|rất\s+nhiều|nha|nhé|ạ|ad|learnstep|steppy))*|"
+    r"cám\s+ơn(?:\s+(?:bạn|nhiều|rất\s+nhiều|nha|nhé|ạ))*|"
+    r"thanks?(?:\s+(?:you|a\s+lot|so\s+much))?|ok(?:ay)?\s+cảm\s+ơn|tuyệt\s+vời(?:\s+cảm\s+ơn)?)[!.?,~\s]*$",
+    re.IGNORECASE,
+)
+
+_APP_HELP_RE = re.compile(
+    r"^(?:bạn\s+(?:là\s+ai|làm\s+được\s+(?:gì|những\s+gì)|có\s+thể\s+(?:giúp|làm)\s+(?:được\s+)?gì|"
+    r"hỗ\s+trợ\s+(?:được\s+)?(?:gì|những\s+môn\s+nào))|"
+    r"hướng\s+dẫn\s+(?:mình\s+)?(?:dùng|sử\s+dụng)(?:\s+(?:app|web|learnstep))?|"
+    r"bạn\s+hỗ\s+trợ\s+những\s+gì|what\s+can\s+you\s+do|who\s+are\s+you)[?!.\s]*$",
+    re.IGNORECASE,
+)
+
+
+def match_greeting_or_meta_reply(question, history=()):
+    stripped = (question or "").strip()
+    if not stripped or len(stripped) > 80 or _ACADEMIC_SIGNAL_RE.search(stripped):
+        return None
+    if history and follow_up_history(stripped, history):
+        return None
+    if _GREETING_RE.match(stripped):
+        return GREETING_REPLY
+    if _THANKS_RE.match(stripped):
+        return THANKS_REPLY
+    if _APP_HELP_RE.match(stripped):
+        return HELP_REPLY
+    return None
 
 
 def is_out_of_academic_scope(question, history=()):

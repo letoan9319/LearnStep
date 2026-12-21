@@ -53,6 +53,7 @@ from .rag import (
     is_out_of_academic_scope,
     is_scope_refusal,
     is_structured_study_request,
+    match_greeting_or_meta_reply,
     normalize_citation_marks,
     resolve_help_level,
     review_missing_citations,
@@ -1199,13 +1200,19 @@ class Pipeline:
                 job["user_id"],
             ),
         ).fetchall()[::-1]
-        if not image_documents and not document_ids and is_out_of_academic_scope(question, raw_history):
+        instant_reply = None
+        if not image_documents and not document_ids:
+            if is_out_of_academic_scope(question, raw_history):
+                instant_reply = OUT_OF_SCOPE_MESSAGE
+            else:
+                instant_reply = match_greeting_or_meta_reply(question, raw_history)
+        if instant_reply is not None:
             with self.conn.transaction():
                 guard(self.conn, job)
                 self.chat_documents(job, lock=True)
                 self.conn.execute(
                     "update public.messages set content=%s,status='completed',generation_provider=%s where id=%s",
-                    (OUT_OF_SCOPE_MESSAGE, self.settings.ai_provider, job["message_id"]),
+                    (instant_reply, self.settings.ai_provider, job["message_id"]),
                 )
                 finish(self.conn, job)
             return
