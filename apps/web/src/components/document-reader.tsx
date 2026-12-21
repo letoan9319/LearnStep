@@ -6,6 +6,7 @@ import type { DocumentDetail } from "@/core/types";
 import { sectionSubjects } from "@/core/course-sections";
 import { isImageFileType, statuses } from "@/core/validation";
 import { Brand } from "./brand";
+import { DocumentAnnotationsPanel } from "./document-annotations-panel";
 import { ThemeToggle } from "./theme-provider";
 import { Markdown } from "./markdown";
 import { useSessionKeeper } from "./use-session-keeper";
@@ -21,6 +22,10 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
   const [ocrError, setOcrError] = useState("");
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrExpanded, setOcrExpanded] = useState(false);
+  const [activePage, setActivePage] = useState<number>(page ?? 1);
+  useEffect(() => {
+    if (page && page > 0) setActivePage(page);
+  }, [page]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -46,7 +51,7 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
 
   const back = conversation ? `/study?conversation=${conversation}` : `/study?library=${document?.scope ?? "knowledge"}`;
   const excerpt = document?.excerpt;
-  const localPage = chunk ? excerpt?.page : page;
+  const localPage = chunk ? excerpt?.page ?? activePage : activePage;
   const isImage = isImageFileType(document?.file_type);
   const fileUrl = "/api/documents/" + (document?.id ?? id) + "/file" + (!isImage && localPage ? "?page=" + localPage : "");
   const formattedSize = document
@@ -105,8 +110,28 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
               </figure>
             )}
             {chunk && !document.requested_chunk_available && <p role="status">Trích dẫn không còn ở phiên bản hiện tại. Bạn vẫn có thể mở tài liệu gốc để đối chiếu.</p>}
-            {fileAvailable && document.file_type === "pdf" &&
-              <iframe className={styles.pdf} src={fileUrl} title={document.name} />}
+            {fileAvailable && document.file_type === "pdf" ? (
+              <div className={styles.pdfLayout}>
+                <iframe className={styles.pdf} src={fileUrl} title={document.name} />
+                <DocumentAnnotationsPanel
+                  documentId={document.id}
+                  documentName={document.name}
+                  activePage={localPage || 1}
+                  onSelectPage={setActivePage}
+                />
+              </div>
+            ) : (
+              document.status === "ready" && (
+                <div className={styles.annotationStandalone}>
+                  <DocumentAnnotationsPanel
+                    documentId={document.id}
+                    documentName={document.name}
+                    activePage={localPage || 1}
+                    onSelectPage={setActivePage}
+                  />
+                </div>
+              )
+            )}
             {document.status === "ready" && document.can_view_ocr && <section className={styles.ocr} aria-label="Nội dung OCR">
               {chunk && excerpt?.content && <div className={styles.excerpt}><Markdown content={excerpt.content} /></div>}
               <button className={styles.ocrToggle} onClick={() => void toggleOcr()} aria-expanded={ocrExpanded} disabled={ocrLoading}>

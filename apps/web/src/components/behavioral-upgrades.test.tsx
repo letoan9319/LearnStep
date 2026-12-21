@@ -1,8 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StudyStreak } from "@/core/types";
+import { DocumentAnnotationsPanel } from "./document-annotations-panel";
 import { FlashcardBoard } from "./flashcard-board";
 import { MindMapViewer } from "./mindmap-viewer";
+import { SectionInsightsModal } from "./section-insights-modal";
 import { StudyStreakCard } from "./study-streak";
 
 describe("behavioral upgrade UI components", () => {
@@ -83,5 +85,73 @@ describe("behavioral upgrade UI components", () => {
     );
     expect(html).toContain("Đã nắm");
     expect(html).toContain("Còn mơ hồ");
+  });
+
+  it("renders page-anchored annotations panel and hot document pages in SectionInsightsModal", () => {
+    const docId = "11111111-1111-4111-8111-111111111111";
+    const panelHtml = renderToStaticMarkup(
+      <DocumentAnnotationsPanel
+        documentId={docId}
+        documentName="Giải tích 1.pdf"
+        activePage={4}
+        onSelectPage={() => undefined}
+        initialData={{
+          can_moderate: true,
+          page_counts: [{ page_number: 4, total: 2, confused: 1, unresolved: 1 }],
+          annotations: [
+            {
+              id: "a1",
+              document_id: docId,
+              user_id: "u1",
+              username: "minh",
+              page_number: 4,
+              quote: "Định lý Rolle",
+              content: "Tại sao cần khả vi trên khoảng mở?",
+              kind: "confused",
+              parent_id: null,
+              resolved: false,
+              created_at: "2026-12-21T01:00:00Z",
+              can_resolve: true,
+              can_delete: true,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(panelHtml).toContain("Thảo luận theo trang");
+    expect(panelHtml).toContain("Hỏi trợ giảng về trang 4");
+    expect(panelHtml).toContain("Tr.4 (2 · 1 khó)");
+    expect(panelHtml).toContain("Tại sao cần khả vi trên khoảng mở?");
+
+    const insightsHtml = renderToStaticMarkup(
+      <SectionInsightsModal
+        open
+        onClose={() => undefined}
+        section={{ id: "s1", code: "MI1111", title: "Giải tích I" }}
+        initialData={{
+          section_id: "s1",
+          enrolled_students: 20,
+          active_students_7d: 12,
+          total_assignments: 1,
+          avg_completion_rate: 80,
+          avg_score: 8.5,
+          assignments: [],
+          top_missed_questions: [],
+          hot_document_pages: [
+            {
+              document_id: docId,
+              document_name: "Giải tích 1.pdf",
+              page_number: 4,
+              total_count: 5,
+              confused_count: 3,
+              unresolved_count: 2,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(insightsHtml).toContain("Bản đồ trang khó hiểu");
+    expect(insightsHtml).toContain("Giải tích 1.pdf · Trang 4");
+    expect(insightsHtml).toContain("3 khó hiểu");
   });
 });

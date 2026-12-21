@@ -83,6 +83,14 @@ export type SectionClassInsights = {
     total_attempts: number;
     miss_rate: number;
   }>;
+  hot_document_pages?: Array<{
+    document_id: string;
+    document_name: string;
+    page_number: number;
+    total_count: number;
+    confused_count: number;
+    unresolved_count: number;
+  }>;
 };
 
 export type GroupSharedResource = {

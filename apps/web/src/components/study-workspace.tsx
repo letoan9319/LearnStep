@@ -206,7 +206,17 @@ function highResWikimediaUrl(url: string): string {
   return url.replace(/\/thumb\/(.+?)\/\d+px-([^/]+)$/, "/thumb/$1/1280px-$2");
 }
 
-export function StudyWorkspace({ userId, username, permissions, initialAvatar, initialConversationId = null, initialLibrary = null, initialWelcome = false }: {
+export function StudyWorkspace({
+  userId,
+  username,
+  permissions,
+  initialAvatar,
+  initialConversationId = null,
+  initialLibrary = null,
+  initialWelcome = false,
+  initialDocId = null,
+  initialPrompt = null,
+}: {
   userId: string;
   username: string;
   initialAvatar: AvatarId | null;
@@ -214,6 +224,8 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   initialConversationId?: string | null;
   initialLibrary?: "knowledge" | "documents" | null;
   initialWelcome?: boolean;
+  initialDocId?: string | null;
+  initialPrompt?: string | null;
 }) {
   useSessionKeeper();
   const [guide, setGuide] = useState<StudyGuideMode | null>(initialWelcome ? "welcome" : null);
@@ -245,13 +257,13 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
     imageName: string;
     documents: Array<{ id: string; name: string; file_type: string }>;
   } | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(() => (initialDocId ? [initialDocId] : []));
   const [worker, setWorker] = useState<WorkerStatus>({
     online: false,
     provider: null,
     activeChat: null,
   });
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(() => initialPrompt ?? "");
   const [questionImage, setQuestionImage] = useState<{ file: File; key: string; prepared?: File; documentId?: string } | null>(null);
   const [questionImagePreview, setQuestionImagePreview] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
@@ -266,7 +278,9 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dataError, setDataError] = useState("");
-  const [view, setView] = useState<"overview" | "study" | "library" | "groups" | "settings" | "plans">(initialConversationId ? "study" : initialLibrary ? "library" : "overview");
+  const [view, setView] = useState<"overview" | "study" | "library" | "groups" | "settings" | "plans">(
+    initialConversationId || initialDocId || initialPrompt ? "study" : initialLibrary ? "library" : "overview",
+  );
   const [plansOpened, setPlansOpened] = useState(false);
   const [dueCards, setDueCards] = useState<number | null>(null);
   const [dueReload, setDueReload] = useState(0);

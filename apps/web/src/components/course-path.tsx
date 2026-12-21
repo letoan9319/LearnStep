@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   chapterProgress, course, COURSE_EXAM_COUNT, courseProgress, courseQuizDifficultyLabels,
-  extractYouTubeVideoId, findLesson, lessonStates, nextLesson, PASS_SCORE, resolveLessonVideo,
-  sampleLessonVideos, subjectLessons,
+  diagnosticExamPrompt, evaluateDiagnosticResult, extractYouTubeVideoId, findLesson,
+  findMissingPrerequisites, lessonStates, nextLesson, parseDiagnosticBlocks, PASS_SCORE,
+  resolveLessonVideo, sampleLessonVideos, subjectLessons,
   type CourseExamSession, type CourseQuizDifficulty, type CourseVideo,
-  type LessonProgress, type LessonSource, type LessonState,
+  type DiagnosticQuestion, type LessonProgress, type LessonSource, type LessonState,
 } from "@/core/course";
 import { CONFIDENCE_LEVELS, confidenceLabels, type ConfidenceLevel } from "@/core/self-study-ai";
 import type { Source } from "@/core/types";
@@ -15,6 +16,7 @@ import { ExamNavigator } from "./exam-navigator";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
+import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
 import styles from "./course-path.module.css";
 
 type Overview = { published: { lesson_id: string; questions: number; has_video?: boolean }[]; progress: LessonProgress[] };
@@ -89,7 +91,8 @@ export function CoursePath({
       onProgress={() => refreshSubject(subject)} onQuotaChanged={onQuotaChanged} />;
   }
   if (subject) {
-    return <SubjectPath subject={subject} overview={overviews[subject]!} onBack={() => setSubject(null)} onOpen={setLessonId} />;
+    return <SubjectPath subject={subject} overview={overviews[subject]!} onBack={() => setSubject(null)} onOpen={setLessonId}
+      onProgress={() => refreshSubject(subject)} onQuotaChanged={onQuotaChanged} />;
   }
   return <section className={styles.subjects} aria-labelledby="course-subjects-heading">
     <header className={styles.intro}>
@@ -124,13 +127,78 @@ export function CoursePath({
   </section>;
 }
 
-function SubjectPath({ subject, overview, onBack, onOpen }: {
+function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaChanged }: {
   subject: Subject; overview: Overview; onBack: () => void; onOpen: (id: string) => void;
+  onProgress: () => Promise<void>; onQuotaChanged?: () => void;
 }) {
   const states = lessonStates(subject, overview.progress);
   const publishedMap = new Map(overview.published.map(item => [item.lesson_id, item]));
   const next = nextLesson(subject, overview.progress);
   const { done, total } = courseProgress(subject, overview.progress);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagJobId, setDiagJobId] = useState<string | null>(null);
+  const [diagItems, setDiagItems] = useState<DiagnosticQuestion[]>([]);
+  const [diagAnswers, setDiagAnswers] = useState<(number | null)[]>([]);
+  const [diagSubmitting, setDiagSubmitting] = useState(false);
+  const [diagError, setDiagError] = useState("");
+  const [diagResult, setDiagResult] = useState<{
+    score: number; correctCount: number; total: number; passedChapterIds: string[]; weakChapterIds: string[];
+  } | null>(null);
+
+  async function startDiagnostic() {
+    if (diagLoading) return;
+    setDiagOpen(true);
+    setDiagLoading(true);
+    setDiagError("");
+    setDiagItems([]);
+    setDiagAnswers([]);
+    setDiagResult(null);
+    setDiagJobId(null);
+    try {
+      const answer = await generateWithTutor({
+        question: diagnosticExamPrompt(subject),
+        subject,
+        structured: true,
+        onJob: id => setDiagJobId(id),
+      });
+      const parsed = parseDiagnosticBlocks(subject, answer.content);
+      if (parsed.length < 4) {
+        throw new Error("Chưa tạo đủ câu chẩn đoán đúng định dạng. Vui lòng thử lại.");
+      }
+      setDiagItems(parsed);
+      setDiagAnswers(parsed.map(() => null));
+    } catch (reason) {
+      if (!(reason instanceof GenerationCancelled)) {
+        setDiagError(reason instanceof Error ? reason.message : "Không thể tạo đề chẩn đoán.");
+      }
+    } finally {
+      onQuotaChanged?.();
+      setDiagLoading(false);
+      setDiagJobId(null);
+    }
+  }
+
+  async function submitDiagnostic() {
+    if (diagSubmitting || diagItems.length === 0) return;
+    setDiagSubmitting(true);
+    setDiagError("");
+    try {
+      const evaluated = evaluateDiagnosticResult(subject, diagItems, diagAnswers);
+      await call("course/diagnostic/complete", "POST", {
+        subject,
+        passedLessons: evaluated.passedLessonIds,
+        score: evaluated.score,
+      });
+      setDiagResult(evaluated);
+      await onProgress();
+    } catch (reason) {
+      setDiagError(reason instanceof Error ? reason.message : "Không lưu được kết quả chẩn đoán.");
+    } finally {
+      setDiagSubmitting(false);
+    }
+  }
+
   return <section className={styles.path} aria-labelledby="course-path-heading">
     <button type="button" className={styles.back} onClick={onBack}>Đổi môn học</button>
     <header className={styles.pathHeader}>
@@ -139,21 +207,30 @@ function SubjectPath({ subject, overview, onBack, onOpen }: {
         <p className={styles.meta}>Đã xong {done}/{total} bài</p>
         <progress value={done} max={total} aria-label={`Tiến độ môn ${subjects[subject]}`} />
       </div>
-      {next && <button type="button" className={styles.primary} onClick={() => onOpen(next.id)}>
-        {done ? "Học tiếp" : "Bắt đầu học"}
-      </button>}
+      <div className={styles.actions}>
+        <button type="button" disabled={diagLoading} onClick={() => void startDiagnostic()}>
+          Kiểm tra chẩn đoán đầu vào (8 câu)
+        </button>
+        {next && <button type="button" className={styles.primary} onClick={() => onOpen(next.id)}>
+          {done ? "Học tiếp" : "Bắt đầu học"}
+        </button>}
+      </div>
     </header>
     <ol className={styles.chapters}>
       {course[subject].map(chapter => {
         const counted = chapterProgress(chapter, overview.progress);
         const hasCurrent = chapter.lessons.some(lesson => states.get(lesson.id) === "current");
         const locked = chapter.lessons.every(lesson => states.get(lesson.id) === "locked");
+        const missingPrereqs = locked ? findMissingPrerequisites(subject, chapter.id, overview.progress) : [];
         return <li key={chapter.id} className={styles.chapter} data-locked={locked || undefined}>
           <details name="course-chapter" open={hasCurrent}>
             <summary>
               <span className={styles.chapterNumber}>Chương {chapter.number}</span>
               <strong>{chapter.title}</strong>
-              <span className={styles.meta}>{counted.done === counted.total ? "Hoàn thành" : `${counted.done}/${counted.total} bài`}</span>
+              <span className={styles.meta}>
+                {counted.done === counted.total ? "Hoàn thành" : `${counted.done}/${counted.total} bài`}
+                {missingPrereqs.length > 0 ? ` · Cần: ${missingPrereqs.map(ch => `C${ch.number}`).join(", ")}` : ""}
+              </span>
             </summary>
             <p className={styles.meta}>{chapter.summary}</p>
             <ul className={styles.lessons}>
@@ -176,6 +253,88 @@ function SubjectPath({ subject, overview, onBack, onOpen }: {
         </li>;
       })}
     </ol>
+
+    <StudyModal
+      open={diagOpen}
+      onClose={() => {
+        if (diagJobId) void stopGeneration(diagJobId);
+        setDiagOpen(false);
+      }}
+      title={`Chẩn đoán đầu vào · ${subjects[subject]}`}
+      subtitle="8 câu đại diện 8 chương (không trừ hạn mức chat). Chương đạt yêu cầu cùng kiến thức tiên quyết sẽ được mở khóa sẵn."
+      size="xl"
+      busy={diagLoading || diagSubmitting}
+      footer={
+        diagResult ? (
+          <button type="button" className={styles.primary} onClick={() => setDiagOpen(false)}>Đóng</button>
+        ) : diagItems.length > 0 ? (
+          <>
+            <button type="button" disabled={diagSubmitting} onClick={() => setDiagOpen(false)}>Hủy</button>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={diagSubmitting || diagAnswers.some(answer => answer === null)}
+              onClick={() => void submitDiagnostic()}
+            >
+              {diagSubmitting ? "Đang lưu…" : "Nộp bài chẩn đoán"}
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => {
+            if (diagJobId) void stopGeneration(diagJobId);
+            setDiagOpen(false);
+          }}>Đóng</button>
+        )
+      }
+    >
+      <div className={styles.modalQuizForm}>
+        {diagLoading && <p className={styles.meta} role="status">Đang tạo bộ 8 câu chẩn đoán đầu vào…</p>}
+        {diagError && <p className={styles.error} role="alert">{diagError}</p>}
+        {diagResult && (
+          <div className={styles.score} data-passed={diagResult.passedChapterIds.length > 0} role="status">
+            <strong>Kết quả chẩn đoán: {diagResult.correctCount}/{diagResult.total} ({diagResult.score}%)</strong>
+            <p className={styles.meta}>
+              {diagResult.passedChapterIds.length > 0
+                ? `Đã mở khóa sẵn ${diagResult.passedChapterIds.length} chương: ${diagResult.passedChapterIds.map(id => `C${id.split(".c")[1]}`).join(", ")}.`
+                : "Chưa mở khóa sẵn chương nào. Hãy bắt đầu từ Chương 1 để nắm chắc nền tảng."}
+            </p>
+          </div>
+        )}
+        {diagItems.map((item, idx) => (
+          <fieldset key={item.chapterId} disabled={Boolean(diagResult) || diagSubmitting}>
+            <legend>
+              <span>Chương {item.chapterNumber}.</span> <Markdown content={item.question} chatMath />
+            </legend>
+            {item.options.map((opt, optIdx) => {
+              const chosen = diagAnswers[idx] === optIdx;
+              const isAnswer = Boolean(diagResult && optIdx === item.correct);
+              const isWrong = Boolean(diagResult && chosen && optIdx !== item.correct);
+              return (
+                <label
+                  key={optIdx}
+                  className={styles.option}
+                  data-answer={isAnswer ? "true" : undefined}
+                  data-wrong-choice={isWrong ? "true" : undefined}
+                >
+                  <input
+                    type="radio"
+                    name={`diag-${idx}`}
+                    checked={chosen}
+                    onChange={() => setDiagAnswers(curr => curr.map((val, i) => (i === idx ? optIdx : val)))}
+                  />
+                  <span>{String.fromCharCode(65 + optIdx)}.</span> <Markdown content={opt} chatMath />
+                </label>
+              );
+            })}
+            {diagResult && item.explanation && (
+              <div className={styles.feedback}>
+                <Markdown content={item.explanation} chatMath />
+              </div>
+            )}
+          </fieldset>
+        ))}
+      </div>
+    </StudyModal>
   </section>;
 }
 

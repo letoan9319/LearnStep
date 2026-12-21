@@ -1,0 +1,264 @@
+.panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  max-height: min(calc(var(--app-dvh) * 0.78), 920px);
+  overflow-y: auto;
+}
+
+.head {
+  display: grid;
+  gap: 8px;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.askLink {
+  display: inline-flex;
+  justify-self: start;
+  padding: 6px 10px;
+  border: 1px solid var(--primary-edge);
+  border-radius: 9px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pageChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pageChip {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pageChip[data-confused="true"] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pageChip[aria-pressed="true"] {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.filterRow label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filterRow select,
+.form input,
+.form select,
+.form textarea,
+.replyBox textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.form {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.primary {
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid var(--primary-edge);
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.list,
+.replies {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.item[data-kind="confused"] {
+  border-color: var(--danger-line);
+}
+
+.item[data-resolved="true"] {
+  opacity: 0.78;
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageTag,
+.kindTag,
+.resolvedTag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pageTag {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.kindTag {
+  border: 1px solid var(--info-line);
+  background: var(--info-soft);
+  color: var(--text);
+}
+
+.kindTag[data-kind="confused"] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.resolvedTag {
+  border: 1px solid var(--green-strong-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.quote {
+  margin: 0;
+  padding: 5px 9px;
+  border-left: 3px solid var(--primary-edge);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.itemFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ghostBtn,
+.dangerBtn {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dangerBtn {
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+
+.replies {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
+.replyItem {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.replyBox {
+  display: grid;
+  gap: 6px;
+}

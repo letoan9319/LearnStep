@@ -44,6 +44,7 @@ describe("deploy-direct helpers", () => {
 
   it("detects structured study prompts and scores matching chunks", async () => {
     const { cardPrompt, extractNotesPrompt, interleavedQuizPrompt, polishNotePrompt, quizPrompt, summarizeNotesPrompt } = await import("./self-study-ai");
+    const { diagnosticExamPrompt } = await import("./course");
     const { mistakeAnalysisPrompt } = await import("./learning-insights");
     const { mindMapPrompt } = await import("./mindmap");
     const { feynmanEvaluatePrompt } = await import("./feynman");
@@ -51,6 +52,7 @@ describe("deploy-direct helpers", () => {
     expect(isStructuredStudyPrompt(cardPrompt("Ôn tập cuối kỳ", "", 30, false, [], "hard"))).toBe(true);
     expect(isStructuredStudyPrompt(quizPrompt("Đạo hàm và vi phân", "calculus", 15, false, "easy"))).toBe(true);
     expect(isStructuredStudyPrompt(interleavedQuizPrompt("calculus", ["Đạo hàm", "Tích phân"], 12, "medium"))).toBe(true);
+    expect(isStructuredStudyPrompt(diagnosticExamPrompt("calculus"))).toBe(true);
     expect(isStructuredStudyPrompt(extractNotesPrompt("Đạo hàm", "calculus", 4, false))).toBe(true);
     expect(isStructuredStudyPrompt(polishNotePrompt("f'(x)=2x", "calculus", "Đạo hàm"))).toBe(true);
     expect(isStructuredStudyPrompt(summarizeNotesPrompt("Đạo hàm", "calculus", ["Ý 1", "Ý 2"]))).toBe(true);

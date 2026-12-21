@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { findMissingPrerequisites } from "@/core/course";
 import {
   buildChapterMastery,
   masteryLabels,
@@ -194,28 +195,39 @@ export function LearningInsightsPanel({
           </div>
 
           <div className={styles.heatmap}>
-            {mastery.map(item => (
-              <button
-                key={item.chapterId}
-                type="button"
-                className={styles.tile}
-                data-level={item.level}
-                onClick={onOpenPlans}
-              >
-                <span className={styles.tileHead}>
-                  <strong>Chương {item.number}</strong>
-                  <span className={styles.levelBadge} data-level={item.level}>
-                    {masteryLabels[item.level]}
+            {mastery.map(item => {
+              const missingPrereqs =
+                item.level === "weak"
+                  ? findMissingPrerequisites(activeSubject, item.chapterId, data.progress ?? [])
+                  : [];
+              return (
+                <button
+                  key={item.chapterId}
+                  type="button"
+                  className={styles.tile}
+                  data-level={item.level}
+                  onClick={onOpenPlans}
+                >
+                  <span className={styles.tileHead}>
+                    <strong>Chương {item.number}</strong>
+                    <span className={styles.levelBadge} data-level={item.level}>
+                      {masteryLabels[item.level]}
+                    </span>
                   </span>
-                </span>
-                <span className={styles.tileTitle}>{item.title}</span>
-                <span className={styles.tileMeta}>
-                  {item.passedLessons}/{item.totalLessons} bài
-                  {item.avgBestScore !== null ? ` · TB ${item.avgBestScore}%` : ""}
-                  {item.mistakeCount > 0 ? ` · ${item.mistakeCount} lỗi` : ""}
-                </span>
-              </button>
-            ))}
+                  <span className={styles.tileTitle}>{item.title}</span>
+                  <span className={styles.tileMeta}>
+                    {item.passedLessons}/{item.totalLessons} bài
+                    {item.avgBestScore !== null ? ` · TB ${item.avgBestScore}%` : ""}
+                    {item.mistakeCount > 0 ? ` · ${item.mistakeCount} lỗi` : ""}
+                  </span>
+                  {missingPrereqs.length > 0 && (
+                    <span className={styles.tileMeta}>
+                      Nên ôn trước: {missingPrereqs.map(ch => `C${ch.number}`).join(", ")}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <div className={styles.bottomRow}>

@@ -4,6 +4,7 @@ import { groupReactionOptions } from "@/core/group-reactions";
 import { learningPlanSchema, MAX_PLAN_JSON_BYTES } from "@/core/learning-plan";
 import {
   assembleCourseExam,
+  courseDiagnosticSubmitSchema,
   courseExamPrompt,
   courseQuizSessionSubmitSchema,
   lessonIdSchema,
@@ -13,6 +14,10 @@ import {
   quizSubmitSchema,
   type CourseExamItem,
 } from "@/core/course";
+import {
+  createAnnotationSchema,
+  toggleAnnotationResolvedSchema,
+} from "@/core/document-annotations";
 import { practiceSchema } from "@/core/self-study-ai";
 import { examTargetSchema } from "@/core/exam-planner";
 import { addCardsSchema, CARD_COLUMNS, editCardSchema, MAX_CARDS_PER_PLAN, reviewSchema, studyToday } from "@/core/study-cards";
@@ -519,6 +524,16 @@ async function handle(request: NextRequest) {
       if (method === "GET" && parts.length === 1) {
         const { data, error } = await db.rpc("app_course_overview", { p_subject: subject() });
         checkCourse(error);
+        return json(data);
+      }
+      if (rawId === "diagnostic" && action === "complete" && parts.length === 3 && method === "POST") {
+        const value = courseDiagnosticSubmitSchema.parse(await body());
+        const { data, error } = await db.rpc("app_complete_course_diagnostic", {
+          p_subject: value.subject,
+          p_passed_lessons: value.passedLessons,
+          p_score: value.score,
+        });
+        checkCourse(error, "Kiểm tra chẩn đoán");
         return json(data);
       }
       if (rawId === "manage" && parts.length === 2 && method === "GET") {
@@ -1337,6 +1352,51 @@ async function handle(request: NextRequest) {
       return json(data, 200, rateLimitHeaders(data));
     }
     if (resource === "documents") {
+      if (rawId === "annotations" && action && parts.length === 3) {
+        const annotationId = uuid.parse(action);
+        if (method === "PATCH") {
+          const value = toggleAnnotationResolvedSchema.parse(await body());
+          const { data, error } = await db.rpc("app_toggle_annotation_resolved", {
+            p_annotation_id: annotationId,
+            p_resolved: value.resolved,
+          });
+          checkRepository(error);
+          return json(data);
+        }
+        if (method === "DELETE") {
+          const { data, error } = await db.rpc("app_delete_document_annotation", {
+            p_annotation_id: annotationId,
+          });
+          checkRepository(error);
+          return json(data ?? { deleted: true });
+        }
+      }
+      if (rawId && action === "annotations" && parts.length === 3) {
+        const docId = uuid.parse(rawId);
+        if (method === "GET") {
+          const rawPage = request.nextUrl.searchParams.get("page");
+          const pageNum = rawPage ? z.coerce.number().int().min(1).max(5000).parse(rawPage) : null;
+          const { data, error } = await db.rpc("app_list_document_annotations", {
+            p_document_id: docId,
+            p_page: pageNum,
+          });
+          checkRepository(error);
+          return json(data);
+        }
+        if (method === "POST") {
+          const value = createAnnotationSchema.parse(await body());
+          const { data, error } = await db.rpc("app_create_document_annotation", {
+            p_document_id: docId,
+            p_page_number: value.pageNumber,
+            p_content: value.content,
+            p_quote: value.quote ?? "",
+            p_kind: value.kind,
+            p_parent_id: value.parentId ?? null,
+          });
+          checkRepository(error);
+          return json(data, 201);
+        }
+      }
       if (method === "GET" && rawId === "figures" && parts.length === 2) {
         const idsParam = request.nextUrl.searchParams.get("ids") ?? "";
         const parsedIds = idsParam

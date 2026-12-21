@@ -14,7 +14,7 @@ export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 export const dynamic = "force-dynamic";
 export default async function StudyPage({ searchParams }: {
-  searchParams: Promise<{ conversation?: string; library?: string; welcome?: string | string[] }>;
+  searchParams: Promise<{ conversation?: string; library?: string; welcome?: string | string[]; doc?: string; prompt?: string }>;
 }) {
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -56,9 +56,14 @@ export default async function StudyPage({ searchParams }: {
   );
   const query = await searchParams;
   const conversation = uuid.safeParse(query.conversation);
+  const docParam = uuid.safeParse(query.doc);
+  const promptParam = typeof query.prompt === "string" ? query.prompt.trim().slice(0, 600) : "";
   const library = query.library === "personal" ? "documents" : query.library === "knowledge" ? "knowledge" : null;
   return <StudyWorkspace userId={user.id} username={profile.username} permissions={permissions}
     initialAvatar={(profileResult.data?.avatar_id ?? null) as AvatarId | null}
     initialWelcome={shouldShowWelcomeGuide(query.welcome, conversation.success, Boolean(library))}
-    initialConversationId={conversation.success ? conversation.data : null} initialLibrary={library} />;
+    initialConversationId={conversation.success ? conversation.data : null}
+    initialLibrary={library}
+    initialDocId={docParam.success ? docParam.data : null}
+    initialPrompt={promptParam || null} />;
 }

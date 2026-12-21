@@ -1797,4 +1797,66 @@ describe("API authorization and asynchronous boundaries", () => {
     }))).status).toBe(200);
     expect(mocks.rpc).toHaveBeenLastCalledWith("app_delete_exam_target", { p_id: examId });
   });
+
+  it("supports Wave 2 endpoints: course diagnostic completion and page-anchored document annotations", async () => {
+    const docId = "418b12a1-0c59-45a3-bd28-5304d98b92e9";
+    const noteId = "618b12a1-0c59-45a3-bd28-5304d98b92e9";
+
+    mocks.rpc.mockResolvedValueOnce({ data: { subject: "calculus", unlocked_count: 3, score: 75 }, error: null });
+    expect(
+      (await POST(request("course/diagnostic/complete", {
+        subject: "calculus",
+        passedLessons: ["calculus.c1.l1", "calculus.c1.l2", "calculus.c1.l3"],
+        score: 75,
+      }))).status,
+    ).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_complete_course_diagnostic", {
+      p_subject: "calculus",
+      p_passed_lessons: ["calculus.c1.l1", "calculus.c1.l2", "calculus.c1.l3"],
+      p_score: 75,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { can_moderate: false, page_counts: [], annotations: [] }, error: null });
+    expect((await GET(request(`documents/${docId}/annotations?page=3`))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_document_annotations", {
+      p_document_id: docId,
+      p_page: 3,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id: noteId, page_number: 3, kind: "confused" }, error: null });
+    expect(
+      (await POST(request(`documents/${docId}/annotations`, {
+        pageNumber: 3,
+        content: "Mình chưa rõ đoạn biến đổi này.",
+        quote: "Đặt u = sin(x)",
+        kind: "confused",
+      }))).status,
+    ).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_create_document_annotation", {
+      p_document_id: docId,
+      p_page_number: 3,
+      p_content: "Mình chưa rõ đoạn biến đổi này.",
+      p_quote: "Đặt u = sin(x)",
+      p_kind: "confused",
+      p_parent_id: null,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id: noteId, resolved: true }, error: null });
+    expect((await PATCH(new NextRequest(`http://localhost:3000/api/documents/annotations/${noteId}`, {
+      method: "PATCH",
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+      body: JSON.stringify({ resolved: true }),
+    }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_toggle_annotation_resolved", {
+      p_annotation_id: noteId,
+      p_resolved: true,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { deleted: true }, error: null });
+    expect((await DELETE(new NextRequest(`http://localhost:3000/api/documents/annotations/${noteId}`, {
+      method: "DELETE",
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+    }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_delete_document_annotation", { p_annotation_id: noteId });
+  });
 });

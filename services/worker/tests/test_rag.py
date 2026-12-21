@@ -1265,6 +1265,11 @@ def test_analogous_example_and_interleaved_quiz_prompt():
         "Câu 1: <nội dung>\nA. 1\nB. 2\nC. 3\nD. 4\nĐáp án: A\nGiải thích: ngắn gọn"
     )
     assert is_structured_study_request(interleaved)
+    diagnostic = (
+        "Soạn 8 câu trắc nghiệm chẩn đoán đầu vào môn Giải tích dựa trên giáo trình của môn.\n"
+        "Câu 1:\nChương: 1\nNội dung: <câu hỏi>\nA. 1\nB. 2\nC. 3\nD. 4\nĐáp án: A\nGiải thích: ngắn gọn"
+    )
+    assert is_structured_study_request(diagnostic)
 
 
 

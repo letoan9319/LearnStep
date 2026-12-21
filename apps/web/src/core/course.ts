@@ -575,3 +575,196 @@ export function usedSources(body: string, sources: LessonSource[]) {
   const labels = new Set(Array.from(body.matchAll(/\[(S\d{1,2})\]/g), match => match[1]));
   return sources.filter(source => labels.has(source.label));
 }
+
+export const CHAPTER_PREREQUISITES: Record<string, string[]> = {
+  "calculus.c1": [],
+  "calculus.c2": ["calculus.c1"],
+  "calculus.c3": ["calculus.c1", "calculus.c2"],
+  "calculus.c4": ["calculus.c3"],
+  "calculus.c5": ["calculus.c3"],
+  "calculus.c6": ["calculus.c5"],
+  "calculus.c7": ["calculus.c6"],
+  "calculus.c8": ["calculus.c1", "calculus.c6"],
+  "linear-algebra.c1": [],
+  "linear-algebra.c2": ["linear-algebra.c1"],
+  "linear-algebra.c3": ["linear-algebra.c1", "linear-algebra.c2"],
+  "linear-algebra.c4": ["linear-algebra.c3"],
+  "linear-algebra.c5": ["linear-algebra.c4"],
+  "linear-algebra.c6": ["linear-algebra.c2", "linear-algebra.c5"],
+  "linear-algebra.c7": ["linear-algebra.c4", "linear-algebra.c6"],
+  "linear-algebra.c8": ["linear-algebra.c6", "linear-algebra.c7"],
+  "physics.c1": [],
+  "physics.c2": ["physics.c1"],
+  "physics.c3": ["physics.c1", "physics.c2"],
+  "physics.c4": ["physics.c2", "physics.c3"],
+  "physics.c5": ["physics.c2", "physics.c4"],
+  "physics.c6": ["physics.c2", "physics.c3"],
+  "physics.c7": ["physics.c3"],
+  "physics.c8": ["physics.c7"],
+};
+
+export function findMissingPrerequisites(
+  subject: Subject,
+  targetChapterId: string,
+  progress: readonly LessonProgress[],
+): CourseChapter[] {
+  const prereqIds = CHAPTER_PREREQUISITES[targetChapterId] ?? [];
+  if (prereqIds.length === 0) return [];
+  const passed = new Set(progress.filter(item => Boolean(item.passed_at)).map(item => item.lesson_id));
+  const chapterMap = new Map(course[subject].map(chapter => [chapter.id, chapter]));
+  const missing: CourseChapter[] = [];
+  for (const id of prereqIds) {
+    const ch = chapterMap.get(id);
+    if (!ch) continue;
+    if (!ch.lessons.every(lesson => passed.has(lesson.id))) {
+      missing.push(ch);
+    }
+  }
+  return missing;
+}
+
+export type DiagnosticQuestion = {
+  chapterNumber: number;
+  chapterId: string;
+  question: string;
+  options: [string, string, string, string];
+  correct: number;
+  explanation?: string;
+};
+
+export const courseDiagnosticSubmitSchema = z.object({
+  subject: z.enum(["calculus", "linear-algebra", "physics"]),
+  passedLessons: z.array(lessonIdSchema).max(24),
+  score: z.number().int().min(0).max(100),
+}).strict();
+
+export function diagnosticExamPrompt(subject: Subject): string {
+  const chapters = course[subject];
+  const chapterLines = chapters
+    .map(ch => `Chương ${ch.number}: ${ch.title} (${ch.summary})`)
+    .join("; ");
+  return [
+    `Soạn ${chapters.length} câu trắc nghiệm chẩn đoán đầu vào môn ${subjects[subject]} dựa trên giáo trình của môn.`,
+    `Mỗi câu đại diện đúng 1 chương theo thứ tự từ Chương 1 đến Chương ${chapters.length}: ${chapterLines}.`,
+    "Mức độ: Trung bình. Mỗi câu kiểm tra đúng kiến thức nền tảng nhất của chương đó, có đúng 4 phương án A-D và đúng 1 phương án đúng. Công thức viết bằng $...$ cân bằng.",
+    "Không thêm lời dẫn. Chỉ viết đúng mẫu sau cho từng câu:",
+    "Câu 1:\nChương: <1-8>\nNội dung: <câu hỏi>\nA. <phương án>\nB. <phương án>\nC. <phương án>\nD. <phương án>\nĐáp án: <A|B|C|D>\nGiải thích: <một câu>",
+  ].join("\n");
+}
+
+export function parseDiagnosticBlocks(subject: Subject, rawText: string): DiagnosticQuestion[] {
+  const chapters = course[subject];
+  const byNumber = new Map(chapters.map(ch => [ch.number, ch]));
+  const items: DiagnosticQuestion[] = [];
+  const seenChapters = new Set<number>();
+  const blocks = rawText.split(/^\s*\**\s*Câu\s+\d+\s*[:.)]\s*\**\s*/im).slice(1);
+
+  blocks.forEach((block, blockIdx) => {
+    const lines = block.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    let chapterNumber = blockIdx + 1;
+    const questionLines: string[] = [];
+    const options: string[] = [];
+    let correct = -1;
+    let explanation = "";
+
+    for (const line of lines) {
+      const chMatch = line.match(/^(?:[-*•]\s*)?\**Chương\**\s*:\s*(?:Chương\s*)?(\d+)/i);
+      if (chMatch) {
+        chapterNumber = Number(chMatch[1]);
+        continue;
+      }
+      const promptMatch = line.match(/^(?:[-*•]\s*)?\**(?:Nội\s+dung|Câu\s+hỏi)\**\s*:\s*(.+)$/i);
+      if (promptMatch && options.length === 0) {
+        questionLines.push(promptMatch[1].trim());
+        continue;
+      }
+      const keyMatch = line.match(/^\**Đáp\s+án\**\s*:\s*\**\s*([A-D])(?=$|[^\p{L}\p{N}_])/iu);
+      if (keyMatch) {
+        correct = keyMatch[1].toUpperCase().charCodeAt(0) - 65;
+        continue;
+      }
+      const whyMatch = line.match(/^\**Giải\s+thích\**\s*:\s*(.+)$/i);
+      if (whyMatch) {
+        explanation = whyMatch[1].trim();
+        continue;
+      }
+      const optMatch = line.match(/^\**([A-D])[.)]\**\s+(.+)$/);
+      if (optMatch && options.length === optMatch[1].toUpperCase().charCodeAt(0) - 65) {
+        options.push(optMatch[2].trim());
+        continue;
+      }
+      if (options.length === 0 && correct === -1) {
+        questionLines.push(line);
+      }
+    }
+
+    const chapter = byNumber.get(chapterNumber);
+    if (!chapter || seenChapters.has(chapterNumber) || options.length !== 4 || correct < 0 || correct > 3) {
+      return;
+    }
+    const question = sanitizeCardMath(questionLines.join(" ").replace(/\s*\[S\d{1,2}\]/g, "").trim());
+    const cleanOptions = options.map(opt => sanitizeCardMath(opt.replace(/\s*\[S\d{1,2}\]/g, "").trim())) as [string, string, string, string];
+    const cleanExplanation = explanation ? sanitizeCardMath(explanation.replace(/\s*\[S\d{1,2}\]/g, "").trim()).slice(0, 1000) : "";
+
+    if (!question || question.length > 800 || !hasValidCardMath(question)) return;
+    if (cleanOptions.some(opt => !opt || opt.length > 400 || !hasValidCardMath(opt))) return;
+    if (cleanExplanation && !hasValidCardMath(cleanExplanation)) return;
+
+    seenChapters.add(chapterNumber);
+    items.push({
+      chapterNumber,
+      chapterId: chapter.id,
+      question,
+      options: cleanOptions,
+      correct,
+      ...(cleanExplanation ? { explanation: cleanExplanation } : {}),
+    });
+  });
+
+  return items.sort((a, b) => a.chapterNumber - b.chapterNumber);
+}
+
+export function evaluateDiagnosticResult(
+  subject: Subject,
+  items: readonly DiagnosticQuestion[],
+  answers: readonly (number | null)[],
+): {
+  score: number;
+  correctCount: number;
+  total: number;
+  passedChapterIds: string[];
+  passedLessonIds: string[];
+  weakChapterIds: string[];
+} {
+  const chapters = course[subject];
+  const answeredRight = new Set<string>();
+  let correctCount = 0;
+
+  items.forEach((item, index) => {
+    if (answers[index] === item.correct) {
+      answeredRight.add(item.chapterId);
+      correctCount += 1;
+    }
+  });
+
+  const passedChapterSet = new Set<string>();
+  const weakChapterIds: string[] = [];
+  for (const ch of chapters) {
+    const prereqs = CHAPTER_PREREQUISITES[ch.id] ?? [];
+    const prereqsOk = prereqs.every(pid => passedChapterSet.has(pid));
+    if (answeredRight.has(ch.id) && prereqsOk) {
+      passedChapterSet.add(ch.id);
+    } else {
+      weakChapterIds.push(ch.id);
+    }
+  }
+
+  const passedChapterIds = chapters.filter(ch => passedChapterSet.has(ch.id)).map(ch => ch.id);
+  const passedLessonIds = chapters
+    .filter(ch => passedChapterSet.has(ch.id))
+    .flatMap(ch => ch.lessons.map(lesson => lesson.id));
+  const total = items.length;
+  const score = total > 0 ? Math.round((100 * correctCount) / total) : 0;
+
+  return { score, correctCount, total, passedChapterIds, passedLessonIds, weakChapterIds };
+}

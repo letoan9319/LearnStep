@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SectionClassInsights } from "@/core/class-features";
 import type { CourseSection } from "@/core/course-sections";
@@ -114,6 +115,27 @@ export function SectionInsightsModal({
                       <span className={styles.meta}>{item.miss_rate}% sai ({item.wrong_count}/{item.total_attempts})</span>
                     </div>
                     <span className={styles.meta}>Từ bài: {item.assignment_title}</span>
+                  </div>
+                ))
+              )}
+            </section>
+
+            <section className={styles.section} aria-label="Bản đồ trang khó hiểu">
+              <h4>Bản đồ trang khó hiểu</h4>
+              {!data.hot_document_pages || data.hot_document_pages.length === 0 ? (
+                <p className={styles.meta}>Chưa có thảo luận hay đánh dấu khó hiểu trên tài liệu học phần.</p>
+              ) : (
+                data.hot_document_pages.map((entry) => (
+                  <div key={`${entry.document_id}-${entry.page_number}`} className={styles.row}>
+                    <div className={styles.rowTop}>
+                      <strong>{entry.document_name} · Trang {entry.page_number}</strong>
+                      <span className={styles.meta}>
+                        {entry.confused_count} khó hiểu · {entry.unresolved_count} chưa giải đáp · {entry.total_count} thảo luận
+                      </span>
+                    </div>
+                    <Link href={`/study/documents/${encodeURIComponent(entry.document_id)}?page=${entry.page_number}`}>
+                      Mở trang {entry.page_number}
+                    </Link>
                   </div>
                 ))
               )}
