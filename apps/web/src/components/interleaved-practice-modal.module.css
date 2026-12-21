@@ -1,0 +1,184 @@
+.body {
+  display: grid;
+  gap: 14px;
+}
+
+.chapterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.chapterChip {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chapterChip strong {
+  font-size: 12.5px;
+}
+
+.chapterChip span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chapterChip[aria-pressed="true"] {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.field select {
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.segmentRow {
+  display: flex;
+  gap: 6px;
+}
+
+.segmentRow button,
+.confPill,
+.flagBtn {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.segmentRow button[aria-pressed="true"],
+.confPill[aria-pressed="true"],
+.flagBtn[aria-pressed="true"] {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-weight: 700;
+}
+
+.primary {
+  padding: 8px 14px;
+  border: 1px solid var(--primary-edge);
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.question {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.qHead {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.confRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.flagBtn {
+  justify-self: start;
+  font-size: 12px;
+}
+
+.reviewList {
+  display: grid;
+  gap: 10px;
+  padding-left: 18px;
+  margin: 0;
+}
+
+.reviewList li {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.reviewList li[data-right="false"] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.score {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--green-line);
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 12.5px;
+}
+
+.error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--danger-line);
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+}

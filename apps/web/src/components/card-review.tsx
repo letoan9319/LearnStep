@@ -11,11 +11,11 @@ const grades: Grade[] = ["again", "hard", "good"];
 // A card answered "Quên" returns to the end of the session, at most this many times.
 const MAX_REPEATS = 3;
 
-async function review(card: StudyCard, grade: Grade) {
+async function review(card: StudyCard, grade: Grade, confident = false) {
   const response = await fetch(`/api/cards/${card.id}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ grade }),
+    body: JSON.stringify({ grade, ...(confident ? { confident: true } : {}) }),
     signal: AbortSignal.timeout(15000),
   });
   const data = await response.json().catch(() => ({}));
@@ -31,6 +31,7 @@ export function CardReview({ cards, title, onClose }: {
   const [queue, setQueue] = useState(() => cards.map(card => ({ card, repeats: 0 })));
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [confident, setConfident] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tally, setTally] = useState<Record<Grade, number>>({ again: 0, hard: 0, good: 0 });
@@ -50,7 +51,7 @@ export function CardReview({ cards, title, onClose }: {
     setBusy(true);
     setError("");
     try {
-      await review(current.card, grade);
+      await review(current.card, grade, confident);
       setTally(value => ({ ...value, [grade]: value[grade] + 1 }));
       const requeue = grade === "again" && current.repeats < MAX_REPEATS;
       const nextLength = requeue ? queue.length : queue.length - 1;
@@ -65,10 +66,11 @@ export function CardReview({ cards, title, onClose }: {
       if (!requeue) setDone(value => value + 1);
       setIndex(nextLength > 0 ? Math.min(safeIndex, nextLength - 1) : 0);
       setFlipped(false);
+      setConfident(false);
     } catch (reason) {
       setError((reason as Error).message);
     } finally { setBusy(false); }
-  }, [busy, current, flipped, queue.length, safeIndex]);
+  }, [busy, confident, current, flipped, queue.length, safeIndex]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -82,6 +84,7 @@ export function CardReview({ cards, title, onClose }: {
     id: `${entry.card.id}-${entry.repeats}`,
     front: entry.card.front,
     back: entry.card.back,
+    occlusion: entry.card.occlusion ?? null,
     badge: cardStage(entry.card.box),
     badgeTone: entry.card.box === 0 ? "new" : entry.card.box >= 3 ? "learned" : "learning",
     meta: entry.repeats > 0 ? `Ôn lại lần ${entry.repeats}` : undefined,
@@ -91,7 +94,7 @@ export function CardReview({ cards, title, onClose }: {
     ? grades.map((grade, idx) => ({
       grade,
       label: gradeLabels[grade],
-      hint: intervalLabel(nextFsrsReview(current.card, grade).days),
+      hint: intervalLabel(nextFsrsReview(current.card, grade, new Date(), confident).days),
       keyHint: String(idx + 1),
     }))
     : undefined;
@@ -110,17 +113,40 @@ export function CardReview({ cards, title, onClose }: {
       <progress className={styles.progress} value={done} max={total} aria-label={`Đã ôn ${done}/${total} thẻ`} />
 
       {!finished && (
-        <FlashcardBoard
-          items={boardItems}
-          index={safeIndex}
-          onIndexChange={setIndex}
-          flipped={flipped}
-          onFlip={setFlipped}
-          deckLabel={`Ôn thẻ ${title}`}
-          gradingBusy={busy}
-          gradeOptions={gradeOptions}
-          onGrade={grade => void answer(grade)}
-        />
+        <>
+          {!flipped && (
+            <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
+              <button
+                type="button"
+                aria-pressed={confident}
+                onClick={() => setConfident(value => !value)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 999,
+                  border: "1px solid var(--line-strong)",
+                  background: confident ? "var(--primary-soft)" : "var(--surface)",
+                  color: confident ? "var(--primary-ink)" : "var(--muted)",
+                  fontWeight: confident ? 700 : 500,
+                  fontSize: 12.5,
+                  cursor: "pointer",
+                }}
+              >
+                {confident ? "Đang đánh dấu: Tự tin nhớ" : "Tự tin nhớ thẻ này?"}
+              </button>
+            </div>
+          )}
+          <FlashcardBoard
+            items={boardItems}
+            index={safeIndex}
+            onIndexChange={next => { setIndex(next); setConfident(false); }}
+            flipped={flipped}
+            onFlip={setFlipped}
+            deckLabel={`Ôn thẻ ${title}`}
+            gradingBusy={busy}
+            gradeOptions={gradeOptions}
+            onGrade={grade => void answer(grade)}
+          />
+        </>
       )}
 
       {finished && <section className={styles.summary} role="status">

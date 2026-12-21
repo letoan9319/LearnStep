@@ -8,6 +8,7 @@ import {
   type CourseExamSession, type CourseQuizDifficulty, type CourseVideo,
   type LessonProgress, type LessonSource, type LessonState,
 } from "@/core/course";
+import { CONFIDENCE_LEVELS, confidenceLabels, type ConfidenceLevel } from "@/core/self-study-ai";
 import type { Source } from "@/core/types";
 import { subjects, type Subject } from "@/core/validation";
 import { ExamNavigator } from "./exam-navigator";
@@ -29,7 +30,7 @@ type ExamQuizResult = {
   correct_count: number;
   total: number;
   passed: boolean;
-  results: { correct: boolean; answer: number; explanation: string; difficulty: CourseQuizDifficulty }[];
+  results: { correct: boolean; answer: number; explanation: string; difficulty: CourseQuizDifficulty; confidence?: ConfidenceLevel | null }[];
 };
 
 const stateLabels: Record<LessonState, string> = { passed: "Đã xong", current: "Đang học", open: "Đã mở", locked: "Chưa mở" };
@@ -194,6 +195,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [quizError, setQuizError] = useState("");
   const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const [confidences, setConfidences] = useState<(ConfidenceLevel | null)[]>([]);
   const [flagged, setFlagged] = useState<number[]>([]);
   const [timerMinutes, setTimerMinutes] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
@@ -227,9 +229,11 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
         if (data && Array.isArray(data.questions) && data.questions.length === COURSE_EXAM_COUNT) {
           setSession(data);
           setAnswers(data.questions.map(() => null));
+          setConfidences(data.questions.map(() => null));
         } else {
           setSession(null);
           setAnswers([]);
+          setConfidences([]);
         }
       })
       .catch(() => {
@@ -285,6 +289,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
       const created = await call<CourseExamSession>(`course/lessons/${lessonId}/quiz`, "POST", {}, 90000);
       setSession(created);
       setAnswers(created.questions.map(() => null));
+      setConfidences(created.questions.map(() => null));
       setExamModalOpen(true);
     } catch (reason) {
       setQuizError((reason as Error).message);
@@ -299,9 +304,11 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     setBusy(true);
     setQuizError("");
     try {
+      const hasConfidence = confidences.some(level => level !== null);
       const graded = await call<ExamQuizResult>(`course/lessons/${lessonId}/quiz/submit`, "POST", {
         sessionId: session.session_id,
         answers,
+        ...(hasConfidence ? { confidences } : {}),
       });
       setResult(graded);
       if (graded.passed) setFinished(true);
@@ -563,12 +570,40 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                     {isChosen && !isAnswer && <span className={styles.optionTag} data-tone="wrong">Bạn chọn</span>}
                   </label>;
                 })}
+                {!result && chosenIndex !== null && (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }} role="group" aria-label={`Mức tự tin câu ${index + 1}`}>
+                    <span className={styles.meta}>Tự tin:</span>
+                    {CONFIDENCE_LEVELS.map(level => (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={confidences[index] === level}
+                        onClick={() => setConfidences(current =>
+                          current.map((value, i) => (i === index ? (value === level ? null : level) : value)),
+                        )}
+                        style={{
+                          padding: "3px 9px",
+                          fontSize: 12,
+                          borderRadius: 999,
+                          border: "1px solid var(--line-strong)",
+                          background: confidences[index] === level ? "var(--primary-soft)" : "var(--surface)",
+                          color: confidences[index] === level ? "var(--primary-ink)" : "var(--muted)",
+                          fontWeight: confidences[index] === level ? 700 : 500,
+                        }}
+                      >
+                        {confidenceLabels[level]}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {graded && (
                   <div className={styles.answerBox} data-correct={graded.correct}>
                     <p className={styles.answerStatus}>
                       {graded.correct
                         ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`
                         : `Chưa đúng · Bạn chọn ${chosenIndex !== null ? String.fromCharCode(65 + chosenIndex) : "—"} · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`}
+                      {graded.confidence ? ` · Tự tin: ${confidenceLabels[graded.confidence]}` : ""}
+                      {!graded.correct && graded.confidence === "high" ? " · Lỗi tự tin cao" : ""}
                     </p>
                     {typeof item.options[graded.answer] === "string" && (
                       <div className={styles.answerOptionText}>

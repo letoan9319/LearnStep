@@ -19,11 +19,12 @@ export function StreakFlame({ days, compact = false }: { days: number; compact?:
   );
 }
 
-export function StudyStreakCard({ data, error = "", compact = false, summaryIllustration }: {
+export function StudyStreakCard({ data, error = "", compact = false, summaryIllustration, onStreakAction }: {
   data: StudyStreak | null;
   error?: string;
   compact?: boolean;
   summaryIllustration?: ReactNode;
+  onStreakAction?: (action: "freeze" | "recover") => Promise<void> | void;
 }) {
   if (error || !data) {
     return (
@@ -42,6 +43,10 @@ export function StudyStreakCard({ data, error = "", compact = false, summaryIllu
         ? "Một ngày mới, bắt đầu lại chuỗi của bạn nhé."
         : "Bắt đầu ngày học đầu tiên của bạn.";
 
+  const freezesAvailable = data.freezes_available ?? 0;
+  const canApplyFreeze = Boolean(data.recoverable_date && freezesAvailable > 0 && onStreakAction);
+  const canRecover = Boolean(data.recoverable_date && data.can_recover_today && onStreakAction);
+
   return (
     <section className="study-streak" aria-label="Chuỗi ngày học">
       <div className="streak-summary">
@@ -58,13 +63,31 @@ export function StudyStreakCard({ data, error = "", compact = false, summaryIllu
           <h2>Chuỗi ngày học</h2>
           <p>{encouragement}</p>
           <div className="streak-meta">
-            <small>Kỷ lục {data.longest} ngày · Tổng {data.total_days} ngày học</small>
+            <small>
+              Kỷ lục {data.longest} ngày · Tổng {data.total_days} ngày học
+              {typeof data.freezes_available === "number" ? ` · Khiên bảo vệ: ${freezesAvailable}/2` : ""}
+            </small>
             <details className="streak-help">
               <summary>Cách giữ chuỗi</summary>
               <p>Đặt ít nhất một câu hỏi học tập mỗi ngày. Mỗi ngày chỉ tính một lần,
-                theo giờ Việt Nam (UTC+7). Bỏ trọn một ngày sẽ bắt đầu lại chuỗi; kỷ lục vẫn được giữ.</p>
+                theo giờ Việt Nam (UTC+7). Bỏ trọn một ngày sẽ bắt đầu lại chuỗi; kỷ lục vẫn được giữ.
+                Mỗi 7 ngày học thực nhận 1 khiên bảo vệ (tối đa 2) hoặc có thể khôi phục 1 lần trong 14 ngày sau khi học xong hôm nay.</p>
             </details>
           </div>
+          {(canApplyFreeze || canRecover) && (
+            <div className="streak-actions">
+              {canApplyFreeze && (
+                <button type="button" className="streak-action-btn" onClick={() => void onStreakAction?.("freeze")}>
+                  Dùng khiên giữ chuỗi ({freezesAvailable}/2)
+                </button>
+              )}
+              {canRecover && (
+                <button type="button" className="streak-action-btn" onClick={() => void onStreakAction?.("recover")}>
+                  Khôi phục ngày qua
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {summaryIllustration}
       </div>
@@ -72,13 +95,15 @@ export function StudyStreakCard({ data, error = "", compact = false, summaryIllu
         {data.week.map((day) => {
           const date = new Date(`${day.date}T00:00:00+07:00`);
           const today = day.date === data.today;
-          const label = `${fullDate.format(date)}: ${day.completed ? "Đã học" : "Chưa học"}${today ? ", hôm nay" : ""}`;
+          const frozen = Boolean(day.frozen && !day.completed);
+          const statusLabel = day.completed ? "Đã học" : frozen ? "Đã bảo vệ" : "Chưa học";
+          const label = `${fullDate.format(date)}: ${statusLabel}${today ? ", hôm nay" : ""}`;
           return (
-            <li key={day.date} className={`${day.completed ? "is-complete" : ""} ${today ? "is-today" : ""}`}
+            <li key={day.date} className={`${day.completed ? "is-complete" : ""} ${frozen ? "is-frozen" : ""} ${today ? "is-today" : ""}`}
               aria-label={label} aria-current={today ? "date" : undefined} title={label}>
               <span className="streak-weekday">{weekday.format(date).replace(/^Thứ\s*/, "T")}</span>
               <span className="streak-date">{Number(day.date.slice(-2))}</span>
-              <span className="sr-only">{day.completed ? "Đã học" : "Chưa"}</span>
+              <span className="sr-only">{day.completed ? "Đã học" : frozen ? "Đã bảo vệ" : "Chưa"}</span>
             </li>
           );
         })}

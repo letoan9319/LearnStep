@@ -33,7 +33,10 @@ export type StudyStreak = {
   last_study_date: string | null;
   today: string;
   timezone: "Asia/Ho_Chi_Minh";
-  week: { date: string; completed: boolean }[];
+  freezes_available?: number;
+  recoverable_date?: string | null;
+  can_recover_today?: boolean;
+  week: { date: string; completed: boolean; frozen?: boolean }[];
 };
 export type Source = {
   id: string;

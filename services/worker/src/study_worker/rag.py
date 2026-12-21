@@ -39,7 +39,7 @@ CONCEPT_GUIDANCE = """Với câu hỏi khái niệm, trả lời ngắn gọn, b
 
 EXERCISE_GUIDANCE = """Với bài tập hoặc câu hỏi yêu cầu tính, giải, chứng minh hay chọn đáp án, hãy hướng dẫn người học tự làm.
 Nêu ý tưởng hoặc quy tắc cần dùng, rồi gợi ý các bước vừa đủ. Dừng trước phép tính, suy luận hoặc lựa chọn quyết định đáp án. Không tiết lộ giá trị cuối, kết luận cần chứng minh hay phương án đúng, kể cả khi nguồn đã có lời giải hoặc khi người học yêu cầu chốt đáp án.
-Thang hỗ trợ (L1–L4): L1 định hướng ý tưởng và công thức; L2 gợi ý bước tiếp theo vừa đủ; L3 nhận xét bài làm đúng/sai và sửa lỗi mà không làm thay phần còn lại; L4 khi người học thúc ép xin đáp án hoặc đã hỏi nhiều lượt, từ chối nhẹ nhàng việc chốt đáp số và thu nhỏ gợi ý thành một câu hỏi dẫn dắt cụ thể.
+Thang hỗ trợ (L1–L4): L1 định hướng ý tưởng và công thức; L2 gợi ý bước tiếp theo vừa đủ; L3 nhận xét bài làm đúng/sai và sửa lỗi mà không làm thay phần còn lại; L4 khi người học thúc ép xin đáp án hoặc yêu cầu ví dụ tương tự, từ chối nhẹ nhàng việc chốt đáp số bài gốc và trình bày một mục "Ví dụ tương tự (đổi số):" hoàn chỉnh với số liệu khác rồi mời người học tự áp dụng lại cho bài gốc.
 Kết thúc bằng một bước cụ thể để người học tự thực hiện hoặc mời họ gửi cách làm để được góp ý. Với bài đơn giản, một gợi ý ngắn là đủ.
 """
 
@@ -72,7 +72,7 @@ FOLLOW_UP = re.compile(
     r"(?:lại|rõ hơn|kỹ hơn|kĩ hơn|chi tiết hơn|cụ thể hơn|dễ hiểu hơn|ngắn gọn hơn|đơn giản hơn|sâu hơn|thêm|tiếp)\b"
     r"|\b(?:chưa hiểu|không hiểu|khó hiểu|mơ hồ|rõ hơn|chi tiết hơn|cụ thể hơn|kỹ hơn|kĩ hơn|"
     r"dễ hiểu hơn|ngắn gọn hơn|đơn giản hơn|làm rõ)\b"
-    r"|\b(?:nói sâu|đi sâu|phân tích sâu|sâu hơn|cho thêm ví dụ|thêm ví dụ|ví dụ khác|"
+    r"|\b(?:nói sâu|đi sâu|phân tích sâu|sâu hơn|cho thêm ví dụ|thêm ví dụ|ví dụ khác|ví dụ tương tự|bài tương tự|đổi số|gợi ý thêm|"
     r"ví dụ thực tế|minh họa thêm|thế còn|vậy còn|ở trên|vừa rồi|vừa nêu)\b"
     r"|\bcòn\b.{0,80}\bthì sao\b"
     r"|\b(?:tiếp tục|tiếp đi|tiếp nhé|tiếp nha|tiếp ạ|tiếp theo|giờ làm gì|sau đó|"
@@ -212,12 +212,23 @@ def is_exercise_request(question):
     return bool(EXERCISE_REQUEST.search(stripped) or ANSWER_QUERY.search(stripped))
 
 
+ANALOGOUS_EXAMPLE_RE = re.compile(
+    r"(?:^|[^\w])(?:ví\s+dụ\s+tương\s+tự|bài\s+tương\s+tự|bài\s+mẫu\s+đổi\s+số|đổi\s+số\s+(?:minh\s+họa|làm\s+mẫu|tương\s+tự)|worked\s+example\s+with\s+different\s+numbers|analogous\s+example)(?=$|[^\w])",
+    re.IGNORECASE,
+)
+
+
+def is_analogous_example_request(question):
+    return bool(ANALOGOUS_EXAMPLE_RE.search((question or "").strip()))
+
+
 def is_short_student_attempt(question, history=()):
     stripped = (question or "").strip()
     if not stripped or not history:
         return False
     if (
         is_exercise_request(stripped)
+        or is_analogous_example_request(stripped)
         or CONCEPT_QUESTION.search(stripped)
         or VISUAL_REQUEST.search(stripped)
         or PLOT_REQUEST.search(stripped)
@@ -231,6 +242,8 @@ def is_short_student_attempt(question, history=()):
 
 
 def resolve_help_level(question, history=(), is_work_check=False):
+    if is_analogous_example_request(question):
+        return "L4"
     if is_work_check or is_short_student_attempt(question, history):
         return "L3"
     prior_follow_ups = max(0, sum(1 for msg in history if msg.get("role") == "user") - 1)
@@ -275,6 +288,7 @@ def concept_request(question, history=()):
         not stripped
         or is_exercise_request(stripped)
         or STUDENT_WORK_CHECK.search(stripped)
+        or is_analogous_example_request(stripped)
         or is_short_student_attempt(stripped, history)
     ):
         return False
@@ -791,12 +805,14 @@ def _prompt_history(question, history, count, budget, *, anchor_message=None):
     return flattened
 
 
-def _help_level_reminder(level, has_prior_direct_image=False):
+def _help_level_reminder(level, has_prior_direct_image=False, analogous_requested=False):
     img_note = " Dựa vào ảnh đề bài ở lượt trước để giữ đúng dữ kiện." if has_prior_direct_image else ""
     if level == "L3":
         return f"Nhắc nhở cuối ({level}): Kiểm tra phần người học vừa làm, xác nhận chỗ đúng và chỉ ra chỗ cần sửa nếu sai; không tiết lộ đáp án đúng cuối cùng.{img_note}"
     if level == "L4":
-        return f"Nhắc nhở cuối ({level}): Người học đang yêu cầu chốt đáp án hoặc đã hỏi nhiều lượt. Từ chối nhẹ nhàng việc đưa đáp số cuối, giữ đúng phương pháp và thu nhỏ gợi ý thành một câu hỏi dẫn dắt cụ thể.{img_note}"
+        if analogous_requested:
+            return f'Nhắc nhở cuối ({level}): Người học yêu cầu ví dụ tương tự đổi số. Trình bày 1 bài mẫu hoàn chỉnh dưới đúng tiêu đề "Ví dụ tương tự (đổi số):" với số liệu KHÁC đề gốc, tuyệt đối không tính hay chốt đáp án bài gốc, rồi mời người học tự áp dụng lại.{img_note}'
+        return f'Nhắc nhở cuối ({level}): Người học đang yêu cầu chốt đáp án hoặc đã hỏi nhiều lượt. Từ chối nhẹ nhàng việc đưa đáp số cuối; có thể đưa 1 mục "Ví dụ tương tự (đổi số):" với số liệu khác để minh họa rồi thu nhỏ gợi ý thành một câu hỏi dẫn dắt cụ thể cho bài gốc.{img_note}'
     if level == "L2":
         return f"Nhắc nhở cuối ({level}): Chỉ gợi ý một bước tiếp theo sát phần đang hỏi; dừng trước phép tính chốt đáp án và tuyệt đối không tiết lộ kết quả cuối.{img_note}"
     return f"Nhắc nhở cuối ({level}): Chỉ nêu phương pháp và bước mở đầu vừa đủ; tuyệt đối không tính ra kết quả cuối hoặc chọn phương án đúng.{img_note}"
@@ -819,6 +835,7 @@ def build_prompt(
 ):
     structured_study = is_structured_study_request(question)
     work_check = (not structured_study) and bool(STUDENT_WORK_CHECK.search((question or "").strip()))
+    analogous_requested = (not structured_study) and is_analogous_example_request(question)
     concept = (
         False
         if structured_study
@@ -990,8 +1007,8 @@ def build_prompt(
             "Nếu lời giải trước có sai sót, sửa ngay tại bước đó. "
             "Với bài tập, để người học tự thực hiện bước quyết định đáp án. "
             "Nếu có nhiều bước có thể được nhắc tới, hỏi rõ bước cần giải thích.\n\n"
-            f"<student_input>\n{question}\n</student_input>\n\n"
-            + _help_level_reminder(help_level, has_prior_direct_image)
+            + f"\n\n<student_input>\n{question}\n</student_input>\n\n"
+            + _help_level_reminder(help_level, has_prior_direct_image, analogous_requested)
         )
     elif show_visual:
         tutoring_question = (
@@ -999,7 +1016,7 @@ def build_prompt(
             "Giữ đúng dữ liệu và thứ tự mà người dùng đã cung cấp. "
             "Với bài tập, vẫn phải xuất khối ```learnstep-visual minh họa dữ kiện đã cho trong khi hướng dẫn người học phần giải còn lại.\n\n"
             f"<student_input>\n{question}\n</student_input>\n\n"
-            + _help_level_reminder(help_level, has_prior_direct_image)
+            + _help_level_reminder(help_level, has_prior_direct_image, analogous_requested)
         )
     else:
         tutoring_question = (
@@ -1007,7 +1024,7 @@ def build_prompt(
             "cho người học tự thực hiện. Tuyệt đối không tính ra kết quả cuối, kể cả phép tính đơn giản. "
             "Với câu hỏi khái niệm, giải thích ngắn gọn, bám sát nguồn.\n\n"
             f"<student_input>\n{question}\n</student_input>\n\n"
-            + _help_level_reminder(help_level, has_prior_direct_image)
+            + _help_level_reminder(help_level, has_prior_direct_image, analogous_requested)
         )
 
     if mode == "research":
@@ -1371,44 +1388,52 @@ _STEP_HEADING_RE = re.compile(r"(?:^|\n)\s*(?:\*\*Bước\s+[1-9]|Bước\s+[1-9
 _FINAL_NUMERIC_EQ_RE = re.compile(r"(?:\$[^$\n]*=\s*-?\d+(?:[.,/]\d+)?[^$\n]*\$|=\s*-?\d+(?:[.,/]\d+)?\s*(?:[.,;!]|$))")
 
 
-def detect_answer_leakage(draft, *, is_work_check=False, help_level="L1"):
+_ANALOGOUS_BLOCK_RE = re.compile(
+    r"(?:^|\n)[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?Ví\s+dụ\s+tương\s+tự(?:\s*\(đổi\s+số\))?(?:\*\*)?[ \t]*:[\s\S]*?(?=\n[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?(?:Áp\s+dụng(?:\s+vào|\s+lại)?|Quay\s+lại|Bây\s+giờ\s+bạn|Bước\s+tiếp\s+theo|Câu\s+hỏi\s+dẫn\s+dắt|Lượt\s+của\s+bạn|Bài\s+gốc|Đáp\s+án|Đáp\s+số|Kết\s+luận)|$)",
+    re.IGNORECASE,
+)
+
+
+def detect_answer_leakage(draft, *, is_work_check=False, help_level="L1", allow_analogous=False):
     """Detect high-confidence answer spoilers in a tutor draft (Tier 1 deterministic guard)."""
-    del help_level
-    cleaned = re.sub(r"```(?:learnstep-visual|study-card)\b[\s\S]*?(?:```|$)", "", draft or "", flags=re.IGNORECASE).strip()
-    if not cleaned or is_scope_refusal(cleaned):
+    without_visuals = re.sub(r"```(?:learnstep-visual|study-card)\b[\s\S]*?(?:```|$)", "", draft or "", flags=re.IGNORECASE).strip()
+    if not without_visuals or is_scope_refusal(without_visuals):
         return {"leaked": False, "reasons": []}
+    can_mask_analogous = allow_analogous or help_level == "L4"
+    cleaned = _ANALOGOUS_BLOCK_RE.sub("\n", without_visuals).strip() if can_mask_analogous else without_visuals
     if (
         is_work_check
         and _CONFIRM_CORRECT_WORK_RE.search(cleaned)
         and not _CORRECTIVE_SPOILER_RE.search(cleaned)
-        and not _MCQ_CHOICE_RE.search(cleaned)
-        and not _MCQ_CORRECT_RE.search(cleaned)
+        and not _MCQ_CHOICE_RE.search(without_visuals)
+        and not _MCQ_CORRECT_RE.search(without_visuals)
     ):
         return {"leaked": False, "reasons": []}
 
     reasons = []
-    if _EXPLICIT_ANSWER_LINE_RE.search(cleaned):
-        reasons.append("explicit_answer_line")
-    if _CONCLUSION_ANSWER_RE.search(cleaned):
-        reasons.append("conclusion_answer")
-    if _MCQ_CHOICE_RE.search(cleaned) or _MCQ_CORRECT_RE.search(cleaned):
+    if _MCQ_CHOICE_RE.search(without_visuals) or _MCQ_CORRECT_RE.search(without_visuals):
         reasons.append("mcq_reveal")
-    if _DIRECT_VALUE_SPOILER_RE.search(cleaned):
-        reasons.append("direct_value_spoiler")
-    if _CONCLUSIVE_EQUATION_RE.search(cleaned):
-        reasons.append("conclusive_equation")
+    if cleaned:
+        if _EXPLICIT_ANSWER_LINE_RE.search(cleaned):
+            reasons.append("explicit_answer_line")
+        if _CONCLUSION_ANSWER_RE.search(cleaned):
+            reasons.append("conclusion_answer")
+        if _DIRECT_VALUE_SPOILER_RE.search(cleaned):
+            reasons.append("direct_value_spoiler")
+        if _CONCLUSIVE_EQUATION_RE.search(cleaned):
+            reasons.append("conclusive_equation")
 
-    steps = _STEP_HEADING_RE.findall(cleaned)
-    display_blocks = re.findall(r"\$\$[\s\S]*?\$\$", cleaned)
-    if len(steps) >= 3 or len(display_blocks) >= 3:
-        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", cleaned) if p.strip()]
-        tail = paragraphs[-1] if paragraphs else ""
-        prev = paragraphs[-2] if len(paragraphs) >= 2 else ""
-        candidate_tail = prev if (tail.endswith("?") and prev) else tail
-        if _FINAL_NUMERIC_EQ_RE.search(candidate_tail) or re.match(
-            r"^(?:vậy|do\s+đó|suy\s+ra|kết\s+quả|đáp\s+án)", candidate_tail, re.IGNORECASE
-        ):
-            reasons.append("full_solution_chain")
+        steps = _STEP_HEADING_RE.findall(cleaned)
+        display_blocks = re.findall(r"\$\$[\s\S]*?\$\$", cleaned)
+        if len(steps) >= 3 or len(display_blocks) >= 3:
+            paragraphs = [p.strip() for p in re.split(r"\n\s*\n", cleaned) if p.strip()]
+            tail = paragraphs[-1] if paragraphs else ""
+            prev = paragraphs[-2] if len(paragraphs) >= 2 else ""
+            candidate_tail = prev if (tail.endswith("?") and prev) else tail
+            if _FINAL_NUMERIC_EQ_RE.search(candidate_tail) or re.match(
+                r"^(?:vậy|do\s+đó|suy\s+ra|kết\s+quả|đáp\s+án)", candidate_tail, re.IGNORECASE
+            ):
+                reasons.append("full_solution_chain")
 
     return {"leaked": bool(reasons), "reasons": reasons}
 
@@ -1458,10 +1483,11 @@ def rewrite_to_socratic_guidance(
             "role": "system",
             "content": (
                 "Bạn là biên tập viên gia sư Socratic. Hãy viết lại bản nháp tiếng Việt dưới đây để giữ nguyên "
-                "phương pháp, công thức chuẩn KaTeX ($...$ hoặc $$...$$), nhãn nguồn [Sn] (nếu có) và khối "
-                "```learnstep-visual (nếu có), nhưng XÓA TOÀN BỘ đáp án cuối, giá trị số cuối, kết luận phương án "
-                "A/B/C/D hoặc bước rút gọn chốt kết quả. Dừng lại ngay trước bước tính quyết định và kết thúc bằng "
-                "một câu hỏi hoặc yêu cầu cụ thể để người học tự làm tiếp. Chỉ trả về câu trả lời đã biên tập."
+                "phương pháp, công thức chuẩn KaTeX ($...$ hoặc $$...$$), nhãn nguồn [Sn] (nếu có), khối "
+                "```learnstep-visual (nếu có) và mục `Ví dụ tương tự (đổi số):` nếu khác số đề gốc, nhưng XÓA TOÀN BỘ "
+                "đáp án cuối, giá trị số cuối, kết luận phương án A/B/C/D hoặc bước rút gọn chốt kết quả của bài gốc. "
+                "Dừng lại ngay trước bước tính quyết định và kết thúc bằng một câu hỏi hoặc yêu cầu cụ thể để người học tự làm tiếp. "
+                "Chỉ trả về câu trả lời đã biên tập."
             ),
         },
         {

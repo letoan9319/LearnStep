@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cardOcclusionSchema, type CardOcclusion } from "./cloze-cards";
 import { uuid } from "./validation";
 
 export type StudyCard = {
@@ -10,6 +11,8 @@ export type StudyCard = {
   due_on: string;
   reviews: number;
   lapses: number;
+  high_confidence_lapses?: number;
+  occlusion?: CardOcclusion | null;
   difficulty?: number;
   stability?: number;
   last_interval_days?: number;
@@ -21,16 +24,23 @@ export type Grade = "again" | "hard" | "good";
 export type ForecastDay = { date: string; due: number };
 
 export const CARD_COLUMNS =
-  "id,plan_id,front,back,box,due_on,reviews,lapses,difficulty,stability,last_interval_days,last_reviewed_at,created_at";
+  "id,plan_id,front,back,box,due_on,reviews,lapses,high_confidence_lapses,occlusion,difficulty,stability,last_interval_days,last_reviewed_at,created_at";
 export const MAX_CARDS_PER_PLAN = 500;
 
-const cardText = { front: z.string().trim().min(1).max(500), back: z.string().trim().min(1).max(1000) };
+const cardText = {
+  front: z.string().trim().min(1).max(500),
+  back: z.string().trim().min(1).max(1000),
+  occlusion: cardOcclusionSchema.nullable().optional(),
+};
 export const addCardsSchema = z.object({
   plan: uuid,
   cards: z.array(z.object({ id: uuid, ...cardText }).strict()).min(1).max(50),
 }).strict();
 export const editCardSchema = z.object(cardText).strict();
-export const reviewSchema = z.object({ grade: z.enum(["again", "hard", "good"]) }).strict();
+export const reviewSchema = z.object({
+  grade: z.enum(["again", "hard", "good"]),
+  confident: z.boolean().optional(),
+}).strict();
 
 const intervals = [1, 3, 7, 16, 35];
 
@@ -63,6 +73,7 @@ export function nextFsrsReview(
   card: Pick<StudyCard, "box" | "reviews" | "difficulty" | "stability" | "last_reviewed_at">,
   grade: Grade,
   now = new Date(),
+  confident = false,
 ): { box: number; days: number; difficulty: number; stability: number } {
   const dPrev = Number.isFinite(card.difficulty) ? Number(card.difficulty) : 5.0;
   const sCurrent = Number.isFinite(card.stability) ? Number(card.stability) : 0;
@@ -107,6 +118,10 @@ export function nextFsrsReview(
       nextS = Math.max(Math.max(1.0, sPrev + 1.0), Math.min(365.0, round2(sPrev * Math.max(1.35, gain))));
       days = Math.max(1, Math.min(365, Math.round(nextS)));
     }
+  }
+
+  if (confident && grade === "again") {
+    nextD = clamp(nextD + 0.3, 1, 10);
   }
 
   nextD = round2(nextD);

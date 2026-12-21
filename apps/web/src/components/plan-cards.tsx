@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { CardOcclusion } from "@/core/cloze-cards";
 import type { GeneratedCard } from "@/core/self-study-ai";
 import {
   cardStage, forecastCards7Days, gradeLabels, intervalLabel, MAX_CARDS_PER_PLAN, memoryStrengthLabel,
@@ -11,6 +12,7 @@ import { exportCardsToAnkiCsv, safeExportSlug, triggerTextDownload } from "@/cor
 import type { Subject } from "@/core/validation";
 import { AiCardGenerator } from "./ai-card-generator";
 import { FlashcardBoard, type FlashcardDraftEdit, type FlashcardItem } from "./flashcard-board";
+import { ImageOcclusionEditor } from "./image-occlusion-editor";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import styles from "./plan-cards.module.css";
@@ -59,6 +61,7 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
   const [manualOpen, setManualOpen] = useState(false);
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
+  const [manualOcclusion, setManualOcclusion] = useState<CardOcclusion | null>(null);
   const [drafts, setDrafts] = useState<DraftCard[]>([]);
   const [viewMode, setViewMode] = useState<DeckView>("all");
   const [boardIndex, setBoardIndex] = useState(0);
@@ -107,7 +110,12 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
     setError("");
     setNotice("");
     try {
-      const card = { id: crypto.randomUUID(), front: front.trim(), back: back.trim() };
+      const card = {
+        id: crypto.randomUUID(),
+        front: front.trim(),
+        back: back.trim(),
+        ...(manualOcclusion && manualOcclusion.masks.length > 0 ? { occlusion: manualOcclusion } : {}),
+      };
       await call("cards", "POST", { plan: planId, cards: [card] });
       const created: StudyCard = {
         ...card, plan_id: planId, box: 0, due_on: today, reviews: 0, lapses: 0, last_reviewed_at: null,
@@ -117,6 +125,7 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
       setCards(current => [...current, created]);
       setFront("");
       setBack("");
+      setManualOcclusion(null);
       setManualOpen(false);
       setViewMode("all");
       setBoardIndex(nextIndex);
@@ -261,6 +270,7 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
     id: card.id,
     front: card.front,
     back: card.back,
+    occlusion: card.occlusion ?? null,
     badge: cardStage(card.box),
     badgeTone: card.box === 0 ? "new" : card.box >= 3 ? "learned" : "learning",
     meta: `${dateLabel(card.due_on, today)} · ${memoryStrengthLabel(card.stability, card.box)}${card.reviews ? ` · Đã ôn ${card.reviews} lần` : ""}`,
@@ -389,10 +399,18 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
       <div className={styles.modalForm}>
         <div className={styles.addGrid}>
           <div className={styles.addColumn}>
-            <label>Mặt trước (câu hỏi)
-              <textarea value={front} maxLength={500} rows={4} placeholder="Ví dụ: Đạo hàm của $\sin x$ là gì?"
-                onChange={event => setFront(event.target.value)} />
-            </label>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <label htmlFor="manual-card-front" style={{ margin: 0 }}>Mặt trước (câu hỏi / điền khuyết)</label>
+              <button
+                type="button"
+                style={{ padding: "3px 8px", fontSize: 12 }}
+                onClick={() => setFront(current => `${current}${current && !current.endsWith(" ") ? " " : ""}{{từ khóa::gợi ý}}`)}
+              >
+                Chèn {"{{...}}"}
+              </button>
+            </div>
+            <textarea id="manual-card-front" value={front} maxLength={500} rows={4} placeholder="Ví dụ: Đạo hàm của $\sin x$ là {{\cos x::lượng giác}}"
+              onChange={event => setFront(event.target.value)} />
             {front.trim() && <div className={styles.previewBox}>
               <span className={styles.previewLabel}>Xem trước câu hỏi</span>
               <Markdown content={front} chatMath />
@@ -409,6 +427,12 @@ export function PlanCards({ planId, saved, reload, subject, documentIds, default
             </div>}
           </div>
         </div>
+        <ImageOcclusionEditor
+          documentIds={documentIds}
+          value={manualOcclusion}
+          onChange={setManualOcclusion}
+          disabled={busy}
+        />
         {error && <p className={styles.error} role="alert">{error}</p>}
       </div>
     </StudyModal>

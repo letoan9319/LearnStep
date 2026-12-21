@@ -1,0 +1,150 @@
+.wrap {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.ghost {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gallery {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.thumb {
+  display: grid;
+  gap: 4px;
+  width: 112px;
+  flex: 0 0 auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.thumb[aria-pressed="true"] {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+}
+
+.thumb img {
+  width: 100%;
+  height: 62px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.thumb span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editor {
+  display: grid;
+  gap: 8px;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  background: var(--surface);
+}
+
+.stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.mask {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--primary-edge);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 78%, #0f172a 22%);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.previewMask {
+  position: absolute;
+  border: 1.5px dashed var(--primary-edge);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+  pointer-events: none;
+}
+
+.maskList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.maskChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.maskChip button {
+  padding: 1px 6px;
+  border: 1px solid var(--danger-line);
+  border-radius: 6px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 11px;
+  cursor: pointer;
+}

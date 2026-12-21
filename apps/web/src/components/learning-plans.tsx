@@ -1737,6 +1737,24 @@ export function LearningPlans({
                           <Markdown content={item.text} chatMath />
                         </div>
                       </details>
+                      {item.text.trim() && (
+                        <div className={styles.actions}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAiNotesOpen(false);
+                              onAsk(
+                                readyPlanDocuments,
+                                content.topic,
+                                content.subject,
+                                buildNoteTutorPrompt(item.text, content.topic, subjects[content.subject], readyPlanDocuments.length > 0),
+                              );
+                            }}
+                          >
+                            Tự kiểm tra 30s về ghi chú này
+                          </button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

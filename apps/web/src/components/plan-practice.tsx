@@ -4,17 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import type { QuizItem } from "@/core/course";
 import {
   cardsFromMistakes,
+  CONFIDENCE_LEVELS,
+  confidenceLabels,
   parseQuiz,
   practiceScore,
   quizPrompt,
   STUDY_DIFFICULTIES,
   studyDifficultyLabels,
+  type ConfidenceLevel,
   type PracticeAttempt,
   type PracticeItem,
   type StudyDifficulty,
 } from "@/core/self-study-ai";
 import { subjects, type Subject } from "@/core/validation";
 import { ExamNavigator } from "./exam-navigator";
+import { InterleavedPracticeModal } from "./interleaved-practice-modal";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
@@ -49,6 +53,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   const [count, setCount] = useState(5);
   const [difficulty, setDifficulty] = useState<StudyDifficulty>("medium");
   const [configOpen, setConfigOpen] = useState(false);
+  const [interleavedOpen, setInterleavedOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [reviewAttempt, setReviewAttempt] = useState<PracticeAttempt | null>(null);
   const [running, setRunning] = useState<{
@@ -57,6 +62,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   const [now, setNow] = useState(() => Date.now());
   const [quiz, setQuiz] = useState<{ scope: string; items: QuizItem[] } | null>(null);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const [confidences, setConfidences] = useState<(ConfidenceLevel | null)[]>([]);
   const [flagged, setFlagged] = useState<number[]>([]);
   const [timerMinutes, setTimerMinutes] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
@@ -126,6 +132,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
       if (!items.length) throw new Error("Chưa tạo được câu hỏi đúng định dạng. Hãy thử lại hoặc thu hẹp phạm vi.");
       setQuiz({ scope: scope.trim(), items });
       setAnswers(items.map(() => null));
+      setConfidences(items.map(() => null));
       setFlagged([]);
       setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : null);
       setResult(null);
@@ -156,11 +163,13 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     if (!items.length) {
       setQuiz(null);
       setAnswers([]);
+      setConfidences([]);
       setQuizOpen(false);
       return;
     }
     setQuiz({ ...quiz, items });
     setAnswers(current => current.filter((_, i) => i !== index));
+    setConfidences(current => current.filter((_, i) => i !== index));
     setFlagged(current => current.filter(i => i !== index).map(i => (i > index ? i - 1 : i)));
   }
 
@@ -171,7 +180,11 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
     setBusy(true);
     setMessage(null);
     try {
-      const items: PracticeItem[] = quiz.items.map((item, index) => ({ ...item, answer: answers[index] }));
+      const items: PracticeItem[] = quiz.items.map((item, index) => ({
+        ...item,
+        answer: answers[index],
+        ...(confidences[index] ? { confidence: confidences[index] } : {}),
+      }));
       const attempt = await call<PracticeAttempt>("practice", "POST", {
         id: crypto.randomUUID(),
         plan: planId,
@@ -182,6 +195,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
       setHistory(current => [attempt, ...current.filter(item => item.id !== attempt.id)].slice(0, 20));
       setQuiz(null);
       setAnswers([]);
+      setConfidences([]);
       setQuizOpen(false);
       setReviewAttempt(attempt);
     } catch (reason) {
@@ -241,6 +255,13 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
             Xem kết quả vừa nộp
           </button>
         )}
+        <button
+          type="button"
+          disabled={Boolean(running) || busy}
+          onClick={() => { setMessage(null); setInterleavedOpen(true); }}
+        >
+          Ôn trộn liên chương
+        </button>
         <button
           type="button"
           className={styles.primary}
@@ -400,6 +421,24 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
                   <span>{letter(optionIndex)}.</span> <Markdown content={option} chatMath />
                 </label>
               ))}
+              {answers[index] !== null && (
+                <div className={styles.actions} role="group" aria-label={`Mức tự tin câu ${index + 1}`}>
+                  <span className={styles.meta}>Tự tin:</span>
+                  {CONFIDENCE_LEVELS.map(level => (
+                    <button
+                      key={level}
+                      type="button"
+                      className={styles.quiet}
+                      aria-pressed={confidences[index] === level}
+                      onClick={() => setConfidences(current =>
+                        current.map((value, i) => (i === index ? (value === level ? null : level) : value)),
+                      )}
+                    >
+                      {confidenceLabels[level]}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className={styles.actions}>
                 <button
                   type="button"
@@ -451,6 +490,19 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
         </div>
       )}
     </StudyModal>
+
+    <InterleavedPracticeModal
+      open={interleavedOpen}
+      onClose={() => setInterleavedOpen(false)}
+      planId={planId}
+      subject={subject}
+      onSubmitted={attempt => {
+        setHistory(current => [attempt, ...current.filter(item => item.id !== attempt.id)].slice(0, 20));
+        setResult(attempt);
+      }}
+      onCardsAdded={onCardsAdded}
+      onQuotaChanged={onQuotaChanged}
+    />
   </section>;
 }
 
@@ -461,7 +513,9 @@ function AttemptReview({ attempt }: { attempt: PracticeAttempt }) {
       return <li key={index} data-right={right}>
         <Markdown content={item.question} chatMath />
         <p className={styles.meta}>
-          {item.answer === null ? "Chưa trả lời" : `Bạn chọn ${letter(item.answer)}`} · Đáp án đúng: {letter(item.correct)}{right ? " · Đúng" : " · Chưa đúng"}
+          {item.answer === null ? "Chưa trả lời" : `Bạn chọn ${letter(item.answer)}`} · Đáp án đúng: {letter(item.correct)}
+          {item.confidence ? ` · Tự tin: ${confidenceLabels[item.confidence]}` : ""}
+          {right ? " · Đúng" : item.confidence === "high" ? " · Lỗi tự tin cao" : " · Chưa đúng"}
         </p>
         <div>
           <strong>Đáp án đúng: {letter(item.correct)}.</strong>{" "}

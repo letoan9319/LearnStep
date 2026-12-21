@@ -16,6 +16,20 @@ export function MindMapViewer({
     Object.fromEntries(data.branches.map((branch) => [branch.id, true])),
   );
   const [selected, setSelected] = useState<MindMapNode | null>(data.branches[0] ?? null);
+  const [checks, setChecks] = useState<Record<string, "got_it" | "fuzzy">>({});
+
+  function setBranchCheck(id: string, value: "got_it" | "fuzzy") {
+    setChecks((current) => {
+      if (current[id] === value) {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      }
+      return { ...current, [id]: value };
+    });
+  }
+
+  const fuzzyBranches = data.branches.filter((branch) => checks[branch.id] === "fuzzy");
 
   function setAll(open: boolean) {
     setExpanded(Object.fromEntries(data.branches.map((branch) => [branch.id, open])));
@@ -45,6 +59,21 @@ export function MindMapViewer({
             <Markdown content={data.summary} chatMath />
           </div>
         )}
+        {fuzzyBranches.length > 0 && onAskNode && (
+          <div className={styles.controls} style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              className={styles.askButton}
+              onClick={() =>
+                onAskNode(
+                  `Mình vừa tự kiểm tra nhanh sơ đồ tư duy "${data.root}" và còn mơ hồ ở các nhánh: ${fuzzyBranches.map((b) => b.label).join(", ")}. Hãy giúp mình củng cố từng ý ngắn gọn và đặt 1 câu hỏi kiểm tra 30 giây.`,
+                )
+              }
+            >
+              Hỏi trợ giảng {fuzzyBranches.length} nhánh còn mơ hồ
+            </button>
+          </div>
+        )}
       </div>
 
       <div className={styles.tree}>
@@ -65,6 +94,24 @@ export function MindMapViewer({
                 >
                   <Markdown content={branch.label} chatMath />
                 </button>
+                <div className={styles.controls} role="group" aria-label={`Tự kiểm tra nhanh nhánh ${branch.label}`}>
+                  <button
+                    type="button"
+                    className={styles.controlButton}
+                    aria-pressed={checks[branch.id] === "got_it"}
+                    onClick={() => setBranchCheck(branch.id, "got_it")}
+                  >
+                    Đã nắm
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.controlButton}
+                    aria-pressed={checks[branch.id] === "fuzzy"}
+                    onClick={() => setBranchCheck(branch.id, "fuzzy")}
+                  >
+                    Còn mơ hồ
+                  </button>
+                </div>
                 {branch.children.length > 0 && (
                   <button
                     type="button"

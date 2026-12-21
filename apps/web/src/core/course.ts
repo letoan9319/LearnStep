@@ -335,6 +335,7 @@ export function pickCourseExamDistribution(rng: () => number = Math.random): Cou
 export const courseQuizSessionSubmitSchema = z.object({
   sessionId: uuid,
   answers: z.array(z.number().int().min(0).max(3)).length(COURSE_EXAM_COUNT),
+  confidences: z.array(z.enum(["low", "medium", "high"]).nullable()).length(COURSE_EXAM_COUNT).optional(),
 }).strict();
 
 export function courseExamPrompt(

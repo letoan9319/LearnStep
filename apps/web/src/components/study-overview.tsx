@@ -4,9 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import type { AiQuota, Conversation, StudyDocument, StudyStreak } from "@/core/types";
+import type { LearningInsights } from "@/core/learning-insights";
 import { normalizeSearch } from "@/core/document-catalog";
 import { subjects, statuses } from "@/core/validation";
 import { AiQuotaBar } from "./ai-quota-bar";
+import { ExamCountdownPanel } from "./exam-countdown-panel";
 import { LearningInsightsPanel } from "./learning-insights-panel";
 import { StudyStreakCard } from "./study-streak";
 import { SelectField } from "./select-field";
@@ -22,11 +24,12 @@ const subjectOptions = [
 ];
 
 export function StudyOverview({ username, documents, conversations, streak, streakError, quota = null, quotaError = "", loading, unavailable,
-  onNewConversation, onLibrary, onPersonalLibrary, onHistory, onPlans, onConversation, dueCards = null, onReview, onAskMistake }: {
+  onNewConversation, onLibrary, onPersonalLibrary, onHistory, onPlans, onConversation, dueCards = null, onReview, onAskMistake, onStreakAction }: {
   /** Study cards due today across self-study plans; null while unknown. */
   dueCards?: number | null;
   onReview?: () => void;
   onAskMistake?: (prompt: string, subject: keyof typeof subjects) => void;
+  onStreakAction?: (action: "freeze" | "recover") => Promise<void> | void;
   username: string;
   documents: StudyDocument[];
   conversations: Conversation[];
@@ -45,6 +48,7 @@ export function StudyOverview({ username, documents, conversations, streak, stre
 }) {
   const [query, setQuery] = useState("");
   const [subject, setSubject] = useState("all");
+  const [insights, setInsights] = useState<LearningInsights | null>(null);
   const term = normalizeSearch(query);
   const ready = documents.filter((document) => document.status === "ready").length;
   const subjectLabel = (key: string) => subjects[key as keyof typeof subjects] ?? key;
@@ -156,16 +160,17 @@ export function StudyOverview({ username, documents, conversations, streak, stre
                       </div>}
             </section>
           </div>
-          <LearningInsightsPanel onOpenPlans={onPlans} onAskMistake={onAskMistake} />
+          <LearningInsightsPanel onOpenPlans={onPlans} onAskMistake={onAskMistake} onDataLoaded={setInsights} />
         </div>
 
         <aside className={styles.sideColumn} aria-label="Tiến độ và kế hoạch">
           <div className={`${styles.panel} ${styles.activity}`}>
-            <StudyStreakCard data={streak} error={streakError} compact summaryIllustration={
+            <StudyStreakCard data={streak} error={streakError} onStreakAction={onStreakAction} compact summaryIllustration={
               <Image className={`${styles.illustration} ${styles.calendar}`}
                 src="/illustrations/study-calendar.webp" alt="" width={160} height={115} unoptimized />
             } />
           </div>
+          <ExamCountdownPanel dueCards={dueCards ?? 0} insights={insights} onOpenPlans={onPlans} onReview={onReview} />
           <AiQuotaBar variant="card" quota={quota} loading={loading} error={quotaError} />
           <section className={`${styles.panel} ${styles.plan}`} aria-labelledby="overview-plan">
             <h2 id="overview-plan">Kế hoạch học tập</h2>

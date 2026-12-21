@@ -11,6 +11,7 @@ import {
   type MistakeEntry,
   type MistakePattern,
 } from "@/core/learning-insights";
+import { confidenceLabels } from "@/core/self-study-ai";
 import { subjects, type Subject } from "@/core/validation";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
@@ -28,9 +29,11 @@ const formatTime = new Intl.DateTimeFormat("vi-VN", {
 export function LearningInsightsPanel({
   onOpenPlans,
   onAskMistake,
+  onDataLoaded,
 }: {
   onOpenPlans: () => void;
   onAskMistake?: (prompt: string, subject: Subject) => void;
+  onDataLoaded?: (data: LearningInsights) => void;
 }) {
   const [data, setData] = useState<LearningInsights | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,7 +41,7 @@ export function LearningInsightsPanel({
   const [activeSubject, setActiveSubject] = useState<Subject>("calculus");
   const [modalOpen, setModalOpen] = useState(false);
   const [filterSubject, setFilterSubject] = useState<Subject | "all">("all");
-  const [filterSource, setFilterSource] = useState<"all" | "practice" | "course" | "cards">("all");
+  const [filterSource, setFilterSource] = useState<"all" | "practice" | "course" | "cards" | "high_conf">("all");
   const [patterns, setPatterns] = useState<MistakePattern[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
@@ -53,8 +56,10 @@ export function LearningInsightsPanel({
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || "Chưa tải được dữ liệu phân tích học tập.");
         if (active) {
-          setData(payload as LearningInsights);
+          const loaded = payload as LearningInsights;
+          setData(loaded);
           setError("");
+          onDataLoaded?.(loaded);
         }
       })
       .catch(reason => {
@@ -72,7 +77,9 @@ export function LearningInsightsPanel({
   const allMistakes = useMemo<MistakeEntry[]>(() => {
     if (!data) return [];
     return [...(data.practice_mistakes ?? []), ...(data.course_mistakes ?? [])].sort(
-      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+      (a, b) =>
+        (a.confidence === "high" ? 0 : 1) - (b.confidence === "high" ? 0 : 1)
+        || Date.parse(b.created_at) - Date.parse(a.created_at),
     );
   }, [data]);
 
@@ -90,13 +97,20 @@ export function LearningInsightsPanel({
     if (filterSource === "cards") return [];
     return allMistakes.filter(item => {
       if (filterSubject !== "all" && item.subject !== filterSubject) return false;
+      if (filterSource === "high_conf") return item.confidence === "high";
       if (filterSource !== "all" && item.source !== filterSource) return false;
       return true;
     });
   }, [allMistakes, filterSource, filterSubject]);
 
   const filteredWeakCards = useMemo(() => {
-    if (!data || (filterSource !== "all" && filterSource !== "cards")) return [];
+    if (!data) return [];
+    if (filterSource === "high_conf") {
+      return (data.weak_cards ?? []).filter(
+        card => (filterSubject === "all" || card.subject === filterSubject) && (card.high_confidence_lapses ?? 0) > 0,
+      );
+    }
+    if (filterSource !== "all" && filterSource !== "cards") return [];
     return (data.weak_cards ?? []).filter(card => filterSubject === "all" || card.subject === filterSubject);
   }, [data, filterSource, filterSubject]);
 
@@ -210,6 +224,13 @@ export function LearningInsightsPanel({
                 <strong>Dự báo ôn thẻ 7 ngày tới (FSRS)</strong>
                 <span className={styles.meta}>
                   {data.card_totals.total} thẻ · Độ bền TB {data.card_totals.avg_stability} ngày
+                  {data.calibration && data.calibration.total_rated > 0
+                    ? ` · Tự tin chuẩn: ${
+                        data.calibration.high_conf_total > 0
+                          ? `${Math.round((100 * data.calibration.high_conf_right) / data.calibration.high_conf_total)}% (${data.calibration.high_conf_wrong} lỗi tự tin cao)`
+                          : `${data.calibration.total_rated} câu đã đánh giá`
+                      }`
+                    : ""}
                 </span>
               </div>
               <div className={styles.forecastGrid}>
@@ -279,9 +300,10 @@ export function LearningInsightsPanel({
               Nguồn lỗi
               <select
                 value={filterSource}
-                onChange={event => setFilterSource(event.target.value as "all" | "practice" | "course" | "cards")}
+                onChange={event => setFilterSource(event.target.value as "all" | "practice" | "course" | "cards" | "high_conf")}
               >
                 <option value="all">Tất cả nguồn</option>
+                <option value="high_conf">Lỗi tự tin cao (ưu tiên)</option>
                 <option value="practice">Luyện tập tự học</option>
                 <option value="course">Thi 20 câu tiến trình</option>
                 <option value="cards">Thẻ ghi nhớ hay quên</option>
@@ -315,6 +337,11 @@ export function LearningInsightsPanel({
                   <div className={styles.mistakeHead}>
                     <span className={styles.sourceBadge}>
                       {entry.source === "course" ? "Thi 20 câu" : "Luyện tập"} · {subjects[entry.subject] ?? entry.subject}
+                      {entry.confidence === "high"
+                        ? " · Lỗi tự tin cao"
+                        : entry.confidence
+                          ? ` · ${confidenceLabels[entry.confidence]}`
+                          : ""}
                     </span>
                     <span className={styles.meta}>{formatTime.format(new Date(entry.created_at))}</span>
                   </div>
@@ -358,6 +385,7 @@ export function LearningInsightsPanel({
                     <div className={styles.mistakeHead}>
                       <span className={styles.sourceBadge}>
                         Thẻ FSRS · {subjects[card.subject] ?? card.subject} · Quên {card.lapses} lần
+                        {(card.high_confidence_lapses ?? 0) > 0 ? ` · ${card.high_confidence_lapses} lần tự tin cao` : ""}
                       </span>
                       <span className={styles.meta}>
                         Độ khó {card.difficulty}/10 · Độ bền ~{card.stability} ngày

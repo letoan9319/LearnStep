@@ -1741,4 +1741,60 @@ describe("API authorization and asynchronous boundaries", () => {
     }))).status).toBe(200);
     expect(mocks.rpc).toHaveBeenLastCalledWith("app_delete_group_resource", { p_resource: resId });
   });
+
+  it("supports Wave A+B4 behavioral endpoints: confident review, quiz confidences, streak freeze/recover, document figures, and exam targets", async () => {
+    const docId = "418b12a1-0c59-45a3-bd28-5304d98b92e9";
+    const examId = "518b12a1-0c59-45a3-bd28-5304d98b92e9";
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id, box: 1, high_confidence_lapses: 1 }, error: null });
+    expect((await POST(request(`cards/${id}/review`, { grade: "again", confident: true }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_review_card", { p_card: id, p_grade: "again", p_confident: true });
+
+    const answers = Array.from({ length: 20 }, () => 0);
+    const confidences = Array.from({ length: 20 }, (_, i) => (i % 3 === 0 ? "high" : "low"));
+    mocks.rpc.mockResolvedValueOnce({ data: { session_id: id, score: 80, passed: true, results: [] }, error: null });
+    expect(
+      (await POST(request("course/lessons/calculus.c1.l1/quiz/submit", { sessionId: id, answers, confidences }))).status,
+    ).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_submit_course_quiz_session", {
+      p_session: id,
+      p_answers: answers,
+      p_confidences: confidences,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { current: 5, freezes_available: 0 }, error: null });
+    expect((await POST(request("streak/freeze", {}))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_apply_streak_freeze");
+
+    mocks.rpc.mockResolvedValueOnce({ data: { current: 5, can_recover_today: false }, error: null });
+    expect((await POST(request("streak/recover", {}))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_recover_streak");
+
+    mocks.rpc.mockResolvedValueOnce({ data: [{ id: docId, url: `/api/documents/${docId}/figures/${id}` }], error: null });
+    expect((await GET(request(`documents/figures?ids=${docId}`))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_document_figures", { p_document_ids: [docId] });
+
+    mocks.rpc.mockResolvedValueOnce({ data: [{ id: examId, title: "Thi giữa kỳ" }], error: null });
+    expect((await GET(request("exams"))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_list_exam_targets");
+
+    mocks.rpc.mockResolvedValueOnce({ data: { id: examId, title: "Thi giữa kỳ" }, error: null });
+    expect(
+      (await POST(request("exams", { subject: "calculus", title: "Thi giữa kỳ", examDate: "2026-12-30", dailyMinutes: 35 }))).status,
+    ).toBe(201);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_upsert_exam_target", {
+      p_id: null,
+      p_subject: "calculus",
+      p_title: "Thi giữa kỳ",
+      p_exam_date: "2026-12-30",
+      p_daily_minutes: 35,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({ data: { deleted: true }, error: null });
+    expect((await DELETE(new NextRequest(`http://localhost:3000/api/exams/${examId}`, {
+      method: "DELETE",
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+    }))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenLastCalledWith("app_delete_exam_target", { p_id: examId });
+  });
 });

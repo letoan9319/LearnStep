@@ -250,6 +250,37 @@ export function quizPrompt(
   ].join("\n");
 }
 
+export function interleavedQuizPrompt(
+  subject: Subject,
+  chapters: readonly string[],
+  count = 12,
+  difficulty: StudyDifficulty = "medium",
+) {
+  const safeCount = Math.max(4, Math.min(20, Math.round(count)));
+  const cleanChapters = chapters
+    .map((ch) => ch.replace(/\s+/g, " ").trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 8);
+  const chapterList = cleanChapters.length > 0 ? cleanChapters.join("; ") : subjects[subject];
+  const diffLabel = studyDifficultyLabels[difficulty];
+  return [
+    `Soạn ${safeCount} câu trắc nghiệm trộn liên chương (interleaving) về "${chapterList.slice(0, 180)}", môn ${subjects[subject]}, dựa trên giáo trình của môn.`,
+    `Mức độ: ${diffLabel}. ${DIFFICULTY_GUIDANCE[difficulty]}`,
+    "Trộn xen kẽ thứ tự các chương giữa từng câu liền kề (không gom theo cụm chương) để rèn năng lực phân biệt dạng bài và chọn đúng công thức.",
+    `Sinh trọn bộ đúng đủ ${safeCount} câu trong một lượt trả lời, mỗi câu có 4 phương án A-D, đúng một phương án đúng. Công thức viết bằng $...$ cân bằng.`,
+    "Chỉ viết các câu theo đúng mẫu, không thêm lời dẫn:",
+    "Câu 1: <nội dung>\nA. <phương án>\nB. <phương án>\nC. <phương án>\nD. <phương án>\nĐáp án: <chữ cái>\nGiải thích: <một câu>",
+  ].join("\n");
+}
+
+export const CONFIDENCE_LEVELS = ["low", "medium", "high"] as const;
+export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
+export const confidenceLabels: Record<ConfidenceLevel, string> = {
+  low: "Đoán",
+  medium: "Khá chắc",
+  high: "Chắc chắn",
+};
+
 export type GeneratedCard = { front: string; back: string };
 
 /** Read "Thẻ N:" blocks with "Hỏi:" and "Đáp:" parts; reject incomplete cards or broken KaTeX formulas. */
@@ -293,7 +324,7 @@ export function parseQuiz(answer: string, limit = 20): QuizItem[] {
 }
 
 /** A practice question as stored after the learner answered it. */
-export type PracticeItem = QuizItem & { answer: number | null };
+export type PracticeItem = QuizItem & { answer: number | null; confidence?: ConfidenceLevel | null };
 export type PracticeAttempt = {
   id: string; plan_id: string; scope: string; total: number; correct: number; items: PracticeItem[]; created_at: string;
 };
@@ -308,6 +339,7 @@ export const practiceSchema = z.object({
     correct: z.number().int().min(0).max(4),
     explanation: z.string().max(1000).optional(),
     answer: z.number().int().min(0).max(4).nullable(),
+    confidence: z.enum(CONFIDENCE_LEVELS).nullable().optional(),
   }).strict().refine(item => item.correct < item.options.length && (item.answer === null || item.answer < item.options.length),
     "Đáp án không hợp lệ.")).min(1).max(20),
 }).strict();

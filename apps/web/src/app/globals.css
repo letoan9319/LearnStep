@@ -1273,6 +1273,33 @@ label {
   border-color: var(--green-strong-line);
   color: var(--primary-ink);
 }
+.streak-week .is-frozen .streak-date {
+  background: var(--info-soft);
+  border-color: var(--info-line);
+  color: var(--text);
+  border-style: dashed;
+}
+.streak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.streak-action-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--info-line);
+  border-radius: 8px;
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.streak-action-btn:hover {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
 .streak-week .is-today .streak-date {
   outline: 2px solid var(--primary-edge);
   outline-offset: 2px;

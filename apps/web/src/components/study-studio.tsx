@@ -291,6 +291,7 @@ export function StudyStudio({
     return false;
   });
   const [savingQuiz, setSavingQuiz] = useState(false);
+  const [videoSelfCheck, setVideoSelfCheck] = useState<"got_it" | "fuzzy" | null>(null);
 
   const tutorCancelled = useRef(false);
   const mounted = useRef(true);
@@ -385,6 +386,7 @@ export function StudyStudio({
     setViewerItem(item);
     setCardIndex(0);
     setCardFlipped(false);
+    setVideoSelfCheck(null);
     if (item.kind === "quiz") {
       const { items: quizItems, lastScore } = readQuizPayload(item.payload);
       if (lastScore && lastScore.answers.length === quizItems.length) {
@@ -1204,6 +1206,56 @@ export function StudyStudio({
                     Chủ đề: {viewerItem.topic}
                     {formatDuration(viewerItem.duration_seconds) ? ` · Thời lượng ${formatDuration(viewerItem.duration_seconds)}` : ""}
                   </p>
+                  <div
+                    role="region"
+                    aria-label="Tự kiểm tra nhanh 30 giây sau khi xem video"
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      marginTop: 10,
+                      padding: "10px 12px",
+                      border: "1px solid var(--line)",
+                      borderRadius: 12,
+                      background: "var(--surface-alt)",
+                    }}
+                  >
+                    <span style={{ fontSize: 13 }}>
+                      <strong>Tự kiểm tra 30 giây:</strong> Bạn đã nắm ý chính video này chưa?
+                    </span>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        aria-pressed={videoSelfCheck === "got_it"}
+                        onClick={() => setVideoSelfCheck("got_it")}
+                      >
+                        Đã hiểu rõ
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        aria-pressed={videoSelfCheck === "fuzzy"}
+                        onClick={() => {
+                          setVideoSelfCheck("fuzzy");
+                          if (onAskNode) {
+                            const itemSubject = viewerItem.subject && viewerItem.subject in subjects
+                              ? (viewerItem.subject as Subject)
+                              : "";
+                            onAskNode(
+                              `Mình vừa xem video "${viewerItem.title}" (${viewerItem.topic}) nhưng còn hơi mơ hồ. Hãy đặt cho mình 1 câu hỏi kiểm tra nhanh 30 giây kèm gợi ý tư duy (đừng đưa đáp án ngay).`,
+                              itemSubject,
+                            );
+                            setViewerItem(null);
+                          }
+                        }}
+                      >
+                        Còn mơ hồ · Hỏi trợ giảng
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 

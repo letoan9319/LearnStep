@@ -1248,6 +1248,26 @@ def test_pipeline_chat_loads_prior_direct_image_and_runs_socratic_rewrite(monkey
     assert "$x = 5$" not in completed_updates[0][0]
 
 
+def test_analogous_example_and_interleaved_quiz_prompt():
+    from study_worker.rag import detect_answer_leakage, is_analogous_example_request, resolve_help_level
+
+    assert is_analogous_example_request("Cho mình ví dụ tương tự đổi số")
+    assert resolve_help_level("Cho mình ví dụ tương tự đổi số", [{"role": "user", "content": "Giải 2x+4=10"}]) == "L4"
+    sample_ok = (
+        "Ví dụ tương tự (đổi số):\nGiải $3x + 3 = 15$.\nVậy $x = 4$.\n\n"
+        "Áp dụng vào bài của bạn: bạn hãy chuyển hằng số sang vế phải trước nhé?"
+    )
+    assert not detect_answer_leakage(sample_ok, help_level="L4", allow_analogous=True)["leaked"]
+    sample_mcq = "Ví dụ tương tự (đổi số):\nChọn đáp án B.\n\nÁp dụng vào bài của bạn?"
+    assert detect_answer_leakage(sample_mcq, help_level="L4", allow_analogous=True)["leaked"]
+    interleaved = (
+        'Soạn 12 câu trắc nghiệm trộn liên chương (interleaving) về "Đạo hàm; Tích phân", môn Giải tích.\n'
+        "Câu 1: <nội dung>\nA. 1\nB. 2\nC. 3\nD. 4\nĐáp án: A\nGiải thích: ngắn gọn"
+    )
+    assert is_structured_study_request(interleaved)
+
+
+
 
 
 

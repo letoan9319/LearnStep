@@ -43,13 +43,14 @@ describe("deploy-direct helpers", () => {
   });
 
   it("detects structured study prompts and scores matching chunks", async () => {
-    const { cardPrompt, extractNotesPrompt, polishNotePrompt, quizPrompt, summarizeNotesPrompt } = await import("./self-study-ai");
+    const { cardPrompt, extractNotesPrompt, interleavedQuizPrompt, polishNotePrompt, quizPrompt, summarizeNotesPrompt } = await import("./self-study-ai");
     const { mistakeAnalysisPrompt } = await import("./learning-insights");
     const { mindMapPrompt } = await import("./mindmap");
     const { feynmanEvaluatePrompt } = await import("./feynman");
     expect(isStructuredStudyPrompt("Tạo 10 thẻ:\nThẻ 1\nMặt trước: A\nMặt sau: B")).toBe(true);
     expect(isStructuredStudyPrompt(cardPrompt("Ôn tập cuối kỳ", "", 30, false, [], "hard"))).toBe(true);
     expect(isStructuredStudyPrompt(quizPrompt("Đạo hàm và vi phân", "calculus", 15, false, "easy"))).toBe(true);
+    expect(isStructuredStudyPrompt(interleavedQuizPrompt("calculus", ["Đạo hàm", "Tích phân"], 12, "medium"))).toBe(true);
     expect(isStructuredStudyPrompt(extractNotesPrompt("Đạo hàm", "calculus", 4, false))).toBe(true);
     expect(isStructuredStudyPrompt(polishNotePrompt("f'(x)=2x", "calculus", "Đạo hàm"))).toBe(true);
     expect(isStructuredStudyPrompt(summarizeNotesPrompt("Đạo hàm", "calculus", ["Ý 1", "Ý 2"]))).toBe(true);
@@ -377,6 +378,18 @@ describe("deploy-direct helpers", () => {
     ).toBe(false);
     expect(
       detectAnswerLeakage("Chưa đúng rồi, đáp án đúng là $x = 5$.", { isWorkCheck: true }).leaked,
+    ).toBe(true);
+    expect(
+      detectAnswerLeakage(
+        "Ví dụ tương tự (đổi số):\nGiải $3x + 3 = 15$. Vậy $x = 4$.\n\nÁp dụng vào bài của bạn: hãy chuyển hằng số sang vế phải?",
+        { helpLevel: "L4", allowAnalogous: true },
+      ).leaked,
+    ).toBe(false);
+    expect(
+      detectAnswerLeakage(
+        "Ví dụ tương tự (đổi số):\nChọn đáp án B.\n\nÁp dụng vào bài của bạn?",
+        { helpLevel: "L4", allowAnalogous: true },
+      ).leaked,
     ).toBe(true);
     expect(stripLeakedConclusion("Gợi ý: chuyển vế.\n\nVậy đáp án là $x = 5$.")).not.toContain("$x = 5$");
 

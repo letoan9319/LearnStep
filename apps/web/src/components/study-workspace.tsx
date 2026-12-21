@@ -17,6 +17,7 @@ import type {
   WorkerProvider,
 } from "@/core/types";
 import { computeLiveQuota, formatRemainingTime } from "@/core/ai-quota";
+import { HELP_STAGE_STEPS, inferAssistantHelpStage } from "@/core/socratic-stage";
 import { AiQuotaBar } from "./ai-quota-bar";
 import { Markdown } from "./markdown";
 import { resolveWebProvider, safeExternalUrl } from "@/core/web-source";
@@ -388,6 +389,27 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
       setQuotaError("");
     } catch (reason) {
       setQuotaError(reason instanceof Error ? reason.message : "Không thể tải hạn mức AI.");
+    }
+  }, []);
+
+  const handleStreakAction = useCallback(async (action: "freeze" | "recover") => {
+    try {
+      const response = await fetch(`/api/streak/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice((payload as { error?: string }).error || "Không cập nhật được chuỗi ngày học.");
+        return;
+      }
+      setStreak(payload as StudyStreak);
+      setStreakError("");
+      setNotice(action === "freeze" ? "Đã dùng khiên bảo vệ chuỗi ngày học." : "Đã khôi phục ngày học hôm qua.");
+    } catch {
+      setNotice("Không cập nhật được chuỗi ngày học. Hãy thử lại.");
     }
   }, []);
 
@@ -1308,7 +1330,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
           directDeployAvailable={worker.directDeployAvailable}
           loading={loading} provider={worker.provider}
           quota={liveQuota} quotaError={quotaError}
-          streak={streak} streakError={streakError} onSignOut={signOut}
+          streak={streak} streakError={streakError} onSignOut={signOut} onStreakAction={handleStreakAction}
           onOpenConversation={openConversation} onOpenGroup={openGroup} onOpenDirectThread={openDirectThread} onOpenSettings={() => setView("settings")} onOpenGuide={openGuide} onOpenSearch={() => setPaletteOpen(true)}
           showStreak={view !== "overview"}
           leadingAction={leftCollapsed ? (
@@ -1335,6 +1357,7 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
         )}
         {view === "overview" && <StudyOverview username={username} documents={documents} conversations={conversations}
           streak={streak} streakError={streakError} quota={liveQuota} quotaError={quotaError} loading={loading} unavailable={Boolean(dataError)}
+          onStreakAction={handleStreakAction}
           onNewConversation={() => openConversation(null)} onLibrary={() => showLibrary("knowledge")}
           onPersonalLibrary={() => showLibrary("documents")} onHistory={focusSidebarHistory}
           onPlans={showPlans} onConversation={openConversation} dueCards={dueCards} onReview={reviewDueCards}
@@ -1821,6 +1844,79 @@ export function StudyWorkspace({ userId, username, permissions, initialAvatar, i
                           )}
                         </div>
                       )}
+                      {message.role === "assistant" &&
+                        message.status === "completed" &&
+                        index === messages.length - 1 &&
+                        (() => {
+                          const mappedHistory = messages.slice(0, index).map((item) => ({
+                            id: item.id,
+                            role: item.role,
+                            content: item.content,
+                            sequence: item.sequence,
+                            status: item.status,
+                            has_image: Boolean(item.attachments?.some((att) => att.kind === "image")),
+                          }));
+                          let triggerIdx = -1;
+                          for (let k = mappedHistory.length - 1; k >= 0; k -= 1) {
+                            if (mappedHistory[k].role === "user") {
+                              triggerIdx = k;
+                              break;
+                            }
+                          }
+                          if (triggerIdx < 0) return null;
+                          const activeStage = inferAssistantHelpStage(
+                            mappedHistory.slice(0, triggerIdx),
+                            mappedHistory[triggerIdx],
+                            message.content,
+                          );
+                          if (!activeStage) return null;
+                          const fillPrompt = (draft: string) => {
+                            setQuestion(draft);
+                            requestAnimationFrame(() => {
+                              questionInput.current?.focus();
+                              questionInput.current?.setSelectionRange(draft.length, draft.length);
+                            });
+                          };
+                          return (
+                            <div className={styles.socraticLadder} role="region" aria-label="Thang gợi ý Socratic">
+                              <div className={styles.socraticStages} aria-label={`Đang ở mức ${activeStage}`}>
+                                {HELP_STAGE_STEPS.map((step) => (
+                                  <span
+                                    key={step.level}
+                                    className={styles.socraticStage}
+                                    data-active={step.level === activeStage || undefined}
+                                    title={step.description}
+                                  >
+                                    {step.level} · {step.label}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className={styles.socraticActions}>
+                                <button
+                                  type="button"
+                                  className={styles.socraticChip}
+                                  onClick={() => fillPrompt("Tôi thử hướng này: ")}
+                                >
+                                  Tôi thử hướng này...
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.socraticChip}
+                                  onClick={() => fillPrompt("Gợi ý thêm 1 bước nữa cho phần đang làm nhé.")}
+                                >
+                                  Gợi ý thêm 1 bước
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.socraticChip}
+                                  onClick={() => fillPrompt("Cho mình 1 ví dụ tương tự đổi số để tự áp dụng lại cho bài gốc.")}
+                                >
+                                  Ví dụ tương tự đổi số
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
                     </article>
                   );
                 })}

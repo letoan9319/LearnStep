@@ -1253,3 +1253,52 @@
   font-weight: 700;
   letter-spacing: 0.02em;
 }
+.socraticLadder {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.socraticStages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.socraticStage {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.socraticStage[data-active="true"] {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-weight: 800;
+}
+.socraticActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.socraticChip {
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.socraticChip:hover {
+  border-color: var(--primary-edge);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}

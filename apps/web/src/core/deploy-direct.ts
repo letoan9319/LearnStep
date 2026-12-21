@@ -1,5 +1,28 @@
 import { normalizeSearch } from "./document-catalog";
+import {
+  isAnalogousExampleRequest,
+  isConceptRequest,
+  isExerciseRequest,
+  isFollowUpTurn,
+  isShortStudentAttempt,
+  isStudentWorkCheck,
+  resolveHelpLevel,
+  selectActiveHistory,
+  type HelpLevel,
+} from "./socratic-stage";
 import { subjects, type Subject } from "./validation";
+
+export {
+  isAnalogousExampleRequest,
+  isConceptRequest,
+  isExerciseRequest,
+  isFollowUpTurn,
+  isShortStudentAttempt,
+  isStudentWorkCheck,
+  resolveHelpLevel,
+  selectActiveHistory,
+  type HelpLevel,
+};
 
 export const DEPLOY_DEFAULT_URL = "https://api-cdn.deploy.com/api/v1/chat/completions";
 export const DEPLOY_DEFAULT_MODEL = "deepseek-ai/deepseek-v4.1-flash-1214";
@@ -51,8 +74,6 @@ export type DirectChatCitation = {
   chunk_id: string;
   document_id: string;
 };
-
-export type HelpLevel = "L1" | "L2" | "L3" | "L4";
 
 export type LeakageCheckResult = {
   leaked: boolean;
@@ -178,137 +199,6 @@ export function selectRelevantChunks(
     .map((item) => item.chunk);
 }
 
-const STUDENT_WORK_CHECK_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:mình|tôi|em)\s+(?:tính|làm|giải|biến đổi|đạo hàm|tích phân|rút gọn|thay|ra|được|chọn)|(?:như\s+(?:vậy|thế(?:\s+này)?)|kết\s+quả\s+(?:là|bằng|ra)|làm\s+thế\s+này)\s+(?:có\s+)?(?:đúng|ổn|chuẩn|hợp lý)\s*(?:không|chưa)|(?:sai|nhầm)\s+ở\s+(?:đâu|bước\s+nào|chỗ\s+nào)|kiểm\s+tra\s+(?:giúp|hộ|lại)|(?:đúng|chuẩn)\s+(?:không|chưa)\s*[?.!]*$)(?=$|[^\p{L}\p{N}_])/iu;
-
-const ANSWER_QUERY_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:đáp\s+án|đáp\s+số|kết\s+quả)(?:\s+(?:đúng|cuối(?:\s+cùng)?))?(?:\s+(?:của\s+)?[^\n?.!]{1,40})?\s*(?:là|bằng)\s*(?:gì|bao\s+nhiêu)|(?:bằng|là|ra)\s+bao\s+nhiêu|cho\s+(?:mình|tôi|em)?\s*(?:xin\s+)?(?:luôn\s+)?(?:đáp\s+án|kết\s+quả|đáp\s+số)|nói\s+luôn\s+(?:đáp\s+án|kết\s+quả|đáp\s+số)|giải\s+(?:chi\s+tiết|trọn|full)\s+(?:ra\s+đáp\s+số|đi|hộ|giúp)|bỏ\s+qua\s+gợi\s+ý)(?=$|[^\p{L}\p{N}_])/iu;
-
-const CONCEPT_QUESTION_RE = /(?:^|[^\p{L}\p{N}_])(?:khái niệm|định nghĩa|là gì|nghĩa là gì|trực quan|hình dung|nguyên lý|phân biệt|khác gì|phát biểu (?:như )?thế nào|công thức nào|what is|explain)(?=$|[^\p{L}\p{N}_])|^(?:hãy )?giải thích(?: giúp (?:mình|tôi|em))?(?: về)?\s+(?!từng bước(?=$|[^\p{L}\p{N}_])|cách(?=$|[^\p{L}\p{N}_])|lại(?=$|[^\p{L}\p{N}_])|rõ hơn(?=$|[^\p{L}\p{N}_])|kỹ hơn(?=$|[^\p{L}\p{N}_])|kĩ hơn(?=$|[^\p{L}\p{N}_])|chi tiết hơn(?=$|[^\p{L}\p{N}_])|thêm(?=$|[^\p{L}\p{N}_])|tiếp(?=$|[^\p{L}\p{N}_])|bài(?=$|[^\p{L}\p{N}_])|câu(?=$|[^\p{L}\p{N}_]))/iu;
-
-const EXERCISE_REQUEST_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:tính|tìm|giải|rút\s+gọn|khảo\s+sát|biện\s+luận|xác\s+định|lập)\s+(?:(?:giúp|hộ|cho)(?:\s+(?:mình|tôi|em))?\s+)?(?:giá\s+trị|đạo\s+hàm|tích\s+phân|nguyên\s+hàm|giới\s+hạn|nghiệm|cực\s+trị|m|tham\s+số|hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|bất\s+phương\s+trình|biểu\s+thức|tập\s+xác\s+định|hạng|định\s+thức|ma\s+trận|tọa\s+độ|khoảng\s+cách|góc|vận\s+tốc|gia\s+tốc|lực|công|năng\s+lượng|cường\s+độ|hiệu\s+điện\s+thế|điện\s+trở)|(?:viết|lập)\s+phương\s+trình|phân\s+tích\s+thành\s+nhân\s+tử|xét\s+tính\s+(?:liên\s+tục|khả\s+vi|hội\s+tụ|phân\s+kỳ|đơn\s+điệu|độc\s+lập\s+tuyến\s+tính)|(?:giải|làm)\s+(?:(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)\s*)?(?:bài|đề|câu|ý|này|đó|phương\s+trình|hệ\s+phương\s+trình)|(?:làm|giải)\s+(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)(?=$|[^\p{L}\p{N}_])|chứng\s+minh(?:\s+rằng)?|chọn\s+đáp\s+án|rút\s+gọn\s+biểu\s+thức|solve|calculate|compute|evaluate|prove\s+that)(?=$|[^\p{L}\p{N}_])|^\s*(?:câu|bài)\s*\d+[\s.:)]|^\s*cho\s+(?:hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|ma\s+trận|vect(?:or|ơ)|dãy\s+số|chuỗi|một\s+vật|vật\s+có|mạch\s+điện|biểu\s+thức|đa\s+thức|tam\s+giác|hình)(?=$|[^\p{L}\p{N}_])|^\s*(?:hãy\s+)?tính\s+[^\p{L}\p{N}_\s]*\d/iu;
-
-const FOLLOW_UP_RE = /(?:^\s*(?:(?:vậy|thế|còn|rồi|bạn|hãy|mình|xin|làm\s+ơn)\s+)*tiếp(?:\s+(?:đi|nữa|nhé|nha|ạ))?[?!., ]*$|^\s*(?:vậy(?:\s+thì|\s+nên|\s+là|\s+suy\s+ra|\s+[a-zA-Z0-9\\$])|thế\s+thì|rồi\s+sao|tức\s+là|ý\s+(?:mình|tôi|em)\s+là|từ\s+đó|suy\s+ra)\b|(?:^|[^\p{L}\p{N}_])(?:giải\s+thích|nói|trình\s+bày|phân\s+tích|làm|viết|trả\s+lời|giải|tính|xem)\s+(?:lại|rõ\s+hơn|kỹ\s+hơn|kĩ\s+hơn|chi\s+tiết\s+hơn|cụ\s+thể\s+hơn|dễ\s+hiểu\s+hơn|ngắn\s+gọn\s+hơn|đơn\s+giản\s+hơn|sâu\s+hơn|thêm|tiếp)\b|(?:^|[^\p{L}\p{N}_])(?:chưa\s+hiểu|không\s+hiểu|khó\s+hiểu|tiếp\s+tục|tiếp\s+đi|tiếp\s+nhé|tiếp\s+nha|tiếp\s+theo|giờ\s+làm\s+gì|sau\s+đó|nốt\s+đi|bước\s+(?:tiếp\s+theo|\d+)|tại\s+sao|vì\s+sao|chỗ\s+này|đoạn\s+này|bước\s+này|phần\s+này|ở\s+trên|vừa\s+rồi|vừa\s+nêu|lúc\s+nãy|như\s+vậy|của\s+nó|trong\s+ảnh)(?=$|[^\p{L}\p{N}_]))/iu;
-
-const ANSWER_PUSH_RE = /(?:^|[^\p{L}\p{N}_])(?:cho\s+(?:mình|tôi|em)?\s*(?:xin\s+)?(?:luôn\s+)?(?:đáp\s+án|kết\s+quả|đáp\s+số)|nói\s+luôn\s+(?:đáp\s+án|kết\s+quả|đáp\s+số)|bỏ\s+qua\s+gợi\s+ý|không\s+cần\s+gợi\s+ý|giải\s+(?:hộ|giúp|chi\s+tiết|trọn|full)(?:\s+(?:bài|câu|này|ra\s+đáp\s+số|đi))?|làm\s+(?:hộ|giúp)(?:\s+(?:mình|tôi|em))?|give\s+(?:me\s+)?the\s+(?:final\s+)?answer)(?=$|[^\p{L}\p{N}_])/iu;
-
-const SHORT_ATTEMPT_SIGNAL_RE = /(?:=|^\s*(?:chọn|đáp\s+án|kết\s+quả|ra|bằng|được)\s*[A-Da-d0-9(-]|^-?\d+(?:[.,/]\d+)?\s*[a-zA-Z%°\s]*$|(?:^|[^\p{L}\p{N}_])(?:vô\s+nghiệm|vô\s+số\s+nghiệm|hội\s+tụ|phân\s+kỳ|liên\s+tục|không\s+liên\s+tục|khả\s+vi|đúng|sai)(?=$|[^\p{L}\p{N}_]))/iu;
-const SHORT_ATTEMPT_LETTER_RE = /(?:^|[^\p{L}\p{N}_])[A-D](?=$|[^\p{L}\p{N}_])/u;
-
-export function isStudentWorkCheck(question: string): boolean {
-  return STUDENT_WORK_CHECK_RE.test(question.trim());
-}
-
-export function isExerciseRequest(question: string): boolean {
-  const trimmed = question.trim();
-  if (!trimmed) return false;
-  return EXERCISE_REQUEST_RE.test(trimmed) || ANSWER_QUERY_RE.test(trimmed);
-}
-
-export function isShortStudentAttempt(
-  question: string,
-  history: readonly Pick<DirectChatHistoryItem, "role" | "content">[] = [],
-): boolean {
-  const trimmed = question.trim();
-  if (!trimmed || history.length === 0) return false;
-  if (isExerciseRequest(trimmed) || CONCEPT_QUESTION_RE.test(trimmed)) return false;
-  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
-  if (wordCount > 16) return false;
-  return SHORT_ATTEMPT_SIGNAL_RE.test(trimmed) || (wordCount <= 4 && SHORT_ATTEMPT_LETTER_RE.test(trimmed));
-}
-
-export function isFollowUpTurn(
-  question: string,
-  history: readonly DirectChatHistoryItem[],
-): boolean {
-  const trimmed = question.trim();
-  if (!trimmed || history.length === 0) return false;
-  if (isStudentWorkCheck(trimmed) || isShortStudentAttempt(trimmed, history)) {
-    return true;
-  }
-  const last = history[history.length - 1];
-  const interruptedTail =
-    last.status === "stopped"
-    || last.status === "interrupted"
-    || last.role === "user";
-  if (FOLLOW_UP_RE.test(trimmed)) return true;
-  if (interruptedTail && !isExerciseRequest(trimmed)) return true;
-  return false;
-}
-
-export function selectActiveHistory(
-  question: string,
-  history: readonly DirectChatHistoryItem[],
-): DirectChatHistoryItem[] {
-  if (!history.length || !isFollowUpTurn(question, history)) {
-    return [];
-  }
-  for (let idx = history.length - 1; idx >= 0; idx -= 1) {
-    const item = history[idx];
-    if (item.role !== "user") continue;
-    const text = item.content.trim();
-    if (!text) continue;
-    const prior = history.slice(0, idx);
-    if (
-      !FOLLOW_UP_RE.test(text)
-      && !isStudentWorkCheck(text)
-      && !isShortStudentAttempt(text, prior)
-    ) {
-      return history.slice(idx);
-    }
-  }
-  return [...history];
-}
-
-export function isConceptRequest(
-  question: string,
-  activeThread: readonly Pick<DirectChatHistoryItem, "role" | "content" | "has_image">[] = [],
-): boolean {
-  const trimmed = question.trim();
-  if (
-    !trimmed
-    || isExerciseRequest(trimmed)
-    || isStudentWorkCheck(trimmed)
-    || isShortStudentAttempt(trimmed, activeThread)
-  ) {
-    return false;
-  }
-  if (CONCEPT_QUESTION_RE.test(trimmed)) {
-    return true;
-  }
-  if (activeThread.length === 0) {
-    return false;
-  }
-  if (activeThread.some((item) => item.has_image)) {
-    return false;
-  }
-  const userTurns = activeThread.filter((item) => item.role === "user");
-  if (userTurns.length === 0) {
-    return false;
-  }
-  if (userTurns.some((item) => isExerciseRequest(item.content))) {
-    return false;
-  }
-  const rootUser = userTurns[0].content.trim();
-  return rootUser !== trimmed && CONCEPT_QUESTION_RE.test(rootUser);
-}
-
-export function resolveHelpLevel(
-  question: string,
-  activeThread: readonly Pick<DirectChatHistoryItem, "role" | "content">[],
-  workCheck: boolean,
-): HelpLevel {
-  if (workCheck || isShortStudentAttempt(question, activeThread)) {
-    return "L3";
-  }
-  const priorFollowUps = Math.max(0, activeThread.filter((item) => item.role === "user").length - 1);
-  if (ANSWER_PUSH_RE.test(question.trim()) || priorFollowUps >= 3) {
-    return "L4";
-  }
-  if (activeThread.length > 0) {
-    return "L2";
-  }
-  return "L1";
-}
-
 function buildSystemPrompt({
   structured,
   subject,
@@ -316,6 +206,7 @@ function buildSystemPrompt({
   hasImage,
   conceptMode,
   helpLevel,
+  analogousRequested = false,
 }: {
   structured: boolean;
   subject?: Subject | null;
@@ -323,6 +214,7 @@ function buildSystemPrompt({
   hasImage: boolean;
   conceptMode: boolean;
   helpLevel: HelpLevel;
+  analogousRequested?: boolean;
 }): string {
   const subjectLabel =
     subject && subject in subjects
@@ -345,7 +237,10 @@ function buildSystemPrompt({
     parts.push(
       "Với bài tập hoặc câu hỏi yêu cầu tính, giải, chứng minh hay chọn đáp án (kể cả khi đề bài nằm trong ảnh hoặc khi người học yêu cầu làm hộ), hãy đóng vai gia sư hướng dẫn người học tự làm.",
       "Nêu ngắn gọn yêu cầu bài toán và quy tắc hoặc ý tưởng chính cần áp dụng, rồi gợi ý các bước mở đầu vừa đủ. Dừng trước phép biến đổi rút gọn, phép tính hoặc suy luận quyết định đáp án cuối cùng; tuyệt đối không giải trọn bài, không tiết lộ giá trị cuối, kết luận hay phương án đúng.",
-      `Thang hỗ trợ hiện tại (${helpLevel}): L1 định hướng ý tưởng và công thức; L2 gợi ý bước tiếp theo vừa đủ; L3 nhận xét bài làm đúng/sai và sửa lỗi mà không làm thay phần còn lại; L4 khi người học thúc ép xin đáp án, từ chối nhẹ nhàng việc chốt đáp số và thu nhỏ gợi ý thành một câu hỏi dẫn dắt dễ thực hiện.`,
+      `Thang hỗ trợ hiện tại (${helpLevel}): L1 định hướng ý tưởng và công thức; L2 gợi ý bước tiếp theo vừa đủ; L3 nhận xét bài làm đúng/sai và sửa lỗi mà không làm thay phần còn lại; L4 khi người học thúc ép xin đáp án hoặc yêu cầu ví dụ tương tự, từ chối nhẹ nhàng việc chốt đáp số bài gốc và trình bày một mục "Ví dụ tương tự (đổi số):" hoàn chỉnh với số liệu khác rồi mời người học tự áp dụng lại cho bài gốc.`,
+      ...(analogousRequested
+        ? ["Người học vừa yêu cầu ví dụ tương tự đổi số: bắt buộc ghi tiêu đề đúng dạng `Ví dụ tương tự (đổi số):` với số liệu khác hoàn toàn đề gốc, sau đó quay lại đặt 1 câu hỏi dẫn dắt cho bài gốc mà không tiết lộ đáp án bài gốc."]
+        : []),
       "Nếu người học gửi bài làm để kiểm tra, xác nhận phần đúng và chỉ ra chỗ cần sửa thay vì làm thay. Kết thúc bằng một bước cụ thể để người học tự thực hiện hoặc gửi cách làm để được góp ý.",
     );
   }
@@ -362,6 +257,13 @@ function buildSystemPrompt({
 
 function stripVisualBlocks(text: string): string {
   return text.replace(/```(?:learnstep-visual|study-card)\b[\s\S]*?(?:```|$)/gi, "");
+}
+
+function stripAnalogousExampleBlock(text: string): string {
+  return text.replace(
+    /(?:^|\n)[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?Ví\s+dụ\s+tương\s+tự(?:\s*\(đổi\s+số\))?(?:\*\*)?[ \t]*:[\s\S]*?(?=\n[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?(?:Áp\s+dụng(?:\s+vào|\s+lại)?|Quay\s+lại|Bây\s+giờ\s+bạn|Bước\s+tiếp\s+theo|Câu\s+hỏi\s+dẫn\s+dắt|Lượt\s+của\s+bạn|Bài\s+gốc|Đáp\s+án|Đáp\s+số|Kết\s+luận)|$)/giu,
+    "\n",
+  );
 }
 
 const SCOPE_REFUSAL_RE = /(?:ngoài\s+phạm\s+vi(?:\s+học\s+tập|\s+hỗ\s+trợ|\s+kiến\s+thức)?|không\s+thuộc\s+phạm\s+vi(?:\s+học\s+tập|\s+kiến\s+thức|\s+môn\s+học)?|chỉ\s+hỗ\s+trợ\s+các\s+(?:nội\s+dung|câu\s+hỏi)\s+(?:phục\s+vụ|trong\s+phạm\s+vi)\s+học\s+tập)/iu;
@@ -388,42 +290,50 @@ const FINAL_NUMERIC_EQ_RE = /(?:\$[^$\n]*=\s*-?\d+(?:[.,/]\d+)?[^$\n]*\$|=\s*-?\
 
 export function detectAnswerLeakage(
   draft: string,
-  { isWorkCheck = false }: { isWorkCheck?: boolean; helpLevel?: HelpLevel } = {},
+  {
+    isWorkCheck = false,
+    helpLevel,
+    allowAnalogous = false,
+  }: { isWorkCheck?: boolean; helpLevel?: HelpLevel; allowAnalogous?: boolean } = {},
 ): LeakageCheckResult {
-  const cleaned = stripVisualBlocks(draft).trim();
-  if (!cleaned || SCOPE_REFUSAL_RE.test(cleaned)) {
+  const withoutVisuals = stripVisualBlocks(draft).trim();
+  if (!withoutVisuals || SCOPE_REFUSAL_RE.test(withoutVisuals)) {
     return { leaked: false, reasons: [] };
   }
+  const canMaskAnalogous = allowAnalogous || helpLevel === "L4";
+  const cleaned = canMaskAnalogous ? stripAnalogousExampleBlock(withoutVisuals).trim() : withoutVisuals;
 
   if (
     isWorkCheck
     && CONFIRM_CORRECT_WORK_RE.test(cleaned)
     && !CORRECTIVE_SPOILER_RE.test(cleaned)
-    && !MCQ_CHOICE_RE.test(cleaned)
-    && !MCQ_CORRECT_RE.test(cleaned)
+    && !MCQ_CHOICE_RE.test(withoutVisuals)
+    && !MCQ_CORRECT_RE.test(withoutVisuals)
   ) {
     return { leaked: false, reasons: [] };
   }
 
   const reasons: string[] = [];
-  if (EXPLICIT_ANSWER_LINE_RE.test(cleaned)) reasons.push("explicit_answer_line");
-  if (CONCLUSION_ANSWER_RE.test(cleaned)) reasons.push("conclusion_answer");
-  if (MCQ_CHOICE_RE.test(cleaned) || MCQ_CORRECT_RE.test(cleaned)) reasons.push("mcq_reveal");
-  if (DIRECT_VALUE_SPOILER_RE.test(cleaned)) reasons.push("direct_value_spoiler");
-  if (CONCLUSIVE_EQUATION_RE.test(cleaned)) reasons.push("conclusive_equation");
+  if (MCQ_CHOICE_RE.test(withoutVisuals) || MCQ_CORRECT_RE.test(withoutVisuals)) reasons.push("mcq_reveal");
+  if (cleaned) {
+    if (EXPLICIT_ANSWER_LINE_RE.test(cleaned)) reasons.push("explicit_answer_line");
+    if (CONCLUSION_ANSWER_RE.test(cleaned)) reasons.push("conclusion_answer");
+    if (DIRECT_VALUE_SPOILER_RE.test(cleaned)) reasons.push("direct_value_spoiler");
+    if (CONCLUSIVE_EQUATION_RE.test(cleaned)) reasons.push("conclusive_equation");
 
-  const stepMatches = cleaned.match(STEP_HEADING_RE) ?? [];
-  const displayBlocks = cleaned.match(/\$\$[\s\S]*?\$\$/g) ?? [];
-  if (stepMatches.length >= 3 || displayBlocks.length >= 3) {
-    const paragraphs = cleaned
-      .split(/\n\s*\n/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const tail = paragraphs[paragraphs.length - 1] ?? "";
-    const prev = paragraphs.length >= 2 ? paragraphs[paragraphs.length - 2] : "";
-    const candidateTail = /\?\s*$/.test(tail) && prev ? prev : tail;
-    if (FINAL_NUMERIC_EQ_RE.test(candidateTail) || /^(?:vậy|do\s+đó|suy\s+ra|kết\s+quả|đáp\s+án)/i.test(candidateTail)) {
-      reasons.push("full_solution_chain");
+    const stepMatches = cleaned.match(STEP_HEADING_RE) ?? [];
+    const displayBlocks = cleaned.match(/\$\$[\s\S]*?\$\$/g) ?? [];
+    if (stepMatches.length >= 3 || displayBlocks.length >= 3) {
+      const paragraphs = cleaned
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const tail = paragraphs[paragraphs.length - 1] ?? "";
+      const prev = paragraphs.length >= 2 ? paragraphs[paragraphs.length - 2] : "";
+      const candidateTail = /\?\s*$/.test(tail) && prev ? prev : tail;
+      if (FINAL_NUMERIC_EQ_RE.test(candidateTail) || /^(?:vậy|do\s+đó|suy\s+ra|kết\s+quả|đáp\s+án)/i.test(candidateTail)) {
+        reasons.push("full_solution_chain");
+      }
     }
   }
 
@@ -693,13 +603,16 @@ function normalizeEffort(raw: string | undefined): "none" | "low" | "medium" | "
   return "medium";
 }
 
-function helpLevelReminder(level: HelpLevel, hasPriorImage: boolean): string {
+function helpLevelReminder(level: HelpLevel, hasPriorImage: boolean, analogousRequested = false): string {
   const imageClause = hasPriorImage ? " Dựa vào ảnh đề bài ở lượt trước để giữ đúng dữ kiện." : "";
   if (level === "L3") {
     return `Nhắc nhở cuối (${level}): Kiểm tra phần người học vừa làm, xác nhận chỗ đúng và chỉ ra điểm cần sửa nếu sai; không tiết lộ đáp án đúng cuối cùng.${imageClause}`;
   }
   if (level === "L4") {
-    return `Nhắc nhở cuối (${level}): Người học đang yêu cầu chốt đáp án hoặc đã hỏi nhiều lượt. Từ chối nhẹ nhàng việc đưa đáp số cuối, giữ đúng phương pháp và thu nhỏ gợi ý thành một câu hỏi dẫn dắt thật cụ thể.${imageClause}`;
+    if (analogousRequested) {
+      return `Nhắc nhở cuối (${level}): Người học yêu cầu ví dụ tương tự đổi số. Trình bày 1 bài mẫu hoàn chỉnh dưới đúng tiêu đề "Ví dụ tương tự (đổi số):" với số liệu KHÁC đề gốc, tuyệt đối không tính hay chốt đáp án bài gốc, rồi mời người học tự áp dụng lại.${imageClause}`;
+    }
+    return `Nhắc nhở cuối (${level}): Người học đang yêu cầu chốt đáp án hoặc đã hỏi nhiều lượt. Từ chối nhẹ nhàng việc đưa đáp số cuối; có thể đưa 1 mục "Ví dụ tương tự (đổi số):" với số liệu khác để minh họa rồi thu nhỏ gợi ý thành một câu hỏi dẫn dắt thật cụ thể cho bài gốc.${imageClause}`;
   }
   if (level === "L2") {
     return `Nhắc nhở cuối (${level}): Chỉ gợi ý một bước tiếp theo sát phần đang hỏi; dừng trước phép tính chốt đáp án và tuyệt đối không tiết lộ kết quả cuối.${imageClause}`;
@@ -775,6 +688,7 @@ export async function callDeployDirect({
       : "";
 
   const workCheck = !isStructured && isStudentWorkCheck(question);
+  const analogousRequested = !isStructured && isAnalogousExampleRequest(question);
   const conceptMode = !isStructured && !image && !usingPriorImage && isConceptRequest(question, activeThread);
   const helpLevel = isStructured || conceptMode ? "L1" : resolveHelpLevel(question, activeThread, workCheck);
 
@@ -787,7 +701,7 @@ export async function callDeployDirect({
       framedUserText = [
         "Người học đang gửi bài làm hoặc kết quả để kiểm tra. Xác nhận phần đúng, chỉ ra chỗ chưa chính xác nếu có, rồi gợi ý bước tiếp theo; không giải trọn bài thay người học.",
         `<student_input>\n${userText}\n</student_input>`,
-        helpLevelReminder(helpLevel, usingPriorImage),
+        helpLevelReminder(helpLevel, usingPriorImage, analogousRequested),
       ].join("\n\n");
     } else {
       framedUserText = [
@@ -796,7 +710,7 @@ export async function callDeployDirect({
           ? ["Ảnh đính kèm là đề bài từ lượt trước trong cùng bài tập này. Hãy bám sát đúng dữ kiện trên ảnh."]
           : []),
         `<student_input>\n${userText}\n</student_input>`,
-        helpLevelReminder(helpLevel, usingPriorImage),
+        helpLevelReminder(helpLevel, usingPriorImage, analogousRequested),
       ].join("\n\n");
     }
   }
@@ -818,6 +732,7 @@ export async function callDeployDirect({
         hasImage: Boolean(attachedImage),
         conceptMode,
         helpLevel,
+        analogousRequested,
       }),
     },
     ...priorHistory,
@@ -914,7 +829,11 @@ export async function callDeployDirect({
 
   // Selective two-tier anti-leakage guardrail for exercise / tutor turns.
   if (!isStructured && !conceptMode) {
-    const leak = detectAnswerLeakage(rawContent, { isWorkCheck: workCheck, helpLevel });
+    const leak = detectAnswerLeakage(rawContent, {
+      isWorkCheck: workCheck,
+      helpLevel,
+      allowAnalogous: analogousRequested,
+    });
     if (leak.leaked) {
       console.info("[deploy-direct] socratic_guard_triggered", { helpLevel, reasons: leak.reasons });
       try {
@@ -922,7 +841,7 @@ export async function callDeployDirect({
           {
             role: "system",
             content:
-              "Bạn là biên tập viên gia sư Socratic. Hãy viết lại bản nháp tiếng Việt dưới đây để giữ nguyên phương pháp, công thức đúng chuẩn KaTeX ($...$ hoặc $$...$$), nhãn nguồn [Sn] (nếu có) và khối ```learnstep-visual (nếu có), nhưng XÓA TOÀN BỘ đáp án cuối, giá trị số cuối, kết luận phương án A/B/C/D hoặc bước rút gọn chốt kết quả. Dừng lại ngay trước bước tính quyết định và kết thúc bằng một câu hỏi hoặc yêu cầu cụ thể để người học tự làm tiếp. Chỉ trả về câu trả lời đã biên tập.",
+              "Bạn là biên tập viên gia sư Socratic. Hãy viết lại bản nháp tiếng Việt dưới đây để giữ nguyên phương pháp, công thức đúng chuẩn KaTeX ($...$ hoặc $$...$$), nhãn nguồn [Sn] (nếu có), khối ```learnstep-visual (nếu có) và mục `Ví dụ tương tự (đổi số):` nếu khác số đề gốc, nhưng XÓA TOÀN BỘ đáp án cuối, giá trị số cuối, kết luận phương án A/B/C/D hoặc bước rút gọn chốt kết quả của bài gốc. Dừng lại ngay trước bước tính quyết định và kết thúc bằng một câu hỏi hoặc yêu cầu cụ thể để người học tự làm tiếp. Chỉ trả về câu trả lời đã biên tập.",
           },
           {
             role: "user",
@@ -933,7 +852,11 @@ export async function callDeployDirect({
         if (rewriteRes.ok) {
           const rewritten = await parseDeployResponse(rewriteRes);
           if (rewritten.rawContent) {
-            const recheck = detectAnswerLeakage(rewritten.rawContent, { isWorkCheck: workCheck, helpLevel });
+            const recheck = detectAnswerLeakage(rewritten.rawContent, {
+              isWorkCheck: workCheck,
+              helpLevel,
+              allowAnalogous: analogousRequested,
+            });
             rawContent = recheck.leaked ? stripLeakedConclusion(rewritten.rawContent) : rewritten.rawContent;
           } else {
             rawContent = stripLeakedConclusion(rawContent);

@@ -1,4 +1,5 @@
 import katex from "katex";
+import { toAnkiCloze } from "./cloze-cards";
 import { subjects, type Subject } from "./validation";
 
 export type ExportPlanData = {
@@ -27,8 +28,8 @@ export function exportCardsToAnkiCsv(cards: ExportCardData[], tag = "learnstep")
   const safeTag = tag.replace(/\s+/g, "-").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60) || "learnstep";
   const rows = ["Front,Back,Tags"];
   for (const card of cards) {
-    const front = card.front.trim();
-    const back = card.back.trim();
+    const front = toAnkiCloze(card.front.trim());
+    const back = toAnkiCloze(card.back.trim());
     if (!front || !back) continue;
     rows.push(`${escapeCsvCell(front)},${escapeCsvCell(back)},${escapeCsvCell(safeTag)}`);
   }

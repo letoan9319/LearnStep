@@ -15,7 +15,7 @@ import styles from "./study-workspace.module.css";
 
 type Panel = "streak" | "status" | "quota" | "account";
 
-export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch }: {
+export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch, onStreakAction }: {
   username: string;
   avatar: AvatarId | null;
   permissions: UserPermissions;
@@ -39,6 +39,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
   onOpenSettings: () => void;
   onOpenGuide: (trigger: HTMLButtonElement) => void;
   onOpenSearch?: () => void;
+  onStreakAction?: (action: "freeze" | "recover") => Promise<void> | void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -126,7 +127,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
         </button>
       </div>
       <div id="toolbar-streak-panel" className={`${styles.popover} ${styles.streakPopover}`} hidden={panel !== "streak"}>
-        <StudyStreakCard data={streak} error={streakError} />
+        <StudyStreakCard data={streak} error={streakError} onStreakAction={onStreakAction} />
       </div>
       <section id="toolbar-status-panel" className={styles.popover} hidden={panel !== "status"} aria-label="Trạng thái trợ giảng">
         <strong>{status}</strong>

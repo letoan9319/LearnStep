@@ -1,7 +1,15 @@
 import { course, type CourseQuizDifficulty, type LessonProgress } from "./course";
-import { cleanGenerated, sanitizeCardMath } from "./self-study-ai";
+import { cleanGenerated, sanitizeCardMath, type ConfidenceLevel } from "./self-study-ai";
 import type { ForecastDay } from "./study-cards";
 import { subjects, type Subject } from "./validation";
+
+export type CalibrationStats = {
+  total_rated: number;
+  high_conf_total: number;
+  high_conf_right: number;
+  high_conf_wrong: number;
+  low_conf_right: number;
+};
 
 export type MistakeEntry = {
   id: string;
@@ -16,6 +24,7 @@ export type MistakeEntry = {
   answer: number | null;
   explanation: string;
   difficulty?: CourseQuizDifficulty | null;
+  confidence?: ConfidenceLevel | null;
   created_at: string;
 };
 
@@ -27,6 +36,7 @@ export type WeakCardEntry = {
   front: string;
   back: string;
   lapses: number;
+  high_confidence_lapses?: number;
   difficulty: number;
   stability: number;
   due_on: string;
@@ -34,6 +44,7 @@ export type WeakCardEntry = {
 
 export type LearningInsights = {
   today: string;
+  calibration?: CalibrationStats;
   progress: LessonProgress[];
   practice_mistakes: MistakeEntry[];
   course_mistakes: MistakeEntry[];

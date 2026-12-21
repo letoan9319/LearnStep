@@ -14,6 +14,7 @@ import {
   type CourseExamItem,
 } from "@/core/course";
 import { practiceSchema } from "@/core/self-study-ai";
+import { examTargetSchema } from "@/core/exam-planner";
 import { addCardsSchema, CARD_COLUMNS, editCardSchema, MAX_CARDS_PER_PLAN, reviewSchema, studyToday } from "@/core/study-cards";
 import { serviceClient, sessionClient, storageAdmin } from "@/core/supabase-server";
 import {
@@ -124,6 +125,9 @@ const failures: Record<string, [number, string]> = {
   SECTION_FULL: [409, "Lớp học phần đã đạt giới hạn 200 thành viên."],
   LAST_ADMIN: [409, "Không thể thu hồi quyền của quản trị viên cuối cùng."],
   INVALID_INPUT: [400, "Dữ liệu quản trị không hợp lệ."],
+  FREEZE_UNAVAILABLE: [409, "Bạn không có khiên bảo vệ khả dụng hoặc hôm qua không cần bảo vệ."],
+  RECOVERY_UNAVAILABLE: [409, "Chưa đủ điều kiện khôi phục chuỗi ngày học (cần hoàn thành hôm nay và cách lần gần nhất ít nhất 14 ngày)."],
+  EXAM_LIMIT: [409, "Bạn đã đạt tối đa 10 mục tiêu kỳ thi."],
   STORAGE_QUOTA_REACHED: [
     507,
     "Dung lượng lưu trữ đã đạt chốt chặn an toàn 90% hạn mức miễn phí (9 GB / 10 GB). Vui lòng xóa bớt tài liệu hoặc liên hệ quản trị viên.",
@@ -485,8 +489,12 @@ async function handle(request: NextRequest) {
         return json({ added: data }, 201);
       }
       if (rawId && parts.length === 3 && action === "review" && method === "POST") {
-        const { grade } = reviewSchema.parse(await body());
-        const { data, error } = await db.rpc("app_review_card", { p_card: uuid.parse(rawId), p_grade: grade });
+        const { grade, confident } = reviewSchema.parse(await body());
+        const { data, error } = await db.rpc("app_review_card", {
+          p_card: uuid.parse(rawId),
+          p_grade: grade,
+          ...(confident !== undefined ? { p_confident: confident } : {}),
+        });
         checkCards(error);
         return json(data);
       }
@@ -637,10 +645,11 @@ async function handle(request: NextRequest) {
           return json(sessionData, 201);
         }
         if (parts.length === 5 && parts[3] === "quiz" && parts[4] === "submit" && method === "POST") {
-          const { sessionId, answers } = courseQuizSessionSubmitSchema.parse(await body());
+          const { sessionId, answers, confidences } = courseQuizSessionSubmitSchema.parse(await body());
           const { data, error } = await db.rpc("app_submit_course_quiz_session", {
             p_session: sessionId,
             p_answers: answers,
+            ...(confidences !== undefined ? { p_confidences: confidences } : {}),
           });
           checkCourse(error);
           return json(data);
@@ -1205,13 +1214,51 @@ async function handle(request: NextRequest) {
       check(error);
       return json({ username: data });
     }
-    if (resource === "streak" && method === "GET" && parts.length === 1) {
-      const { data, error } = await db.rpc("app_get_streak");
-      if (error && ["PGRST202", "PGRST205", "42P01"].includes(error.code)) {
-        throw new ApiError(503, "Chuỗi ngày học chưa sẵn sàng. Vui lòng liên hệ quản trị viên.");
+    if (resource === "streak") {
+      if (method === "GET" && parts.length === 1) {
+        const { data, error } = await db.rpc("app_get_streak");
+        if (error && ["PGRST202", "PGRST205", "42P01"].includes(error.code)) {
+          throw new ApiError(503, "Chuỗi ngày học chưa sẵn sàng. Vui lòng liên hệ quản trị viên.");
+        }
+        check(error);
+        return json(data);
       }
-      check(error);
-      return json(data);
+      if (method === "POST" && parts.length === 2 && rawId === "freeze") {
+        emptyBodySchema.parse(await body());
+        const { data, error } = await db.rpc("app_apply_streak_freeze");
+        checkCourse(error, "Khiên bảo vệ chuỗi học");
+        return json(data);
+      }
+      if (method === "POST" && parts.length === 2 && rawId === "recover") {
+        emptyBodySchema.parse(await body());
+        const { data, error } = await db.rpc("app_recover_streak");
+        checkCourse(error, "Khôi phục chuỗi học");
+        return json(data);
+      }
+    }
+    if (resource === "exams") {
+      if (method === "GET" && parts.length === 1) {
+        const { data, error } = await db.rpc("app_list_exam_targets");
+        checkCourse(error, "Kế hoạch ôn thi");
+        return json(data ?? []);
+      }
+      if (method === "POST" && parts.length === 1) {
+        const value = examTargetSchema.parse(await body());
+        const { data, error } = await db.rpc("app_upsert_exam_target", {
+          p_id: value.id ?? null,
+          p_subject: value.subject,
+          p_title: value.title,
+          p_exam_date: value.examDate,
+          p_daily_minutes: value.dailyMinutes,
+        });
+        checkCourse(error, "Kế hoạch ôn thi");
+        return json(data, value.id ? 200 : 201);
+      }
+      if (method === "DELETE" && rawId && parts.length === 2) {
+        const { data, error } = await db.rpc("app_delete_exam_target", { p_id: uuid.parse(rawId) });
+        checkCourse(error, "Kế hoạch ôn thi");
+        return json(data ?? { deleted: true });
+      }
     }
     if (resource === "status" && method === "GET" && parts.length === 1) {
       const { data, error } = await db.rpc("app_worker_online");
@@ -1290,6 +1337,21 @@ async function handle(request: NextRequest) {
       return json(data, 200, rateLimitHeaders(data));
     }
     if (resource === "documents") {
+      if (method === "GET" && rawId === "figures" && parts.length === 2) {
+        const idsParam = request.nextUrl.searchParams.get("ids") ?? "";
+        const parsedIds = idsParam
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 10)
+          .map((item) => uuid.parse(item));
+        if (parsedIds.length === 0) return json([]);
+        const { data, error } = await db.rpc("app_list_document_figures", {
+          p_document_ids: parsedIds,
+        });
+        checkRepository(error);
+        return json(data ?? []);
+      }
       if (method === "GET" && rawId && action === "figures" && parts.length === 4) {
         const id = uuid.parse(rawId);
         const figureId = uuid.parse(parts[3]);

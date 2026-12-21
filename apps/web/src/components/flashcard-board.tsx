@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { hasClozeSyntax, renderClozeBack, renderClozeFront, type CardOcclusion } from "@/core/cloze-cards";
 import type { Grade } from "@/core/study-cards";
 import { Markdown } from "./markdown";
 import styles from "./flashcard-board.module.css";
@@ -11,6 +12,7 @@ export type FlashcardItem = {
   id: string;
   front: string;
   back: string;
+  occlusion?: CardOcclusion | null;
   badge?: string;
   badgeTone?: FlashcardBadgeTone;
   meta?: string;
@@ -275,11 +277,55 @@ export function FlashcardBoard({
               >
                 <div className={`${styles.face} ${styles.faceFront}`} aria-hidden={flipped}>
                   <div className={styles.faceHeader}>
-                    <span className={styles.faceLabel}>Mặt trước · Câu hỏi</span>
+                    <span className={styles.faceLabel}>
+                      Mặt trước · {current.occlusion ? "Hình che nhãn" : hasClozeSyntax(current.front) ? "Điền khuyết" : "Câu hỏi"}
+                    </span>
                     {skipped && <span className={styles.skipTag}>Đã đánh dấu bỏ qua</span>}
                   </div>
                   <div className={styles.faceBody}>
-                    <Markdown content={current.front} chatMath />
+                    {current.occlusion && (
+                      <div
+                        style={{
+                          position: "relative",
+                          width: "100%",
+                          maxWidth: 420,
+                          margin: "0 auto 10px",
+                          borderRadius: 10,
+                          overflow: "hidden",
+                          border: "1px solid var(--line)",
+                        }}
+                      >
+                        <img
+                          src={current.occlusion.imageUrl}
+                          alt={current.occlusion.documentName || "Hình minh họa câu hỏi"}
+                          style={{ display: "block", width: "100%", height: "auto" }}
+                        />
+                        {current.occlusion.masks.map((mask, maskIdx) => (
+                          <span
+                            key={mask.id}
+                            aria-hidden="true"
+                            style={{
+                              position: "absolute",
+                              left: `${mask.x}%`,
+                              top: `${mask.y}%`,
+                              width: `${mask.w}%`,
+                              height: `${mask.h}%`,
+                              display: "grid",
+                              placeItems: "center",
+                              borderRadius: 4,
+                              border: "1.5px solid var(--primary-edge)",
+                              background: "color-mix(in srgb, var(--primary) 88%, #0f172a 12%)",
+                              color: "var(--on-primary)",
+                              fontSize: 11,
+                              fontWeight: 700,
+                            }}
+                          >
+                            {mask.label || `?${maskIdx + 1}`}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <Markdown content={hasClozeSyntax(current.front) ? renderClozeFront(current.front) : current.front} chatMath />
                   </div>
                   <span className={styles.flipHint}>Nhấn vào thẻ hoặc phím Space để lật xem đáp án</span>
                 </div>
@@ -290,6 +336,44 @@ export function FlashcardBoard({
                     {skipped && <span className={styles.skipTag}>Đã đánh dấu bỏ qua</span>}
                   </div>
                   <div className={styles.faceBody}>
+                    {current.occlusion && (
+                      <div
+                        style={{
+                          position: "relative",
+                          width: "100%",
+                          maxWidth: 420,
+                          margin: "0 auto 10px",
+                          borderRadius: 10,
+                          overflow: "hidden",
+                          border: "1px solid var(--green-strong-line)",
+                        }}
+                      >
+                        <img
+                          src={current.occlusion.imageUrl}
+                          alt={current.occlusion.documentName || "Hình minh họa đáp án"}
+                          style={{ display: "block", width: "100%", height: "auto" }}
+                        />
+                        {current.occlusion.masks.map((mask) => (
+                          <span
+                            key={mask.id}
+                            aria-hidden="true"
+                            style={{
+                              position: "absolute",
+                              left: `${mask.x}%`,
+                              top: `${mask.y}%`,
+                              width: `${mask.w}%`,
+                              height: `${mask.h}%`,
+                              borderRadius: 4,
+                              border: "1.5px dashed var(--primary-edge)",
+                              background: "transparent",
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {hasClozeSyntax(current.front) && (
+                      <Markdown content={renderClozeBack(current.front)} chatMath />
+                    )}
                     <Markdown content={current.back} chatMath />
                   </div>
                   <span className={styles.flipHint}>Nhấn vào thẻ hoặc phím Space để quay lại câu hỏi</span>
