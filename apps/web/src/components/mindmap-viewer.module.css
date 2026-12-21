@@ -1,18 +1,9 @@
 .viewer {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
-.rootCard {
-  padding: 14px 16px;
-  border: 1px solid var(--green-strong-line);
-  border-radius: 14px;
-  background: var(--primary-soft);
-  display: grid;
-  gap: 6px;
-}
-
-.rootRow {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,156 +11,401 @@
   gap: 10px;
 }
 
-.rootPill {
+.metaGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rootPill,
+.fuzzyPill {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--green-strong-line);
-  color: var(--primary-edge);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
-.rootCard h3 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 750;
-  color: var(--text);
+.rootPill {
+  background: var(--primary-soft);
+  border: 1px solid var(--green-strong-line);
+  color: var(--primary-edge);
 }
 
-.rootSummary {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
+.fuzzyPill {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-line);
+  color: var(--danger);
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.zoomGroup {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.zoomButton,
+.zoomReset {
+  min-height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.zoomButton {
+  width: 28px;
+  padding: 0;
+}
+
+.zoomReset {
+  padding: 0 8px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.zoomButton:hover:not(:disabled),
+.zoomReset:hover {
+  background: var(--neutral-hover);
+  color: var(--text);
+}
+
+.zoomButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.zoomValue {
+  min-width: 42px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
 .controlButton {
   min-height: 30px;
   padding: 4px 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .controlButton:hover {
   background: var(--neutral-hover);
 }
 
-.tree {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
-}
-
-.branchCard {
+.canvasViewport {
+  position: relative;
+  overflow: auto;
+  min-height: 320px;
+  max-height: min(60vh, 620px);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-alt);
-  padding: 10px 12px;
-  display: grid;
-  gap: 8px;
-  align-content: start;
+  border-radius: 14px;
+  background-color: var(--surface-alt);
+  background-image: radial-gradient(color-mix(in srgb, var(--line-strong) 75%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  overscroll-behavior: contain;
 }
 
-.branchCard[data-selected="true"] {
-  border-color: var(--primary-edge);
-  background: var(--surface);
+.stageSizer {
+  position: relative;
+  min-width: 100%;
 }
 
-.branchHeader {
+.treeStage {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  gap: 56px;
+  width: max-content;
+  min-height: 318px;
+  padding: 28px 32px;
+  transform-origin: top left;
 }
 
-.branchTitleButton {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+.connectorLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+.connectorPath {
+  --branch-accent: var(--primary-edge);
+  fill: none;
+  stroke: color-mix(in srgb, var(--branch-accent) 42%, var(--line-strong));
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke 140ms ease, stroke-width 140ms ease;
+}
+
+.connectorPath[data-active="true"] {
+  stroke: var(--branch-accent);
+  stroke-width: 2.8;
+}
+
+.connectorPath[data-palette="0"],
+.branchNode[data-palette="0"],
+.branchToggle[data-palette="0"],
+.leafNode[data-palette="0"] {
+  --branch-accent: var(--primary-edge);
+}
+
+.connectorPath[data-palette="1"],
+.branchNode[data-palette="1"],
+.branchToggle[data-palette="1"],
+.leafNode[data-palette="1"] {
+  --branch-accent: #2563eb;
+}
+
+.connectorPath[data-palette="2"],
+.branchNode[data-palette="2"],
+.branchToggle[data-palette="2"],
+.leafNode[data-palette="2"] {
+  --branch-accent: #7c3aed;
+}
+
+.connectorPath[data-palette="3"],
+.branchNode[data-palette="3"],
+.branchToggle[data-palette="3"],
+.leafNode[data-palette="3"] {
+  --branch-accent: #b45309;
+}
+
+.connectorPath[data-palette="4"],
+.branchNode[data-palette="4"],
+.branchToggle[data-palette="4"],
+.leafNode[data-palette="4"] {
+  --branch-accent: #0f766e;
+}
+
+.rootNode {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+  min-width: 190px;
+  max-width: 240px;
+  padding: 14px 16px;
+  border: 2px solid var(--primary-edge);
+  border-radius: 16px;
+  background: var(--primary-soft);
   color: var(--text);
   text-align: left;
-  font-size: 13px;
-  font-weight: 750;
   cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--primary-edge) 55%, transparent);
 }
 
-.branchTitleButton:hover {
+.rootNode[data-selected="true"] {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.nodeEyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   color: var(--primary-edge);
 }
 
-.branchToggle {
-  min-height: 24px;
-  padding: 2px 7px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
-  cursor: pointer;
-  white-space: nowrap;
+.rootTitle {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
-.branchToggle:hover {
-  background: var(--neutral-hover);
-  color: var(--text);
-}
-
-.branchSummary {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.childList {
+.branchList {
+  position: relative;
+  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.branchRow {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+}
+
+.branchNodeWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.branchNode {
+  display: grid;
   gap: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--line);
-}
-
-.childChip {
-  padding: 5px 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  min-width: 200px;
+  max-width: 260px;
+  padding: 11px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--branch-accent) 45%, var(--line-strong));
+  border-left: 4px solid var(--branch-accent);
+  border-radius: 12px;
   background: var(--surface);
   color: var(--text);
-  font-size: 12px;
-  font-weight: 550;
   text-align: left;
   cursor: pointer;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  box-shadow: 0 6px 16px -12px rgb(0 0 0 / 22%);
 }
 
-.childChip:hover {
+.branchNode:hover {
+  background: color-mix(in srgb, var(--branch-accent) 8%, var(--surface));
+}
+
+.branchNode[data-selected="true"] {
+  border-color: var(--branch-accent);
+  background: color-mix(in srgb, var(--branch-accent) 12%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--branch-accent) 26%, transparent);
+}
+
+.branchNode[data-check="got_it"] {
   border-color: var(--green-strong-line);
-  background: var(--primary-soft);
 }
 
-.childChip[data-selected="true"] {
-  border-color: var(--primary-edge);
-  background: var(--primary-soft);
-  color: var(--primary-edge);
+.branchNode[data-check="fuzzy"] {
+  border-color: var(--danger-line);
+}
+
+.branchLabel {
+  font-size: 13.5px;
+  font-weight: 750;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.statusTag {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
   font-weight: 700;
 }
 
+.statusTag[data-check="got_it"] {
+  background: var(--primary-soft);
+  color: var(--primary-edge);
+  border: 1px solid var(--green-strong-line);
+}
+
+.statusTag[data-check="fuzzy"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid var(--danger-line);
+}
+
+.branchToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1.5px solid color-mix(in srgb, var(--branch-accent) 55%, var(--line-strong));
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--branch-accent);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.branchToggle:hover {
+  background: color-mix(in srgb, var(--branch-accent) 12%, var(--surface));
+}
+
+.leafList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.leafNode {
+  min-width: 170px;
+  max-width: 280px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--branch-accent) 32%, var(--line-strong));
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.leafNode:hover {
+  border-color: var(--branch-accent);
+  background: color-mix(in srgb, var(--branch-accent) 8%, var(--surface));
+}
+
+.leafNode[data-selected="true"] {
+  border-color: var(--branch-accent);
+  background: color-mix(in srgb, var(--branch-accent) 14%, var(--surface));
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--branch-accent) 22%, transparent);
+}
+
+.rootTitle :global(.markdown),
+.branchLabel :global(.markdown),
+.leafNode :global(.markdown),
+.detailTitleGroup strong :global(.markdown) {
+  display: inline;
+}
+
+.rootTitle :global(.markdown) p,
+.branchLabel :global(.markdown) p,
+.leafNode :global(.markdown) p,
+.detailTitleGroup strong :global(.markdown) p {
+  display: inline;
+  margin: 0;
+}
+
 .detailCard {
-  padding: 12px 14px;
+  padding: 13px 16px;
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--surface);
@@ -182,23 +418,82 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.detailTitleGroup {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.detailParent {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.detailTitleGroup strong {
+  font-size: 14.5px;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.detailHeader strong {
-  font-size: 14px;
+.checkGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checkButton {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.checkButton:hover {
+  background: var(--neutral-hover);
+}
+
+.checkButton[data-tone="got_it"][aria-pressed="true"] {
+  border-color: var(--green-strong-line);
+  background: var(--primary-soft);
+  color: var(--primary-edge);
+}
+
+.checkButton[data-tone="fuzzy"][aria-pressed="true"] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .detailBody {
   font-size: 13px;
   color: var(--text);
-  line-height: 1.5;
+  line-height: 1.55;
+}
+
+.detailBody :global(.markdown) p {
+  margin: 0;
 }
 
 .askButton {
-  min-height: 32px;
-  padding: 5px 12px;
+  min-height: 30px;
+  padding: 4px 12px;
   border: 1px solid var(--primary-edge);
   border-radius: 8px;
   background: var(--primary);
@@ -206,8 +501,15 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .askButton:hover {
   background: var(--primary-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connectorPath {
+    transition: none;
+  }
 }

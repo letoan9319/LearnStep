@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { DocumentDetail } from "@/core/types";
 import { sectionSubjects } from "@/core/course-sections";
 import { isImageFileType, statuses } from "@/core/validation";
 import { Brand } from "./brand";
 import { DocumentAnnotationsPanel } from "./document-annotations-panel";
+import { DocumentMindMapModal } from "./document-mindmap-modal";
 import { ThemeToggle } from "./theme-provider";
 import { Markdown } from "./markdown";
 import { useSessionKeeper } from "./use-session-keeper";
@@ -14,6 +16,7 @@ import styles from "./document-reader.module.css";
 
 export function DocumentReader({ id, chunk, conversation, page }: { id: string; chunk?: string; conversation?: string; page?: number }) {
   useSessionKeeper();
+  const router = useRouter();
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -23,6 +26,7 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrExpanded, setOcrExpanded] = useState(false);
   const [activePage, setActivePage] = useState<number>(page ?? 1);
+  const [mindMapOpen, setMindMapOpen] = useState(false);
   useEffect(() => {
     if (page && page > 0) setActivePage(page);
   }, [page]);
@@ -98,9 +102,22 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
               <p className={styles.metadata}>{sectionSubjects[document.subject as keyof typeof sectionSubjects] ?? document.subject}
                 <span> · {document.file_type.toUpperCase()} · {formattedSize}{document.page_count ? ` · ${document.page_count} trang` : ""}</span></p>
               {document.description && <p>{document.description}</p>}
-              {fileAvailable && <a className={styles.openFile} href={fileUrl}
-                target="_blank" rel="noopener noreferrer">{document.file_type === "pdf" ? `Mở PDF${localPage ? " tại trang " + localPage : " gốc"}` : isImage ? "Mở ảnh gốc" : "Tải tệp DOCX"}
-                <span className="sr-only"> (mở trong tab mới)</span></a>}
+              {(fileAvailable || document.status === "ready") && (
+                <div className={styles.docActions}>
+                  {fileAvailable && <a className={styles.openFile} href={fileUrl}
+                    target="_blank" rel="noopener noreferrer">{document.file_type === "pdf" ? `Mở PDF${localPage ? " tại trang " + localPage : " gốc"}` : isImage ? "Mở ảnh gốc" : "Tải tệp DOCX"}
+                    <span className="sr-only"> (mở trong tab mới)</span></a>}
+                  {document.status === "ready" && (
+                    <button
+                      type="button"
+                      className={styles.mindMapButton}
+                      onClick={() => setMindMapOpen(true)}
+                    >
+                      Sơ đồ tư duy
+                    </button>
+                  )}
+                </div>
+              )}
               {document.error && <p className="inline-error">{document.error}</p>}
             </article>
             {document.status === "ready" && isImage && (
@@ -141,6 +158,23 @@ export function DocumentReader({ id, chunk, conversation, page }: { id: string; 
               {ocrExpanded && ocrText && <div className={styles.ocrContent}><Markdown content={ocrText} /></div>}
               {ocrExpanded && !ocrText && !ocrLoading && !ocrError && <p>Chưa có nội dung OCR cho tài liệu này.</p>}
             </section>}
+            {document.status === "ready" && (
+              <DocumentMindMapModal
+                open={mindMapOpen}
+                onClose={() => setMindMapOpen(false)}
+                defaultTopic={document.name.replace(/\.(pdf|docx|png|jpe?g|webp)$/i, "")}
+                documentIds={[document.id]}
+                subject={document.subject}
+                autoGenerate
+                onAskNode={(prompt) => {
+                  const params = new URLSearchParams({
+                    doc: document.id,
+                    prompt: prompt.slice(0, 580),
+                  });
+                  router.push(`/study?${params.toString()}`);
+                }}
+              />
+            )}
           </>;
           })()}
     </div>

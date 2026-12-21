@@ -1,9 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mindMapNodeTutorPrompt, type MindMapData, type MindMapNode } from "@/core/mindmap";
 import { Markdown } from "./markdown";
 import styles from "./mindmap-viewer.module.css";
+
+type Connector = {
+  id: string;
+  d: string;
+  palette: number;
+  active: boolean;
+};
+
+type SelectedNode = {
+  node: MindMapNode;
+  branchId: string | null;
+  branchLabel: string | null;
+  isRoot: boolean;
+};
+
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 1.6;
+const ZOOM_STEP = 0.15;
+
+function clampZoom(value: number) {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
+}
+
+function buildBezier(x1: number, y1: number, x2: number, y2: number) {
+  const cx = x1 + (x2 - x1) * 0.5;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx.toFixed(1)} ${y1.toFixed(1)}, ${cx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
 
 export function MindMapViewer({
   data,
@@ -15,10 +42,43 @@ export function MindMapViewer({
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(data.branches.map((branch) => [branch.id, true])),
   );
-  const [selected, setSelected] = useState<MindMapNode | null>(data.branches[0] ?? null);
+  const [selected, setSelected] = useState<SelectedNode | null>(() =>
+    data.branches[0]
+      ? {
+          node: data.branches[0],
+          branchId: data.branches[0].id,
+          branchLabel: null,
+          isRoot: false,
+        }
+      : null,
+  );
   const [checks, setChecks] = useState<Record<string, "got_it" | "fuzzy">>({});
+  const [zoom, setZoom] = useState(1);
+  const [connectors, setConnectors] = useState<Connector[]>([]);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
 
-  function setBranchCheck(id: string, value: "got_it" | "fuzzy") {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLButtonElement | null>(null);
+  const branchRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const branchAnchorRefs = useRef<Record<string, HTMLElement | null>>({});
+  const leafRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const connectorSigRef = useRef("");
+  const sizeSigRef = useRef("");
+
+  const fuzzyBranches = useMemo(
+    () => data.branches.filter((branch) => checks[branch.id] === "fuzzy"),
+    [data.branches, checks],
+  );
+
+  const activeBranch = useMemo(() => {
+    if (!selected?.branchId) return null;
+    return data.branches.find((branch) => branch.id === selected.branchId) ?? null;
+  }, [data.branches, selected]);
+
+  const setBranchCheck = useCallback((id: string, value: "got_it" | "fuzzy") => {
     setChecks((current) => {
       if (current[id] === value) {
         const next = { ...current };
@@ -27,40 +87,150 @@ export function MindMapViewer({
       }
       return { ...current, [id]: value };
     });
-  }
+  }, []);
 
-  const fuzzyBranches = data.branches.filter((branch) => checks[branch.id] === "fuzzy");
+  const setAll = useCallback(
+    (open: boolean) => {
+      setExpanded(Object.fromEntries(data.branches.map((branch) => [branch.id, open])));
+    },
+    [data.branches],
+  );
 
-  function setAll(open: boolean) {
-    setExpanded(Object.fromEntries(data.branches.map((branch) => [branch.id, open])));
-  }
+  const toggleBranch = useCallback((id: string) => {
+    setExpanded((current) => ({ ...current, [id]: current[id] === false }));
+  }, []);
 
-  function toggleBranch(id: string) {
-    setExpanded((current) => ({ ...current, [id]: !current[id] }));
-  }
+  const measureConnectors = useCallback(() => {
+    const stage = stageRef.current;
+    const rootEl = rootRef.current;
+    if (!stage || !rootEl) return;
+
+    const stageRect = stage.getBoundingClientRect();
+    const scale = zoom || 1;
+    if (stageRect.width < 1 || stageRect.height < 1) return;
+
+    const rel = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return {
+        left: (r.left - stageRect.left) / scale,
+        right: (r.right - stageRect.left) / scale,
+        top: (r.top - stageRect.top) / scale,
+        centerY: (r.top - stageRect.top + r.height / 2) / scale,
+      };
+    };
+
+    const nextWidth = Math.ceil(stage.scrollWidth);
+    const nextHeight = Math.ceil(stage.scrollHeight);
+    const nextSizeSig = `${nextWidth}x${nextHeight}`;
+    if (nextSizeSig !== sizeSigRef.current) {
+      sizeSigRef.current = nextSizeSig;
+      setStageSize({ width: nextWidth, height: nextHeight });
+    }
+
+    const rootBox = rel(rootEl);
+    const nextConnectors: Connector[] = [];
+
+    data.branches.forEach((branch, index) => {
+      const branchEl = branchRefs.current[branch.id];
+      if (!branchEl) return;
+      const palette = index % 5;
+      const branchBox = rel(branchEl);
+      const branchActive = selected?.branchId === branch.id;
+
+      nextConnectors.push({
+        id: `root-${branch.id}`,
+        d: buildBezier(rootBox.right, rootBox.centerY, branchBox.left, branchBox.centerY),
+        palette,
+        active: branchActive,
+      });
+
+      const isOpen = expanded[branch.id] !== false;
+      if (!isOpen || branch.children.length === 0) return;
+
+      const anchorEl = branchAnchorRefs.current[branch.id] ?? branchEl;
+      const anchorBox = rel(anchorEl);
+
+      branch.children.forEach((child) => {
+        const leafEl = leafRefs.current[child.id];
+        if (!leafEl) return;
+        const leafBox = rel(leafEl);
+        const leafActive = selected?.node.id === child.id || selected?.node.id === branch.id;
+        nextConnectors.push({
+          id: `${branch.id}-${child.id}`,
+          d: buildBezier(anchorBox.right, anchorBox.centerY, leafBox.left, leafBox.centerY),
+          palette,
+          active: leafActive,
+        });
+      });
+    });
+
+    const sig = nextConnectors.map((c) => `${c.id}:${c.d}:${c.active ? 1 : 0}`).join("|");
+    if (sig !== connectorSigRef.current) {
+      connectorSigRef.current = sig;
+      setConnectors(nextConnectors);
+    }
+  }, [data.branches, expanded, selected, zoom]);
+
+  useLayoutEffect(() => {
+    measureConnectors();
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      measureConnectors();
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [measureConnectors]);
+
+  const activeCheck = activeBranch ? checks[activeBranch.id] : undefined;
+  const scaledWidth = stageSize.width > 0 ? Math.ceil(stageSize.width * zoom) : undefined;
+  const scaledHeight = stageSize.height > 0 ? Math.ceil(stageSize.height * zoom) : undefined;
 
   return (
     <div className={styles.viewer} aria-label={`Sơ đồ tư duy ${data.root}`}>
-      <div className={styles.rootCard}>
-        <div className={styles.rootRow}>
+      <div className={styles.toolbar}>
+        <div className={styles.metaGroup}>
           <span className={styles.rootPill}>{data.branches.length} nhánh chính</span>
-          <div className={styles.controls}>
-            <button type="button" className={styles.controlButton} onClick={() => setAll(true)}>
-              Mở tất cả
-            </button>
-            <button type="button" className={styles.controlButton} onClick={() => setAll(false)}>
-              Thu gọn tất cả
-            </button>
-          </div>
+          {fuzzyBranches.length > 0 && (
+            <span className={styles.fuzzyPill}>{fuzzyBranches.length} cần ôn lại</span>
+          )}
         </div>
-        <h3><Markdown content={data.root} chatMath /></h3>
-        {data.summary && (
-          <div className={styles.rootSummary}>
-            <Markdown content={data.summary} chatMath />
+        <div className={styles.controls}>
+          <div className={styles.zoomGroup} role="group" aria-label="Thu phóng sơ đồ">
+            <button
+              type="button"
+              className={styles.zoomButton}
+              aria-label="Thu nhỏ sơ đồ"
+              disabled={zoom <= MIN_ZOOM}
+              onClick={() => setZoom((z) => clampZoom(z - ZOOM_STEP))}
+            >
+              -
+            </button>
+            <span className={styles.zoomValue}>{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              className={styles.zoomButton}
+              aria-label="Phóng to sơ đồ"
+              disabled={zoom >= MAX_ZOOM}
+              onClick={() => setZoom((z) => clampZoom(z + ZOOM_STEP))}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className={styles.zoomReset}
+              onClick={() => setZoom(1)}
+            >
+              100%
+            </button>
           </div>
-        )}
-        {fuzzyBranches.length > 0 && onAskNode && (
-          <div className={styles.controls} style={{ marginTop: 8 }}>
+          <button type="button" className={styles.controlButton} onClick={() => setAll(true)}>
+            Mở tất cả
+          </button>
+          <button type="button" className={styles.controlButton} onClick={() => setAll(false)}>
+            Thu gọn tất cả
+          </button>
+          {fuzzyBranches.length > 0 && onAskNode && (
             <button
               type="button"
               className={styles.askButton}
@@ -72,99 +242,225 @@ export function MindMapViewer({
             >
               Hỏi trợ giảng {fuzzyBranches.length} nhánh còn mơ hồ
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      <div className={styles.tree}>
-        {data.branches.map((branch) => {
-          const isOpen = expanded[branch.id] !== false;
-          const isSelected = selected?.id === branch.id;
-          return (
-            <section
-              key={branch.id}
-              className={styles.branchCard}
-              data-selected={isSelected || undefined}
+      <div className={styles.canvasViewport}>
+        <div
+          className={styles.stageSizer}
+          style={
+            scaledWidth && scaledHeight
+              ? { width: scaledWidth, height: scaledHeight }
+              : undefined
+          }
+        >
+          <div
+            ref={stageRef}
+            className={styles.treeStage}
+            style={{ transform: `scale(${zoom})` }}
+          >
+            <svg
+              className={styles.connectorLayer}
+              width={stageSize.width || 1}
+              height={stageSize.height || 1}
+              aria-hidden="true"
             >
-              <div className={styles.branchHeader}>
-                <button
-                  type="button"
-                  className={styles.branchTitleButton}
-                  onClick={() => setSelected(branch)}
-                >
-                  <Markdown content={branch.label} chatMath />
-                </button>
-                <div className={styles.controls} role="group" aria-label={`Tự kiểm tra nhanh nhánh ${branch.label}`}>
-                  <button
-                    type="button"
-                    className={styles.controlButton}
-                    aria-pressed={checks[branch.id] === "got_it"}
-                    onClick={() => setBranchCheck(branch.id, "got_it")}
-                  >
-                    Đã nắm
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.controlButton}
-                    aria-pressed={checks[branch.id] === "fuzzy"}
-                    onClick={() => setBranchCheck(branch.id, "fuzzy")}
-                  >
-                    Còn mơ hồ
-                  </button>
-                </div>
-                {branch.children.length > 0 && (
-                  <button
-                    type="button"
-                    className={styles.branchToggle}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleBranch(branch.id)}
-                  >
-                    {isOpen ? "Ẩn ý" : `${branch.children.length} ý`}
-                  </button>
-                )}
-              </div>
-              {branch.summary && (
-                <div className={styles.branchSummary}>
-                  <Markdown content={branch.summary} chatMath />
-                </div>
-              )}
-              {isOpen && branch.children.length > 0 && (
-                <div className={styles.childList} role="group" aria-label={`Các ý thuộc ${branch.label}`}>
-                  {branch.children.map((child) => (
-                    <button
-                      key={child.id}
-                      type="button"
-                      className={styles.childChip}
-                      data-selected={selected?.id === child.id || undefined}
-                      onClick={() => setSelected(child)}
-                    >
-                      {child.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
+              {connectors.map((connector) => (
+                <path
+                  key={connector.id}
+                  d={connector.d}
+                  className={styles.connectorPath}
+                  data-palette={connector.palette}
+                  data-active={connector.active || undefined}
+                />
+              ))}
+            </svg>
+
+            <button
+              ref={rootRef}
+              type="button"
+              className={styles.rootNode}
+              data-selected={selected?.isRoot || undefined}
+              onClick={() =>
+                setSelected({
+                  node: {
+                    id: "__root__",
+                    label: data.root,
+                    summary: data.summary,
+                    children: data.branches,
+                  },
+                  branchId: null,
+                  branchLabel: null,
+                  isRoot: true,
+                })
+              }
+            >
+              <span className={styles.nodeEyebrow}>Chủ đề trung tâm</span>
+              <span className={styles.rootTitle}>
+                <Markdown content={data.root} chatMath />
+              </span>
+            </button>
+
+            <div className={styles.branchList} role="list" aria-label="Các nhánh kiến thức">
+              {data.branches.map((branch, index) => {
+                const palette = index % 5;
+                const isOpen = expanded[branch.id] !== false;
+                const isSelected = selected?.node.id === branch.id;
+                const branchCheck = checks[branch.id];
+
+                return (
+                  <div key={branch.id} className={styles.branchRow} role="listitem">
+                    <div className={styles.branchNodeWrap}>
+                      <button
+                        ref={(el) => {
+                          branchRefs.current[branch.id] = el;
+                        }}
+                        type="button"
+                        className={styles.branchNode}
+                        data-palette={palette}
+                        data-selected={isSelected || undefined}
+                        data-check={branchCheck}
+                        onClick={() =>
+                          setSelected({
+                            node: branch,
+                            branchId: branch.id,
+                            branchLabel: null,
+                            isRoot: false,
+                          })
+                        }
+                      >
+                        <span className={styles.branchLabel}>
+                          <Markdown content={branch.label} chatMath />
+                        </span>
+                        {branchCheck && (
+                          <span className={styles.statusTag} data-check={branchCheck}>
+                            {branchCheck === "got_it" ? "Đã nắm" : "Còn mơ hồ"}
+                          </span>
+                        )}
+                      </button>
+
+                      {branch.children.length > 0 && (
+                        <button
+                          ref={(el) => {
+                            branchAnchorRefs.current[branch.id] = el;
+                          }}
+                          type="button"
+                          className={styles.branchToggle}
+                          data-palette={palette}
+                          aria-expanded={isOpen}
+                          aria-label={
+                            isOpen
+                              ? `Thu gọn ${branch.children.length} ý thuộc ${branch.label}`
+                              : `Mở ${branch.children.length} ý thuộc ${branch.label}`
+                          }
+                          onClick={() => toggleBranch(branch.id)}
+                        >
+                          {isOpen ? "-" : `+${branch.children.length}`}
+                        </button>
+                      )}
+                    </div>
+
+                    {isOpen && branch.children.length > 0 && (
+                      <div
+                        className={styles.leafList}
+                        role="group"
+                        aria-label={`Các ý thuộc ${branch.label}`}
+                      >
+                        {branch.children.map((child) => {
+                          const leafSelected = selected?.node.id === child.id;
+                          return (
+                            <button
+                              key={child.id}
+                              ref={(el) => {
+                                leafRefs.current[child.id] = el;
+                              }}
+                              type="button"
+                              className={styles.leafNode}
+                              data-palette={palette}
+                              data-selected={leafSelected || undefined}
+                              onClick={() =>
+                                setSelected({
+                                  node: child,
+                                  branchId: branch.id,
+                                  branchLabel: branch.label,
+                                  isRoot: false,
+                                })
+                              }
+                            >
+                              <Markdown content={child.label} chatMath />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
       {selected && (
         <aside className={styles.detailCard} aria-label="Chi tiết nhánh đang chọn">
           <div className={styles.detailHeader}>
-            <strong><Markdown content={selected.label} chatMath /></strong>
-            {onAskNode && (
-              <button
-                type="button"
-                className={styles.askButton}
-                onClick={() => onAskNode(mindMapNodeTutorPrompt(selected.label, selected.summary, data.root))}
-              >
-                Hỏi trợ giảng về nhánh này
-              </button>
-            )}
+            <div className={styles.detailTitleGroup}>
+              {selected.branchLabel && (
+                <span className={styles.detailParent}>Nhánh: {selected.branchLabel}</span>
+              )}
+              <strong>
+                <Markdown content={selected.node.label} chatMath />
+              </strong>
+            </div>
+
+            <div className={styles.detailActions}>
+              {activeBranch && (
+                <div
+                  className={styles.checkGroup}
+                  role="group"
+                  aria-label={`Tự kiểm tra nhanh nhánh ${activeBranch.label}`}
+                >
+                  <button
+                    type="button"
+                    className={styles.checkButton}
+                    data-tone="got_it"
+                    aria-pressed={activeCheck === "got_it"}
+                    onClick={() => setBranchCheck(activeBranch.id, "got_it")}
+                  >
+                    Đã nắm
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.checkButton}
+                    data-tone="fuzzy"
+                    aria-pressed={activeCheck === "fuzzy"}
+                    onClick={() => setBranchCheck(activeBranch.id, "fuzzy")}
+                  >
+                    Còn mơ hồ
+                  </button>
+                </div>
+              )}
+
+              {onAskNode && (
+                <button
+                  type="button"
+                  className={styles.askButton}
+                  onClick={() =>
+                    onAskNode(
+                      mindMapNodeTutorPrompt(selected.node.label, selected.node.summary, data.root),
+                    )
+                  }
+                >
+                  Hỏi trợ giảng về nhánh này
+                </button>
+              )}
+            </div>
           </div>
+
           <div className={styles.detailBody}>
-            {selected.summary ? (
-              <Markdown content={selected.summary} chatMath />
+            {selected.node.summary ? (
+              <Markdown content={selected.node.summary} chatMath />
             ) : (
               <span>Chọn nhánh khác hoặc hỏi trợ giảng để đào sâu hơn về mục này.</span>
             )}

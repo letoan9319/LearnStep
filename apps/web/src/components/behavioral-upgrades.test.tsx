@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StudyStreak } from "@/core/types";
 import { DocumentAnnotationsPanel } from "./document-annotations-panel";
+import { DocumentRepository } from "./document-repository";
 import { FlashcardBoard } from "./flashcard-board";
 import { MindMapViewer } from "./mindmap-viewer";
 import { SectionInsightsModal } from "./section-insights-modal";
@@ -72,19 +73,76 @@ describe("behavioral upgrade UI components", () => {
     expect(occHtml).toContain("Ô 1");
   });
 
-  it("renders metacognitive self-check toggles in MindMapViewer", () => {
+  it("renders horizontal tree structure, SVG connectors, zoom controls, and metacognitive self-check toggles in MindMapViewer", () => {
     const html = renderToStaticMarkup(
       <MindMapViewer
         data={{
           root: "Đạo hàm",
           summary: "Khái niệm cốt lõi",
-          branches: [{ id: "b1", label: "Quy tắc chuỗi", summary: "Hàm hợp", children: [] }],
+          branches: [
+            {
+              id: "b1",
+              label: "Quy tắc chuỗi",
+              summary: "Hàm hợp",
+              children: [{ id: "c1", label: "Đạo hàm hàm hợp", summary: "$(f(g(x)))'$", children: [] }],
+            },
+          ],
         }}
         onAskNode={() => undefined}
       />,
     );
+    expect(html).toContain("Chủ đề trung tâm");
+    expect(html).toContain("Đạo hàm");
+    expect(html).toContain("Quy tắc chuỗi");
+    expect(html).toContain("Đạo hàm hàm hợp");
+    expect(html).toContain("<svg");
+    expect(html).toContain("Thu nhỏ sơ đồ");
+    expect(html).toContain("Phóng to sơ đồ");
+    expect(html).toContain("100%");
     expect(html).toContain("Đã nắm");
     expect(html).toContain("Còn mơ hồ");
+  });
+
+  it("renders mind map trigger only for ready documents in DocumentRepository", () => {
+    const html = renderToStaticMarkup(
+      <DocumentRepository
+        mode="knowledge"
+        documents={[
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            name: "Chuong 1 Vat li.pdf",
+            subject: "physics",
+            file_type: "pdf",
+            size_bytes: 204800,
+            status: "ready",
+            error: null,
+            created_at: "2026-12-21T01:00:00Z",
+          },
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            name: "Chuong 2 dang xu ly.pdf",
+            subject: "physics",
+            file_type: "pdf",
+            size_bytes: 102400,
+            status: "processing",
+            error: null,
+            created_at: "2026-12-21T01:05:00Z",
+          },
+        ]}
+        selected={[]}
+        loading={false}
+        error=""
+        online
+        uploading={false}
+        onChoose={() => undefined}
+        onUpload={async () => undefined}
+        onAction={async () => undefined}
+        onRefresh={async () => undefined}
+      />,
+    );
+    expect(html).toContain("Sơ đồ tư duy");
+    expect(html).toContain("Sơ đồ tư duy<span class=\"sr-only\">: Chuong 1 Vat li.pdf</span>");
+    expect(html).not.toContain("Sơ đồ tư duy<span class=\"sr-only\">: Chuong 2 dang xu ly.pdf</span>");
   });
 
   it("renders page-anchored annotations panel and hot document pages in SectionInsightsModal", () => {

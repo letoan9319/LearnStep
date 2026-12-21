@@ -1473,7 +1473,15 @@ export function StudyWorkspace({
             <section id="library-knowledge" className={styles.librarySection} hidden={libraryView !== "knowledge"} aria-label="Tài liệu chung">
               <DocumentRepository mode="knowledge" documents={knowledge} selected={selected} loading={loading}
                 error={knowledgeError} online={worker.localWorkerOnline ?? worker.online} uploading={uploading}
-                onChoose={choose} onUpload={upload} onAction={documentAction} onRefresh={refresh} />
+                onChoose={choose} onUpload={upload} onAction={documentAction} onRefresh={refresh}
+                onQuotaChanged={() => void refreshQuota()}
+                onAskMindMap={(docId, prompt, docSubject) => {
+                  openConversation(null);
+                  setSelected([docId]);
+                  setChatSubject(docId ? "" : docSubject);
+                  setQuestion(prompt.slice(0, 1900));
+                  requestAnimationFrame(() => questionInput.current?.focus());
+                }} />
             </section>
             <section id="library-course" className={styles.librarySection} hidden={libraryView !== "course"} aria-label="Tài liệu học phần">
               <CourseSectionMaterials
@@ -1486,12 +1494,28 @@ export function StudyWorkspace({
                 online={worker.localWorkerOnline ?? worker.online}
                 onChoose={choose}
                 onRefresh={() => refresh()}
+                onQuotaChanged={() => void refreshQuota()}
+                onAskMindMap={(docId, prompt, docSubject) => {
+                  openConversation(null);
+                  setSelected([docId]);
+                  setChatSubject(docId ? "" : docSubject);
+                  setQuestion(prompt.slice(0, 1900));
+                  requestAnimationFrame(() => questionInput.current?.focus());
+                }}
               />
             </section>
             <section id="library-documents" className={styles.librarySection} hidden={libraryView !== "documents"} aria-label="Tài liệu">
               <DocumentRepository documents={documents} selected={selected} loading={loading} error={dataError}
                 online={worker.localWorkerOnline ?? worker.online} uploading={uploading} onChoose={choose} onUpload={upload}
-                onAction={documentAction} onRefresh={refresh} />
+                onAction={documentAction} onRefresh={refresh}
+                onQuotaChanged={() => void refreshQuota()}
+                onAskMindMap={(docId, prompt, docSubject) => {
+                  openConversation(null);
+                  setSelected([docId]);
+                  setChatSubject(docId ? "" : docSubject);
+                  setQuestion(prompt.slice(0, 1900));
+                  requestAnimationFrame(() => questionInput.current?.focus());
+                }} />
             </section>
           </aside>
           <section id="panel-chat" data-docked={docked} className={styles.chatPanel} aria-label="Hội thoại học tập">

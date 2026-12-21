@@ -4,9 +4,10 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import type { StudyDocument } from "@/core/types";
 import { catalogSearch, documentReaderHref } from "@/core/document-catalog";
-import { isImageFileType, statuses, subjects } from "@/core/validation";
+import { isImageFileType, statuses, subjects, type Subject } from "@/core/validation";
 import { SelectField } from "./select-field";
 import { DocumentListRow } from "./document-list-row";
+import { DocumentMindMapModal } from "./document-mindmap-modal";
 import styles from "./document-repository.module.css";
 
 type DocumentAction = "retry" | "delete" | "complete";
@@ -18,7 +19,7 @@ const fileSize = (bytes: number) => bytes < 1024 * 1024
   : `${(bytes / 1024 / 1024).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB`;
 
 export function DocumentRepository({ documents, selected, loading, error, online, uploading, mode = "personal",
-  onChoose, onUpload, onAction, onRefresh }: {
+  onChoose, onUpload, onAction, onRefresh, onAskMindMap, onQuotaChanged }: {
   documents: StudyDocument[];
   selected: string[];
   loading: boolean;
@@ -30,6 +31,8 @@ export function DocumentRepository({ documents, selected, loading, error, online
   onUpload: (file: File, subject: string) => Promise<void>;
   onAction: (id: string, action: DocumentAction) => Promise<void>;
   onRefresh: () => Promise<void>;
+  onAskMindMap?: (documentId: string, prompt: string, subject: Subject | "") => void;
+  onQuotaChanged?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [subject, setSubject] = useState("all");
@@ -37,6 +40,7 @@ export function DocumentRepository({ documents, selected, loading, error, online
   const [sort, setSort] = useState("newest");
   const [uploadSubject, setUploadSubject] = useState("calculus");
   const [actionId, setActionId] = useState<string | null>(null);
+  const [mindMapDoc, setMindMapDoc] = useState<StudyDocument | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const processing = documents.filter((doc) => ["uploading", "queued", "processing"].includes(doc.status)).length;
   const ready = documents.filter(doc => doc.status === "ready").length;
@@ -129,6 +133,15 @@ export function DocumentRepository({ documents, selected, loading, error, online
                       disabled={doc.status !== "ready" || (!chosen && selected.length >= 5)} onChange={() => onChoose(doc.id)} />
                     <span>{chosen ? "Đã chọn" : "Hỏi đáp"}</span>
                   </label>
+                  {doc.status === "ready" && (
+                    <button
+                      type="button"
+                      className={styles.openFile}
+                      onClick={() => setMindMapDoc(doc)}
+                    >
+                      Sơ đồ tư duy<span className="sr-only">: {doc.name}</span>
+                    </button>
+                  )}
                   {doc.status === "ready" && <a className={styles.openFile} href={`/api/documents/${doc.id}/file${search.page ? "?page=" + search.page : ""}`} target="_blank" rel="noopener noreferrer">
                     {doc.file_type === "pdf" ? (search.page ? `Mở trang ${search.page}` : "Mở PDF") : isImageFileType(doc.file_type) ? "Xem ảnh" : "Tải DOCX"}<span className="sr-only">: {doc.name} (mở trong tab mới)</span>
                   </a>}
@@ -150,6 +163,20 @@ export function DocumentRepository({ documents, selected, loading, error, online
               </DocumentListRow>;
             })}</ul>}
       </div>
+      <DocumentMindMapModal
+        open={Boolean(mindMapDoc)}
+        onClose={() => setMindMapDoc(null)}
+        defaultTopic={mindMapDoc ? mindMapDoc.name.replace(/\.(pdf|docx|png|jpe?g|webp)$/i, "") : ""}
+        documentIds={mindMapDoc ? [mindMapDoc.id] : []}
+        subject={mindMapDoc?.subject}
+        autoGenerate
+        onAskNode={
+          onAskMindMap && mindMapDoc
+            ? (prompt, normalizedSubject) => onAskMindMap(mindMapDoc.id, prompt, normalizedSubject)
+            : undefined
+        }
+        onQuotaChanged={onQuotaChanged}
+      />
     </div>
   );
 }

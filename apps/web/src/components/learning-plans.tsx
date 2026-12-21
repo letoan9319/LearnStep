@@ -51,6 +51,7 @@ import type { CardSummary, StudyCard } from "@/core/study-cards";
 import "@fontsource-variable/inter";
 import { CardReview } from "./card-review";
 import { CoursePath } from "./course-path";
+import { DocumentMindMapModal } from "./document-mindmap-modal";
 import { FeynmanModal } from "./feynman-modal";
 import { Markdown } from "./markdown";
 import { PlanCards } from "./plan-cards";
@@ -183,6 +184,7 @@ export function LearningPlans({
   const [cardAiJobId, setCardAiJobId] = useState<string | null>(null);
   const cardAiCancelled = useRef(false);
   const [feynmanOpen, setFeynmanOpen] = useState(false);
+  const [mindMapOpen, setMindMapOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const tabRefs = useRef<Partial<Record<SelfStudyTab, HTMLButtonElement | null>>>({});
@@ -1215,6 +1217,9 @@ export function LearningPlans({
                 topic={content.topic}
                 onLogged={onStreakChanged}
               />
+              <button type="button" disabled={busy} onClick={() => setMindMapOpen(true)}>
+                Sơ đồ tư duy
+              </button>
               <button type="button" disabled={busy} onClick={() => setFeynmanOpen(true)}>
                 Giảng lại (Feynman)
               </button>
@@ -1886,6 +1891,16 @@ export function LearningPlans({
             subject={content.subject}
             documentIds={readyPlanDocuments}
             onAskTutor={(prompt) => onAsk(content.documents, content.topic, content.subject, prompt)}
+          />
+
+          <DocumentMindMapModal
+            open={mindMapOpen}
+            onClose={() => setMindMapOpen(false)}
+            defaultTopic={content.topic.trim() || subjects[content.subject]}
+            documentIds={readyPlanDocuments}
+            subject={content.subject}
+            onAskNode={(prompt) => onAsk(content.documents, content.topic, content.subject, prompt)}
+            onQuotaChanged={onQuotaChanged}
           />
         </div>}
 

@@ -1153,7 +1153,10 @@ export function StudyStudio({
             if (event.target === event.currentTarget) setViewerItem(null);
           }}
         >
-          <div className={styles.modalDialog}>
+          <div
+            className={styles.modalDialog}
+            data-wide={viewerItem.kind === "mindmap" || undefined}
+          >
             <header className={styles.modalHeader}>
               <div className={styles.modalTitleGroup}>
                 <span className={styles.tileBadge} data-kind={viewerItem.kind}>

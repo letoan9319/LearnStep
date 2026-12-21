@@ -7,7 +7,11 @@
 .document h1, .state h1 { margin: 20px 0 12px; overflow-wrap: anywhere; font-size: clamp(22px, 3vw, 32px); line-height: 1.4; }
 .document p, .state p { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
 .document .metadata { color: var(--muted); font-size: 12px; }
-.openFile, .state button { display: inline-flex; align-items: center; min-height: 38px; margin-top: 12px; padding: 8px 14px; border: 1px solid var(--primary-edge); border-radius: 10px; background: var(--primary-soft); color: var(--primary-edge); font-size: 13px; font-weight: 700; }
+.docActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.openFile, .mindMapButton, .state button { display: inline-flex; align-items: center; min-height: 38px; padding: 8px 14px; border: 1px solid var(--primary-edge); border-radius: 10px; background: var(--primary-soft); color: var(--primary-edge); font-size: 13px; font-weight: 700; cursor: pointer; }
+.mindMapButton { background: var(--surface); border-color: var(--line-strong); color: var(--text); }
+.mindMapButton:hover { background: var(--neutral-hover); border-color: var(--primary-edge); color: var(--primary-edge); }
+.state button { margin-top: 12px; }
 .excerpt { padding: 12px 0 4px 18px; border-left: 3px solid var(--primary); overflow-wrap: anywhere; }
 .excerpt :global(.markdown) { font-size: 15px; line-height: 1.9; }
 

@@ -13,7 +13,8 @@ import {
 } from "@/core/course-sections";
 import { normalizeSearch } from "@/core/document-catalog";
 import type { StudyDocument } from "@/core/types";
-import { MAX_FILE_SIZE, statuses } from "@/core/validation";
+import { MAX_FILE_SIZE, statuses, type Subject } from "@/core/validation";
+import { DocumentMindMapModal } from "./document-mindmap-modal";
 import styles from "./course-section-materials.module.css";
 
 const fileSize = (bytes: number) =>
@@ -61,6 +62,8 @@ export function CourseSectionMaterials({
   online,
   onChoose,
   onRefresh,
+  onAskMindMap,
+  onQuotaChanged,
 }: {
   sections: CourseSection[];
   documents: SectionDocument[];
@@ -72,12 +75,15 @@ export function CourseSectionMaterials({
   online: boolean;
   onChoose: (id: string) => void;
   onRefresh: () => Promise<void>;
+  onAskMindMap?: (documentId: string, prompt: string, subject: Subject | "") => void;
+  onQuotaChanged?: () => void;
 }) {
   const [sectionFilter, setSectionFilter] = useState(lockedSectionId ?? "all");
   const [weekFilter, setWeekFilter] = useState("all");
   const [tagFilter, setTagFilter] = useState("");
   const [query, setQuery] = useState("");
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
+  const [mindMapDoc, setMindMapDoc] = useState<SectionDocument | null>(null);
 
   const manageableSections = useMemo(
     () => sections.filter((section) => section.can_manage && (!lockedSectionId || section.id === lockedSectionId)),
@@ -609,6 +615,15 @@ export function CourseSectionMaterials({
                             />
                             <span>{chosen ? "Đã chọn" : "Hỏi đáp"}</span>
                           </label>
+                          {doc.status === "ready" && (
+                            <button
+                              type="button"
+                              className={styles.actionBtn}
+                              onClick={() => setMindMapDoc(doc)}
+                            >
+                              Sơ đồ tư duy
+                            </button>
+                          )}
                           {canOpen && (
                             <a
                               className={styles.openLink}
@@ -713,6 +728,21 @@ export function CourseSectionMaterials({
           ))}
         </div>
       )}
+      <DocumentMindMapModal
+        open={Boolean(mindMapDoc)}
+        onClose={() => setMindMapDoc(null)}
+        defaultTopic={mindMapDoc ? mindMapDoc.name.replace(/\.(pdf|docx|png|jpe?g|webp)$/i, "") : ""}
+        documentIds={mindMapDoc ? [mindMapDoc.document_id] : []}
+        subject={mindMapDoc?.subject}
+        autoGenerate
+        onAskNode={
+          onAskMindMap && mindMapDoc
+            ? (prompt, normalizedSubject) =>
+                onAskMindMap(mindMapDoc.document_id, prompt, normalizedSubject)
+            : undefined
+        }
+        onQuotaChanged={onQuotaChanged}
+      />
     </div>
   );
 }

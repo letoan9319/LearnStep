@@ -535,6 +535,10 @@
   box-shadow: 0 24px 72px rgb(0 0 0 / 32%);
 }
 
+.modalDialog[data-wide="true"] {
+  width: min(1160px, calc(var(--app-vw) - 24px));
+}
+
 .modalHeader {
   display: flex;
   flex-shrink: 0;
