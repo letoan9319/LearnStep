@@ -200,12 +200,13 @@ export function parseParametricVisual(candidate: Record<string, unknown>, title:
 
 function heatColor(t: number): string {
   const u = clamp(t, 0, 1);
-  // Cool teal/blue (low) -> neutral light (mid) -> warm amber/emerald-coral (high)
+  // Balanced academic ramp: deep indigo -> teal -> sage-emerald -> warm amber -> muted coral.
   const stops: Array<[number, number, number]> = [
-    [37, 99, 235],
-    [16, 185, 129],
-    [250, 204, 21],
-    [220, 38, 38],
+    [38, 70, 140],
+    [20, 148, 138],
+    [114, 196, 102],
+    [234, 179, 54],
+    [214, 84, 62],
   ];
   const scaled = u * (stops.length - 1);
   const idx = Math.min(stops.length - 2, Math.floor(scaled));
@@ -529,7 +530,7 @@ export function ContourPlot({
           </clipPath>
         </defs>
 
-        <rect x={8} y={8} width={SVG_W - 16} height={SVG_H - 16} rx={8} className={styles.plotBg} />
+        <rect x={8} y={8} width={SVG_W - 16} height={SVG_H - 16} rx={10} className={styles.plotBg} />
 
         {viewMode === "2d" ? (
           <>
@@ -631,9 +632,9 @@ export function ContourPlot({
                 key={`q-${idx}`}
                 points={q.points}
                 fill={q.fill}
-                fillOpacity={0.72}
-                stroke="rgba(15, 23, 42, 0.35)"
-                strokeWidth={0.7}
+                fillOpacity={0.82}
+                stroke="rgba(255, 255, 255, 0.22)"
+                strokeWidth={0.6}
               />
             ))}
           </g>
@@ -836,7 +837,7 @@ export function Transform2DDiagram({
         role="img"
         aria-label={`${visual.title}: biến đổi tuyến tính det(A) = ${formatCompact(det)}`}
       >
-        <rect x={8} y={8} width={SVG_W - 16} height={SVG_H - 16} rx={8} className={styles.plotBg} />
+        <rect x={8} y={8} width={SVG_W - 16} height={SVG_H - 16} rx={10} className={styles.plotBg} />
 
         {/* Faint reference grid */}
         {gridRange.map((k) => (

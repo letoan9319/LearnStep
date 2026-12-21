@@ -67,9 +67,10 @@
   --radius-lg: 16px;
   --radius-xl: 24px;
   --radius-pill: 999px;
-  --motion-fast: 160ms;
-  --motion-enter: 320ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-enter: 280ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root[data-theme="dark"] {
@@ -743,12 +744,14 @@ label {
   border-bottom-width: 6px;
   border-radius: var(--radius-xl);
   transition:
-    transform 120ms ease,
-    border-color 120ms ease;
+    transform var(--motion-base) var(--ease-out),
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out);
 }
 .course-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-3px);
   border-color: var(--line-strong);
+  box-shadow: 0 12px 28px -18px rgb(0 0 0 / 24%);
 }
 .course-card:active {
   transform: translateY(1px);
@@ -997,9 +1000,9 @@ label {
   border-bottom-width: 4px;
   border-radius: var(--radius-lg);
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    transform 120ms ease;
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out);
 }
 .auth-back-link:hover {
   color: var(--primary-ink);
@@ -1886,10 +1889,10 @@ label {
 }
 [data-reveal-state="pending"] {
   opacity: 0;
-  translate: 0 var(--reveal-distance, 16px);
+  translate: 0 var(--reveal-distance, 12px);
 }
 [data-reveal-state="visible"] {
-  animation: scroll-reveal 700ms var(--ease-out) calc(70ms + var(--reveal-delay, 0ms)) backwards;
+  animation: scroll-reveal 480ms var(--ease-out) calc(40ms + var(--reveal-delay, 0ms)) backwards;
 }
 @media (max-width: 600px) {
   [data-reveal] {
@@ -1909,7 +1912,7 @@ label {
 @keyframes page-enter {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -1931,7 +1934,7 @@ label {
 }
 .content-transition,
 .notice {
-  animation: content-enter 240ms var(--ease-out);
+  animation: content-enter var(--motion-base) var(--ease-out);
 }
 .hero-copy > * {
   animation: content-enter var(--motion-enter) var(--ease-out) backwards;

@@ -89,12 +89,18 @@
   background: var(--surface-alt);
   color: var(--text);
   text-align: left;
-  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
 }
 
 .tile:hover {
   border-color: var(--green-strong-line);
   background: var(--primary-soft);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -12px rgb(0 0 0 / 22%);
 }
 
 .tile[aria-expanded="true"] {
@@ -169,6 +175,7 @@
   border: 1px solid var(--green-strong-line);
   border-radius: 14px;
   background: var(--surface-alt);
+  animation: studioDrawerIn 200ms var(--ease-out);
 }
 
 .drawerHeader {
@@ -278,6 +285,7 @@
 .modalDrawer {
   display: grid;
   gap: 12px;
+  animation: studioDrawerIn 200ms var(--ease-out);
 }
 
 .primaryButton,
@@ -398,12 +406,18 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
-  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
 }
 
 .artifactRow:hover {
   border-color: var(--line-strong);
   background: var(--surface-alt);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -14px rgb(0 0 0 / 24%);
 }
 
 .artifactOpen {
@@ -519,7 +533,8 @@
   place-items: center;
   padding: 16px;
   background: rgb(15 22 11 / 72%);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  animation: studioBackdropIn 180ms ease-out;
 }
 
 .modalDialog {
@@ -533,6 +548,7 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 24px 72px rgb(0 0 0 / 32%);
+  animation: studioDialogIn 230ms var(--ease-out);
 }
 
 .modalDialog[data-wide="true"] {
@@ -720,4 +736,46 @@
   color: var(--primary-ink);
   font-size: 13px;
   font-weight: 750;
+}
+
+@keyframes studioBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes studioDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes studioDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modalBackdrop,
+  .modalDialog,
+  .drawer,
+  .modalDrawer,
+  .progressPulse {
+    animation: none;
+  }
+
+  .tile,
+  .artifactRow {
+    transition: none;
+  }
 }

@@ -91,7 +91,8 @@ describe("behavioral upgrade UI components", () => {
         onAskNode={() => undefined}
       />,
     );
-    expect(html).toContain("Chủ đề trung tâm");
+    expect(html).toContain('data-role="mindmap-root"');
+    expect(html).toContain("Vừa khung");
     expect(html).toContain("Đạo hàm");
     expect(html).toContain("Quy tắc chuỗi");
     expect(html).toContain("Đạo hàm hàm hợp");

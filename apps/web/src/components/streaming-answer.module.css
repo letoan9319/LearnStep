@@ -2,25 +2,55 @@
 .streaming > :global(.markdown) > :is(ul, ol):last-child > li:last-child::after {
   content: "";
   display: inline-block;
-  width: 7px;
-  height: .9em;
+  width: 2.5px;
+  height: 1.05em;
   margin-inline-start: 3px;
-  vertical-align: -.08em;
-  border-radius: 2px;
+  vertical-align: -0.14em;
+  border-radius: 999px;
   background: var(--primary-edge);
-  animation: blink 1s steps(1) infinite;
+  animation: caretPulse 1.1s ease-in-out infinite;
 }
-.dots { display: inline-flex; gap: 4px; padding: 10px 12px; border-radius: 14px; background: var(--surface-alt); }
-.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: bounce 1.1s ease-in-out infinite; }
-.dots i:nth-child(2) { animation-delay: .15s; }
-.dots i:nth-child(3) { animation-delay: .3s; }
 
-@keyframes blink { 50% { opacity: 0; } }
-@keyframes bounce {
-  0%, 60%, 100% { transform: none; opacity: .45; }
-  30% { transform: translateY(-5px); opacity: 1; }
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-alt);
 }
+
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: dotPulse 1.3s ease-in-out infinite;
+}
+
+.dots i:nth-child(2) { animation-delay: 0.18s; }
+.dots i:nth-child(3) { animation-delay: 0.36s; }
+
+@keyframes caretPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@keyframes dotPulse {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .streaming > :global(.markdown) > :is(p, h1, h2, h3, blockquote):last-child::after,
-.streaming > :global(.markdown) > :is(ul, ol):last-child > li:last-child::after, .dots i { animation: none; }
+  .streaming > :global(.markdown) > :is(ul, ol):last-child > li:last-child::after,
+  .dots i {
+    animation: none;
+  }
 }

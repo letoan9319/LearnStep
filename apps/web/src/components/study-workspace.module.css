@@ -170,6 +170,7 @@
   border-radius: 14px;
   background: var(--surface);
   box-shadow: 0 14px 36px rgb(0 0 0 / 16%);
+  animation: wsPopoverIn 180ms var(--ease-out);
 }
 .recentMenuItem,
 .recentMenuItemDanger {
@@ -314,6 +315,7 @@
   box-shadow: 0 12px 36px rgb(0 0 0 / 14%);
   font-size: 14px;
   overflow-wrap: anywhere;
+  animation: wsPopoverIn 180ms var(--ease-out);
 }
 .popover p { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .popover > button { margin-top: 12px; }
@@ -532,6 +534,12 @@
   font-size: 12px;
   font-weight: 800;
   box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+  transition:
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 .scrollBottomButton svg { width: 14px; height: 14px; }
 .scrollBottomButton:hover { background: var(--primary); color: var(--on-primary); }
@@ -542,10 +550,26 @@
 .welcome > p:not(.greeting) { max-width: 420px; margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .chooseDocuments { min-height: 34px; margin-top: 14px; padding: 6px 14px; background: var(--primary-soft); color: var(--primary-edge); border-color: var(--green-line); font-size: 12px; }
 .examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
-.examples button { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; background: var(--surface-alt); }
+.examples button {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+  background: var(--surface-alt);
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
+}
 .examples strong { display: block; font-size: 12px; }
 .examples span { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.message { max-width: 780px; margin: 0 auto 24px; padding: 0; }
+.message {
+  max-width: 780px;
+  margin: 0 auto 24px;
+  padding: 0;
+  animation: wsMessageIn 200ms var(--ease-out);
+}
 .message[data-role="user"] {
   width: fit-content;
   max-width: min(85%, 680px);
@@ -637,8 +661,12 @@
 .documentMenu > summary span:empty { display: none; }
 .documentMenu[open] > summary { background: var(--primary-soft); }
 .documentMenuPanel {
-  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 8;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 8;
   width: min(17.5rem, calc(var(--app-vw) * 0.76));
+  animation: wsPopoverIn 180ms var(--ease-out);
 }
 .messageTools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .messageTools button {
@@ -954,9 +982,9 @@
 
 .chatImages {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
-  gap: 12px;
-  max-width: 620px;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 14px;
+  max-width: 660px;
   margin-top: 14px;
 }
 .chatImages figure {
@@ -966,16 +994,22 @@
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-alt);
-  transition: border-color var(--motion-fast) ease;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 4%),
+    0 8px 20px -16px rgb(0 0 0 / 18%);
+  transition:
+    transform var(--motion-base) var(--ease-out),
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out);
 }
 .chatImageButton {
   display: block;
   width: 100%;
-  padding: 0;
+  padding: 10px;
   border: 0;
-  background: #fff;
+  background: var(--surface-alt);
   cursor: zoom-in;
   overflow: hidden;
 }
@@ -987,9 +1021,16 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: contain;
+  border-radius: 9px;
+  background: transparent;
+  transition: transform 280ms var(--ease-out);
+}
+:global(:root[data-theme="dark"]) .chatImageButton {
+  background: color-mix(in srgb, var(--surface-alt) 85%, #000);
+}
+:global(:root[data-theme="dark"]) .chatImages img {
+  background: #f6f8f4;
   padding: 6px;
-  background: #fff;
-  transition: transform var(--motion-fast) ease;
 }
 .chatImages figcaption {
   display: grid;
@@ -1016,10 +1057,14 @@
 @media (hover: hover) and (pointer: fine) {
   .chatImages figure:hover {
     border-color: var(--green-strong-line);
+    transform: translateY(-2px);
+    box-shadow:
+      0 2px 6px rgb(0 0 0 / 5%),
+      0 14px 26px -16px rgb(0 0 0 / 24%);
   }
   @media (prefers-reduced-motion: no-preference) {
     .chatImageButton:hover img {
-      transform: scale(1.02);
+      transform: scale(1.025);
     }
   }
 }
@@ -1032,7 +1077,8 @@
   place-items: center;
   padding: 20px;
   background: rgb(15 22 11 / 72%);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  animation: wsFadeIn 180ms ease-out;
 }
 .lightboxDialog {
   display: flex;
@@ -1045,6 +1091,7 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 24px 72px rgb(0 0 0 / 32%);
+  animation: wsDialogIn 220ms var(--ease-out);
 }
 .lightboxHeader {
   display: flex;
@@ -1067,7 +1114,7 @@
   align-items: center;
   justify-content: center;
   min-height: 180px;
-  padding: 16px;
+  padding: 18px;
   overflow: auto;
   background: var(--surface-alt);
 }
@@ -1078,10 +1125,14 @@
   max-width: 100%;
   max-height: min(calc(var(--app-dvh) * 0.68), 640px);
   object-fit: contain;
-  padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: 0 12px 32px -18px rgb(0 0 0 / 28%);
+}
+:global(:root[data-theme="dark"]) .lightboxStage img {
+  background: #f6f8f4;
+  padding: 8px;
 }
 .lightboxMeta {
   display: flex;
@@ -1205,20 +1256,32 @@
   display: block;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
-  background: #fff;
+  background: var(--surface);
   cursor: zoom-in;
   max-width: 280px;
+  box-shadow: 0 2px 8px -4px rgb(0 0 0 / 16%);
+  transition:
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+:global(:root[data-theme="dark"]) .userAttachmentImageBtn {
+  background: #f6f8f4;
+  padding: 4px;
 }
 .userAttachmentImageBtn img {
   display: block;
   max-width: 100%;
   max-height: 220px;
   object-fit: contain;
+  border-radius: 8px;
 }
 .userAttachmentImageBtn:hover {
   border-color: var(--green-strong-line);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -8px rgb(0 0 0 / 24%);
 }
 .userAttachmentFiles {
   display: flex;
@@ -1238,6 +1301,10 @@
   font-size: 12px;
   text-decoration: none;
   overflow-wrap: anywhere;
+  transition:
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
 }
 .userAttachmentFile:hover {
   border-color: var(--green-strong-line);
@@ -1296,9 +1363,51 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out);
 }
 .socraticChip:hover {
   border-color: var(--primary-edge);
   background: var(--primary-soft);
   color: var(--primary-ink);
+}
+
+@keyframes wsFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes wsDialogIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.975); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wsPopoverIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wsMessageIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recentMenu,
+  .popover,
+  .documentMenuPanel,
+  .message,
+  .lightboxBackdrop,
+  .lightboxDialog {
+    animation: none;
+  }
+  .chatImages figure,
+  .chatImages img,
+  .examples button,
+  .socraticChip,
+  .userAttachmentImageBtn,
+  .userAttachmentFile,
+  .scrollBottomButton {
+    transition: none;
+  }
 }

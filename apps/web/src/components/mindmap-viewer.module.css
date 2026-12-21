@@ -1,6 +1,6 @@
 .viewer {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
 .toolbar {
@@ -30,14 +30,14 @@
 
 .rootPill {
   background: var(--primary-soft);
-  border: 1px solid var(--green-strong-line);
+  border: 1px solid var(--green-line);
   color: var(--primary-edge);
 }
 
 .fuzzyPill {
   background: var(--danger-soft);
   border: 1px solid var(--danger-line);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .controls {
@@ -50,10 +50,11 @@
 .zoomGroup {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--surface);
   overflow: hidden;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
 }
 
 .zoomButton,
@@ -65,6 +66,7 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 
 .zoomButton {
@@ -73,9 +75,10 @@
 }
 
 .zoomReset {
-  padding: 0 8px;
+  padding: 0 9px;
   border-left: 1px solid var(--line);
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .zoomButton:hover:not(:disabled),
@@ -85,12 +88,12 @@
 }
 
 .zoomButton:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .zoomValue {
-  min-width: 42px;
+  min-width: 44px;
   text-align: center;
   font-size: 12px;
   font-weight: 700;
@@ -100,32 +103,45 @@
 
 .controlButton {
   min-height: 30px;
-  padding: 4px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
 }
 
 .controlButton:hover {
   background: var(--neutral-hover);
+  border-color: var(--line-strong);
 }
 
 .canvasViewport {
   position: relative;
   overflow: auto;
   min-height: 320px;
-  max-height: min(60vh, 620px);
+  max-height: min(62vh, 640px);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background-color: var(--surface-alt);
-  background-image: radial-gradient(color-mix(in srgb, var(--line-strong) 75%, transparent) 1px, transparent 1px);
-  background-size: 20px 20px;
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    var(--surface-alt) 0%,
+    color-mix(in srgb, var(--surface-alt) 75%, var(--surface)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--surface) 60%, transparent),
+    0 1px 2px rgb(0 0 0 / 3%);
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .stageSizer {
@@ -140,8 +156,9 @@
   gap: 56px;
   width: max-content;
   min-height: 318px;
-  padding: 28px 32px;
+  padding: 30px 36px;
   transform-origin: top left;
+  transition: transform 200ms var(--ease-out);
 }
 
 .connectorLayer {
@@ -155,15 +172,20 @@
 .connectorPath {
   --branch-accent: var(--primary-edge);
   fill: none;
-  stroke: color-mix(in srgb, var(--branch-accent) 42%, var(--line-strong));
-  stroke-width: 2;
+  stroke: color-mix(in srgb, var(--branch-accent) 34%, var(--line-strong));
+  stroke-width: 1.75;
   stroke-linecap: round;
-  transition: stroke 140ms ease, stroke-width 140ms ease;
+  opacity: 0.85;
+  transition:
+    stroke 180ms var(--ease-out),
+    stroke-width 180ms var(--ease-out),
+    opacity 180ms var(--ease-out);
 }
 
 .connectorPath[data-active="true"] {
   stroke: var(--branch-accent);
-  stroke-width: 2.8;
+  stroke-width: 2.4;
+  opacity: 1;
 }
 
 .connectorPath[data-palette="0"],
@@ -177,63 +199,72 @@
 .branchNode[data-palette="1"],
 .branchToggle[data-palette="1"],
 .leafNode[data-palette="1"] {
-  --branch-accent: #2563eb;
+  --branch-accent: #3b6fd8;
 }
 
 .connectorPath[data-palette="2"],
 .branchNode[data-palette="2"],
 .branchToggle[data-palette="2"],
 .leafNode[data-palette="2"] {
-  --branch-accent: #7c3aed;
+  --branch-accent: #7e5bef;
 }
 
 .connectorPath[data-palette="3"],
 .branchNode[data-palette="3"],
 .branchToggle[data-palette="3"],
 .leafNode[data-palette="3"] {
-  --branch-accent: #b45309;
+  --branch-accent: #c27803;
 }
 
 .connectorPath[data-palette="4"],
 .branchNode[data-palette="4"],
 .branchToggle[data-palette="4"],
 .leafNode[data-palette="4"] {
-  --branch-accent: #0f766e;
+  --branch-accent: #0d8a7e;
 }
 
 .rootNode {
   position: relative;
   z-index: 1;
   display: grid;
-  gap: 5px;
-  min-width: 190px;
-  max-width: 240px;
-  padding: 14px 16px;
-  border: 2px solid var(--primary-edge);
+  gap: 4px;
+  min-width: 192px;
+  max-width: 248px;
+  padding: 15px 18px;
+  border: 1.5px solid color-mix(in srgb, var(--primary-edge) 55%, var(--green-line));
   border-radius: 16px;
-  background: var(--primary-soft);
+  background: var(--surface);
   color: var(--text);
   text-align: left;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--primary-edge) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--primary-soft) 70%, transparent),
+    0 10px 26px -18px rgb(0 0 0 / 28%),
+    0 1px 3px rgb(0 0 0 / 6%);
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.rootNode:hover {
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface));
+  border-color: var(--primary-edge);
+  transform: translateY(-1px);
 }
 
 .rootNode[data-selected="true"] {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.nodeEyebrow {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--primary-edge);
+  background: var(--primary-soft);
+  border-color: var(--primary-edge);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--primary-edge) 18%, transparent),
+    0 12px 28px -18px rgb(0 0 0 / 26%);
 }
 
 .rootTitle {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 800;
   line-height: 1.4;
   white-space: normal;
@@ -241,12 +272,18 @@
   word-break: normal;
 }
 
+.rootSubMeta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .branchList {
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .branchRow {
@@ -265,11 +302,10 @@
 .branchNode {
   display: grid;
   gap: 6px;
-  min-width: 200px;
-  max-width: 260px;
-  padding: 11px 14px;
-  border: 1.5px solid color-mix(in srgb, var(--branch-accent) 45%, var(--line-strong));
-  border-left: 4px solid var(--branch-accent);
+  min-width: 204px;
+  max-width: 268px;
+  padding: 11px 14px 11px 16px;
+  border: 1px solid color-mix(in srgb, var(--branch-accent) 28%, var(--line));
   border-radius: 12px;
   background: var(--surface);
   color: var(--text);
@@ -278,17 +314,32 @@
   white-space: normal;
   overflow-wrap: break-word;
   word-break: normal;
-  box-shadow: 0 6px 16px -12px rgb(0 0 0 / 22%);
+  box-shadow:
+    inset 3px 0 0 var(--branch-accent),
+    0 4px 14px -10px rgb(0 0 0 / 18%),
+    0 1px 2px rgb(0 0 0 / 4%);
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .branchNode:hover {
-  background: color-mix(in srgb, var(--branch-accent) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--branch-accent) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--branch-accent) 6%, var(--surface));
+  transform: translateY(-1px);
+  box-shadow:
+    inset 3px 0 0 var(--branch-accent),
+    0 8px 18px -12px rgb(0 0 0 / 22%);
 }
 
 .branchNode[data-selected="true"] {
-  border-color: var(--branch-accent);
-  background: color-mix(in srgb, var(--branch-accent) 12%, var(--surface));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--branch-accent) 26%, transparent);
+  border-color: color-mix(in srgb, var(--branch-accent) 68%, var(--line-strong));
+  background: color-mix(in srgb, var(--branch-accent) 10%, var(--surface));
+  box-shadow:
+    inset 3px 0 0 var(--branch-accent),
+    0 0 0 3px color-mix(in srgb, var(--branch-accent) 16%, transparent);
 }
 
 .branchNode[data-check="got_it"] {
@@ -302,7 +353,7 @@
 .branchLabel {
   font-size: 13.5px;
   font-weight: 750;
-  line-height: 1.4;
+  line-height: 1.42;
   white-space: normal;
   overflow-wrap: break-word;
   word-break: normal;
@@ -312,7 +363,7 @@
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 700;
@@ -321,12 +372,12 @@
 .statusTag[data-check="got_it"] {
   background: var(--primary-soft);
   color: var(--primary-edge);
-  border: 1px solid var(--green-strong-line);
+  border: 1px solid var(--green-line);
 }
 
 .statusTag[data-check="fuzzy"] {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
   border: 1px solid var(--danger-line);
 }
 
@@ -336,8 +387,8 @@
   justify-content: center;
   min-width: 26px;
   height: 26px;
-  padding: 0 6px;
-  border: 1.5px solid color-mix(in srgb, var(--branch-accent) 55%, var(--line-strong));
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--branch-accent) 40%, var(--line));
   border-radius: 999px;
   background: var(--surface);
   color: var(--branch-accent);
@@ -346,47 +397,73 @@
   cursor: pointer;
   flex-shrink: 0;
   line-height: 1;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .branchToggle:hover {
-  background: color-mix(in srgb, var(--branch-accent) 12%, var(--surface));
+  border-color: var(--branch-accent);
+  background: color-mix(in srgb, var(--branch-accent) 10%, var(--surface));
+  transform: scale(1.06);
+}
+
+@keyframes leafReveal {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .leafList {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  animation: leafReveal 200ms var(--ease-out);
 }
 
 .leafNode {
-  min-width: 170px;
-  max-width: 280px;
+  min-width: 174px;
+  max-width: 286px;
   padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--branch-accent) 32%, var(--line-strong));
+  border: 1px solid color-mix(in srgb, var(--branch-accent) 22%, var(--line));
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
   font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.42;
   text-align: left;
   cursor: pointer;
   white-space: normal;
   overflow-wrap: break-word;
   word-break: normal;
+  box-shadow: 0 2px 6px -4px rgb(0 0 0 / 12%);
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .leafNode:hover {
-  border-color: var(--branch-accent);
-  background: color-mix(in srgb, var(--branch-accent) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--branch-accent) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--branch-accent) 6%, var(--surface));
+  transform: translateX(2px);
 }
 
 .leafNode[data-selected="true"] {
-  border-color: var(--branch-accent);
-  background: color-mix(in srgb, var(--branch-accent) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--branch-accent) 68%, var(--line-strong));
+  background: color-mix(in srgb, var(--branch-accent) 11%, var(--surface));
   color: var(--text);
   font-weight: 700;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--branch-accent) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--branch-accent) 18%, transparent);
 }
 
 .rootTitle :global(.markdown),
@@ -405,12 +482,14 @@
 }
 
 .detailCard {
-  padding: 13px 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: 0 6px 20px -16px rgb(0 0 0 / 20%);
   display: grid;
   gap: 8px;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-base) var(--ease-out);
 }
 
 .detailHeader {
@@ -428,8 +507,8 @@
 }
 
 .detailParent {
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--muted);
 }
 
@@ -454,19 +533,24 @@
 
 .checkButton {
   min-height: 30px;
-  padding: 4px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-alt);
   color: var(--text);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
 }
 
 .checkButton:hover {
   background: var(--neutral-hover);
+  border-color: var(--line-strong);
 }
 
 .checkButton[data-tone="got_it"][aria-pressed="true"] {
@@ -478,13 +562,13 @@
 .checkButton[data-tone="fuzzy"][aria-pressed="true"] {
   border-color: var(--danger-line);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .detailBody {
   font-size: 13px;
   color: var(--text);
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 .detailBody :global(.markdown) p {
@@ -495,21 +579,41 @@
   min-height: 30px;
   padding: 4px 12px;
   border: 1px solid var(--primary-edge);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--primary);
   color: var(--on-primary);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .askButton:hover {
   background: var(--primary-hover);
 }
 
+.askButton:active {
+  transform: translateY(1px);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .connectorPath {
+  .treeStage,
+  .connectorPath,
+  .rootNode,
+  .branchNode,
+  .branchToggle,
+  .leafList,
+  .leafNode,
+  .detailCard,
+  .checkButton,
+  .askButton,
+  .controlButton,
+  .zoomButton,
+  .zoomReset {
     transition: none;
+    animation: none;
   }
 }

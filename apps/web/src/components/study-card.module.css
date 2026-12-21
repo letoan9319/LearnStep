@@ -4,6 +4,9 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 4%),
+    0 10px 26px -18px rgb(0 0 0 / 16%);
 }
 
 .cardTitle {
@@ -36,6 +39,16 @@
   border-radius: 12px;
   background: var(--surface-alt);
   color: var(--text);
+  transition:
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.stepBox:hover,
+.nodeBox:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
 }
 
 .nodeBox {
@@ -179,6 +192,7 @@
   height: 100%;
   border-radius: 999px;
   background: var(--control-line);
+  transition: width 320ms var(--ease-out);
 }
 
 .compareColumn[data-tone="accent"] .barFill {
@@ -196,28 +210,41 @@
   color: var(--muted);
 }
 
+@keyframes cardShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
 .loadingCard {
   margin: 16px 0;
   padding: 16px 18px;
-  border: 1px dashed var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--surface-alt);
+  background: var(--surface);
   color: var(--muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
 }
 
 .loadingBars {
   display: grid;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 9px;
+  margin-top: 12px;
 }
 
 .loadingBars span {
   display: block;
   height: 10px;
   border-radius: 999px;
-  background: var(--line);
+  background: linear-gradient(
+    90deg,
+    var(--surface-alt) 0%,
+    var(--line) 45%,
+    var(--surface-alt) 90%
+  );
+  background-size: 220% 100%;
+  animation: cardShimmer 1.5s ease-in-out infinite;
 }
 
 .loadingBars span:nth-child(1) {
@@ -239,5 +266,17 @@
 
   .compareGrid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepBox,
+  .nodeBox,
+  .barFill {
+    transition: none;
+  }
+
+  .loadingBars span {
+    animation: none;
   }
 }

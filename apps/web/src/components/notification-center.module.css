@@ -1,16 +1,22 @@
 .root { position: relative; flex-shrink: 0; }
-.trigger { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--text); }
+.trigger { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--text); transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease; }
 .trigger[aria-expanded="true"] { border-color: var(--green-line); background: var(--primary-soft); color: var(--primary-edge); }
 .bell { image-rendering: pixelated; transform-origin: center 25%; }
 @media (prefers-reduced-motion: no-preference) {
-  .trigger:is(:hover, :focus-visible) .bell { animation: ring 360ms steps(1, end); }
+  .trigger:is(:hover, :focus-visible) .bell { animation: ring 420ms ease-in-out; }
 }
 @keyframes ring {
-  20%, 60% { transform: rotate(-10deg); }
-  40%, 80% { transform: rotate(10deg); }
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  55% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+@keyframes notifPanelIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
 }
 .badge { position: absolute; top: -5px; right: -6px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid var(--surface); border-radius: 999px; background: var(--primary-edge); color: var(--surface); font-size: 9px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.panel { position: absolute; top: calc(100% + 14px); right: 0; z-index: 60; display: flex; flex-direction: column; width: min(390px, calc(var(--app-vw) - 24px)); max-height: min(600px, calc(var(--app-dvh) - 100px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 16%); outline: none; }
+.panel { position: absolute; top: calc(100% + 14px); right: 0; z-index: 60; display: flex; flex-direction: column; width: min(390px, calc(var(--app-vw) - 24px)); max-height: min(600px, calc(var(--app-dvh) - 100px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 16%); outline: none; animation: notifPanelIn 190ms var(--ease-out); }
 .heading { display: flex; flex-shrink: 0; align-items: start; justify-content: space-between; gap: 12px; padding: 19px 20px 16px; border-bottom: 1px solid var(--line); }
 .heading h2 { margin: 0; font-size: 18px; font-weight: 800; }
 .heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
@@ -23,7 +29,7 @@
 .list li { border-radius: 11px; }
 .list li[data-unread="true"] { background: var(--primary-soft); }
 .list li + li { margin-top: 3px; }
-.item { display: flex; align-items: start; gap: 10px; width: 100%; padding: 13px 12px; border-radius: 11px; text-align: left; }
+.item { display: flex; align-items: start; gap: 10px; width: 100%; padding: 13px 12px; border-radius: 11px; text-align: left; transition: background-color var(--motion-fast) ease; }
 .item:disabled { cursor: wait; }
 .marker { width: 6px; height: 6px; margin-top: 7px; flex-shrink: 0; border-radius: 50%; background: transparent; }
 .list li[data-unread="true"] .marker { background: var(--primary-edge); }
@@ -40,3 +46,7 @@
 .root button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { .trigger:hover, .close:hover { background: var(--surface-alt); } .item:hover { background: var(--neutral-hover); } }
 @media (max-width: 760px) { .panel { position: fixed; top: var(--notification-panel-top, 76px); right: 12px; max-height: calc(var(--app-dvh) - var(--notification-panel-top, 76px) - 24px); } .trigger { width: 34px; height: 34px; border-radius: 10px; } }
+@media (prefers-reduced-motion: reduce) {
+  .panel { animation: none; }
+  .trigger, .item { transition: none; }
+}

@@ -60,6 +60,7 @@ export function MindMapViewer({
     height: 0,
   });
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLButtonElement | null>(null);
   const branchRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -98,6 +99,14 @@ export function MindMapViewer({
 
   const toggleBranch = useCallback((id: string) => {
     setExpanded((current) => ({ ...current, [id]: current[id] === false }));
+  }, []);
+
+  const fitToView = useCallback(() => {
+    const viewport = viewportRef.current;
+    const stage = stageRef.current;
+    if (!viewport || !stage || stage.scrollWidth < 1) return;
+    const nextZoom = clampZoom(Math.min(1, (viewport.clientWidth - 24) / stage.scrollWidth));
+    setZoom(nextZoom);
   }, []);
 
   const measureConnectors = useCallback(() => {
@@ -223,6 +232,13 @@ export function MindMapViewer({
             >
               100%
             </button>
+            <button
+              type="button"
+              className={styles.zoomReset}
+              onClick={fitToView}
+            >
+              Vừa khung
+            </button>
           </div>
           <button type="button" className={styles.controlButton} onClick={() => setAll(true)}>
             Mở tất cả
@@ -246,7 +262,7 @@ export function MindMapViewer({
         </div>
       </div>
 
-      <div className={styles.canvasViewport}>
+      <div ref={viewportRef} className={styles.canvasViewport}>
         <div
           className={styles.stageSizer}
           style={
@@ -281,6 +297,7 @@ export function MindMapViewer({
               ref={rootRef}
               type="button"
               className={styles.rootNode}
+              data-role="mindmap-root"
               data-selected={selected?.isRoot || undefined}
               onClick={() =>
                 setSelected({
@@ -296,10 +313,10 @@ export function MindMapViewer({
                 })
               }
             >
-              <span className={styles.nodeEyebrow}>Chủ đề trung tâm</span>
               <span className={styles.rootTitle}>
                 <Markdown content={data.root} chatMath />
               </span>
+              <span className={styles.rootSubMeta}>{data.branches.length} nhánh</span>
             </button>
 
             <div className={styles.branchList} role="list" aria-label="Các nhánh kiến thức">

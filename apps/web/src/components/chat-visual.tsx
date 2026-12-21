@@ -761,6 +761,31 @@ function FunctionPlot({
           <clipPath id={clipId}>
             <rect x={PAD_L} y={PAD_T} width={plotW} height={plotH} />
           </clipPath>
+          {(["primary", "secondary", "info", "warn", "neutral"] as const).map((tone) => {
+            const colorVar =
+              tone === "secondary"
+                ? "var(--secondary-edge)"
+                : tone === "info"
+                  ? "var(--info-ink)"
+                  : tone === "warn"
+                    ? "var(--yellow-accent)"
+                    : tone === "neutral"
+                      ? "var(--control-line)"
+                      : "var(--primary-edge)";
+            return (
+              <linearGradient
+                key={tone}
+                id={`${clipId}-shade-${tone}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" style={{ stopColor: colorVar, stopOpacity: 0.26 }} />
+                <stop offset="100%" style={{ stopColor: colorVar, stopOpacity: 0.03 }} />
+              </linearGradient>
+            );
+          })}
         </defs>
 
         <rect
@@ -768,7 +793,7 @@ function FunctionPlot({
           y={PAD_T}
           width={plotW}
           height={plotH}
-          rx={6}
+          rx={10}
           className={styles.plotBg}
         />
 
@@ -867,6 +892,7 @@ function FunctionPlot({
                 points={pts}
                 className={styles.shadeArea}
                 data-tone={shadeTone}
+                style={{ fill: `url(#${clipId}-shade-${shadeTone})`, fillOpacity: 1 }}
               />
             );
           })}
@@ -934,14 +960,22 @@ function FunctionPlot({
                 const y = curve.fn(hoverX);
                 if (!Number.isFinite(y) || y < yMin || y > yMax) return null;
                 return (
-                  <circle
-                    key={`hover-${idx}`}
-                    cx={mapX(hoverX)}
-                    cy={mapY(y)}
-                    r={4.5}
-                    className={styles.hoverDot}
-                    data-tone={curve.tone}
-                  />
+                  <g key={`hover-${idx}`}>
+                    <circle
+                      cx={mapX(hoverX)}
+                      cy={mapY(y)}
+                      r={9}
+                      className={styles.hoverHalo}
+                      data-tone={curve.tone}
+                    />
+                    <circle
+                      cx={mapX(hoverX)}
+                      cy={mapY(y)}
+                      r={4.5}
+                      className={styles.hoverDot}
+                      data-tone={curve.tone}
+                    />
+                  </g>
                 );
               })}
             </g>
