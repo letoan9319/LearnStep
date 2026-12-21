@@ -50,6 +50,7 @@ import { CommandPalette, type CommandPaletteItem } from "./command-palette";
 import { StudyGroups } from "./study-groups";
 import { useStudyPreferences } from "./use-study-preferences";
 import { shouldSendQuestion } from "@/core/study-preferences";
+import { shouldShowPendingUserTurn } from "@/core/chat-formatting";
 import { StudyStudio } from "./study-studio";
 import styles from "./study-workspace.module.css";
 import "@fontsource-variable/google-sans-flex";
@@ -252,6 +253,8 @@ export function StudyWorkspace({
   const composerTop = useRef<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [pendingUserTurn, setPendingUserTurn] = useState<{
+    conversationId: string;
+    baseMessageCount: number;
     content: string;
     imageUrl: string | null;
     imageName: string;
@@ -537,6 +540,7 @@ export function StudyWorkspace({
   const activeChatHere = worker.activeChat?.conversation_id === conversationId ? worker.activeChat : null;
   const pendingChat = busy || Boolean(worker.activeChat) ||
     messages.some(message => ["queued", "generating"].includes(message.status));
+  const showPendingUserTurn = shouldShowPendingUserTurn(pendingUserTurn, conversationId, messages);
 
   useEffect(() => {
     const onQuotaChanged = () => { void refreshQuota(); };
@@ -592,7 +596,7 @@ export function StudyWorkspace({
     if (!container || !container.clientHeight || !preferences.autoScroll || !followConversation.current) return;
     container.scrollTo({ top: container.scrollHeight,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }, [messages.length, tab, sourcesOpen, view, preferences.autoScroll]);
+  }, [messages.length, showPendingUserTurn, tab, sourcesOpen, view, preferences.autoScroll]);
   useEffect(() => {
     if (sourcesOpen && view === "study") sourceHeading.current?.focus({ preventScroll: true });
     else if (restoreChatFocus.current) {
@@ -871,6 +875,8 @@ export function StudyWorkspace({
         setReadingImage(false);
       }
       const text = submittedDraft.trim() || "Đọc đề trong ảnh và hướng dẫn mình cách làm từng bước.";
+      const isNewConversation = !currentConversation.current;
+      const baseMessageCount = isNewConversation ? 0 : messages.length;
       let id = currentConversation.current;
       if (!id) {
         const conversation = await api<{ id: string }>("conversations", "POST", { key: crypto.randomUUID(), temporary });
@@ -890,6 +896,8 @@ export function StudyWorkspace({
         setDocked(true);
         followConversation.current = true;
         setPendingUserTurn({
+          conversationId: id,
+          baseMessageCount,
           content: text,
           imageUrl: pendingImageUrl,
           imageName: submittedImage?.file.name || "Ảnh đính kèm",
@@ -1580,7 +1588,7 @@ export function StudyWorkspace({
               <div
                 className={styles.chatScroll}
                 ref={chatScroll}
-                data-empty={messages.length === 0}
+                data-empty={messages.length === 0 && !showPendingUserTurn}
                 key={conversationId ?? "new"}
                 aria-live="polite"
                 aria-relevant="additions text"
@@ -1958,7 +1966,7 @@ export function StudyWorkspace({
                     </article>
                   );
                 })}
-                {pendingUserTurn && (
+                {showPendingUserTurn && pendingUserTurn && (
                   <>
                     <article className={styles.message} data-role="user">
                       <div className={styles.messageLabel}>

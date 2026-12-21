@@ -128,3 +128,24 @@ export function formatGroupMentions(content: string): string {
     .map((segment, index) => (index % 2 === 1 ? segment : segment.replace(MENTION_MATCH_RE, "$1**$2**")))
     .join("");
 }
+
+export type PendingUserTurnRef = {
+  conversationId: string;
+  baseMessageCount: number;
+};
+
+/**
+ * Hide the optimistic pending turn once polled DB messages already contain
+ * the newly inserted user turn for the same conversation.
+ */
+export function shouldShowPendingUserTurn(
+  pending: PendingUserTurnRef | null,
+  activeConversationId: string | null,
+  messages: ReadonlyArray<{ role: string }>,
+): boolean {
+  if (!pending) return false;
+  if (activeConversationId && pending.conversationId !== activeConversationId) {
+    return false;
+  }
+  return !messages.slice(pending.baseMessageCount).some((item) => item.role === "user");
+}

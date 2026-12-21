@@ -7,6 +7,7 @@ import {
   insertMentionToken,
   mergeChronologicalMessages,
   shouldGroupMessage,
+  shouldShowPendingUserTurn,
 } from "./chat-formatting";
 
 describe("chat formatting helpers", () => {
@@ -83,5 +84,39 @@ describe("chat formatting helpers", () => {
     expect(
       formatGroupMentions("Nhờ @alice_01 xem `$x@bob_1$` và $@alice_01$ giùm @bob_2."),
     ).toBe("Nhờ **@alice_01** xem `$x@bob_1$` và $@alice_01$ giùm **@bob_2**.");
+  });
+});
+
+describe("shouldShowPendingUserTurn", () => {
+  it("returns false when there is no pending turn", () => {
+    expect(shouldShowPendingUserTurn(null, "conv-1", [])).toBe(false);
+  });
+
+  it("hides the optimistic turn in a new conversation once a polled user message arrives", () => {
+    const pending = { conversationId: "conv-new", baseMessageCount: 0 };
+    expect(shouldShowPendingUserTurn(pending, "conv-new", [])).toBe(true);
+    expect(shouldShowPendingUserTurn(pending, "conv-new", [{ role: "user" }])).toBe(false);
+    expect(
+      shouldShowPendingUserTurn(pending, "conv-new", [{ role: "user" }, { role: "assistant" }]),
+    ).toBe(false);
+  });
+
+  it("tracks existing conversations by baseMessageCount so repeated questions still show optimistically", () => {
+    const pending = { conversationId: "conv-1", baseMessageCount: 2 };
+    const existing = [{ role: "user" }, { role: "assistant" }];
+    expect(shouldShowPendingUserTurn(pending, "conv-1", existing)).toBe(true);
+    expect(shouldShowPendingUserTurn(pending, "conv-1", [...existing, { role: "user" }])).toBe(false);
+    expect(
+      shouldShowPendingUserTurn(pending, "conv-1", [
+        ...existing,
+        { role: "user" },
+        { role: "assistant" },
+      ]),
+    ).toBe(false);
+  });
+
+  it("hides the optimistic turn when switching to another conversation", () => {
+    const pending = { conversationId: "conv-1", baseMessageCount: 0 };
+    expect(shouldShowPendingUserTurn(pending, "conv-2", [])).toBe(false);
   });
 });
