@@ -47,7 +47,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { GET as callback } from "./callback/route";
-import { GET as confirm } from "./confirm/route";
+import { GET as confirmGet, POST as confirmPost } from "./confirm/route";
 import { config as proxyConfig, proxy } from "@/proxy";
 import { AuthForm } from "@/components/auth-form";
 import {
@@ -58,7 +58,28 @@ import {
   validatePasswordConfirmation,
 } from "@/core/auth-flow";
 
+function confirmFormPost(
+  tokenHash: string,
+  type: string,
+  headers: Record<string, string> = {
+    origin: "https://learnstep.example",
+    "sec-fetch-site": "same-origin",
+  },
+) {
+  const form = new FormData();
+  form.set("token_hash", tokenHash);
+  form.set("type", type);
+  return new NextRequest("https://learnstep.example/auth/confirm", {
+    method: "POST",
+    body: form,
+    headers,
+  });
+}
+
 beforeEach(() => {
+  mocks.exchange.mockReset();
+  mocks.verify.mockReset();
+  mocks.getUser.mockReset();
   mocks.exchange.mockResolvedValue({ data: { redirectType: null }, error: null });
   mocks.verify.mockResolvedValue({ error: null });
   mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
@@ -76,14 +97,39 @@ describe("verification and recovery destinations", () => {
     expect(response.headers.get("location")).toBe(
       "https://learnstep.example/onboarding",
     );
-    const token = await confirm(
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+
+    // GET /auth/confirm renders a confirmation form without consuming the single-use OTP token.
+    const getPage = await confirmGet(
       new NextRequest(
         "https://learnstep.example/auth/confirm?token_hash=valid&type=email",
       ),
     );
-    expect(token.headers.get("location")).toBe(
+    expect(getPage.status).toBe(200);
+    expect(getPage.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.verify).not.toHaveBeenCalled();
+    const html = await getPage.text();
+    expect(html).toContain('method="POST"');
+    expect(html).toContain('name="token_hash" value="valid"');
+
+    // POST /auth/confirm consumes the token and redirects with 303 See Other.
+    const postRes = await confirmPost(confirmFormPost("valid", "email"));
+    expect(postRes.status).toBe(303);
+    expect(postRes.headers.get("location")).toBe(
       "https://learnstep.example/onboarding",
     );
+    expect(mocks.verify).toHaveBeenCalledWith({ token_hash: "valid", type: "email" });
+  });
+
+  it("blocks cross-site POST /auth/confirm submissions", async () => {
+    const crossSite = await confirmPost(
+      confirmFormPost("valid", "recovery", {
+        origin: "https://evil.example",
+        "sec-fetch-site": "cross-site",
+      }),
+    );
+    expect(crossSite.status).toBe(403);
+    expect(mocks.verify).not.toHaveBeenCalled();
   });
 
   it("preserves password reset after either verification flow or PKCE recovery metadata", async () => {
@@ -107,17 +153,30 @@ describe("verification and recovery destinations", () => {
       "https://learnstep.example/auth?mode=reset",
     );
 
-    const token = await confirm(
+    const tokenPage = await confirmGet(
       new NextRequest(
         "https://learnstep.example/auth/confirm?token_hash=valid&type=recovery",
       ),
     );
+    expect(tokenPage.status).toBe(200);
+    expect(await tokenPage.text()).toContain("Tiếp tục đặt lại mật khẩu");
+    expect(mocks.verify).not.toHaveBeenCalled();
+
+    const token = await confirmPost(confirmFormPost("valid", "recovery"));
+    expect(token.status).toBe(303);
     expect(token.headers.get("location")).toBe(
       "https://learnstep.example/auth?mode=reset",
     );
+
+    mocks.verify.mockResolvedValueOnce({ error: { code: "otp_expired", message: "Email link is invalid or has expired" } });
+    const expired = await confirmPost(confirmFormPost("stale", "recovery"));
+    expect(expired.status).toBe(303);
+    expect(expired.headers.get("location")).toBe(
+      "https://learnstep.example/auth?error=expired",
+    );
   });
 
-  it("forwards Site URL root auth callbacks to callback, confirm, or error pages", async () => {
+  it("forwards Site URL root auth callbacks to callback, confirm, or specific error pages", async () => {
     expect(
       rootAuthRedirectPath(new URL("https://learnstep.example/?code=abc")),
     ).toBe("/auth/callback?code=abc");
@@ -132,6 +191,11 @@ describe("verification and recovery destinations", () => {
           "https://learnstep.example/?error=access_denied&error_code=otp_expired",
         ),
       ),
+    ).toBe("/auth?error=expired");
+    expect(
+      rootAuthRedirectPath(
+        new URL("https://learnstep.example/?error=server_error"),
+      ),
     ).toBe("/auth?error=verification");
     expect(rootAuthRedirectPath(new URL("https://learnstep.example/"))).toBeNull();
 
@@ -141,9 +205,10 @@ describe("verification and recovery destinations", () => {
     expect(redirected.headers.get("location")).toBe(
       "https://learnstep.example/auth/callback?code=pkce-code",
     );
+    expect(redirected.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("directs cross-device PKCE signup callbacks to verified login notice while failing recovery cleanly", async () => {
+  it("distinguishes cross-device PKCE errors from expired links without faking verified status", async () => {
     mocks.exchange.mockResolvedValueOnce({
       data: null,
       error: { code: "pkce_code_verifier_not_found", message: "PKCE code verifier not found in storage." },
@@ -152,7 +217,7 @@ describe("verification and recovery destinations", () => {
       new NextRequest("https://learnstep.example/auth/callback?code=pkce-code"),
     );
     expect(signupRes.headers.get("location")).toBe(
-      "https://learnstep.example/auth?verified=1",
+      "https://learnstep.example/auth?error=pkce_signup",
     );
 
     mocks.exchange.mockResolvedValueOnce({
@@ -163,15 +228,25 @@ describe("verification and recovery destinations", () => {
       new NextRequest("https://learnstep.example/auth/callback?code=pkce-code&type=recovery"),
     );
     expect(recoveryRes.headers.get("location")).toBe(
-      "https://learnstep.example/auth?error=verification",
+      "https://learnstep.example/auth?error=pkce_mismatch",
+    );
+
+    const supabaseExpiredRes = await callback(
+      new NextRequest("https://learnstep.example/auth/callback?error=access_denied&error_code=otp_expired"),
+    );
+    expect(supabaseExpiredRes.headers.get("location")).toBe(
+      "https://learnstep.example/auth?error=expired",
     );
   });
 
-  it("excludes /api/* from proxy matcher while still covering app pages", () => {
+  it("excludes /api/* and /auth/callback|/auth/confirm from proxy matcher while still covering app pages", () => {
     const matcherRegex = new RegExp(`^${proxyConfig.matcher[0]}$`);
     expect(matcherRegex.test("/api/status")).toBe(false);
     expect(matcherRegex.test("/api/conversations/abc/messages")).toBe(false);
+    expect(matcherRegex.test("/auth/callback")).toBe(false);
+    expect(matcherRegex.test("/auth/confirm")).toBe(false);
     expect(matcherRegex.test("/")).toBe(true);
+    expect(matcherRegex.test("/auth")).toBe(true);
     expect(matcherRegex.test("/study")).toBe(true);
   });
 
@@ -237,26 +312,20 @@ describe("signup confirmation and password matching", () => {
     );
   });
 
-  it("does not prompt for username before email confirmation", () => {
+  it("does not prompt for username before email confirmation and prevents email enumeration", () => {
     const unconfirmed = resolveSignupOutcome(
       { session: null, user: { identities: [{ id: "1" }] } },
       " student@truong.edu.vn ",
     );
-    expect(unconfirmed).toEqual({
-      action: "show_login_notice",
-      noticeType: "success",
-      notice:
-        "Đăng ký thành công. Hãy mở email xác nhận gửi tới student@truong.edu.vn (kiểm tra cả hộp thư rác) trước khi đăng nhập.",
-    });
-
     const duplicate = resolveSignupOutcome(
       { session: null, user: { identities: [] } },
       "student@truong.edu.vn",
     );
-    expect(duplicate.action).toBe("show_login_notice");
-    if (duplicate.action === "show_login_notice") {
-      expect(duplicate.noticeType).toBe("error");
-      expect(duplicate.notice).toContain("đã được đăng ký");
+    expect(unconfirmed).toEqual(duplicate);
+    expect(unconfirmed.action).toBe("show_login_notice");
+    if (unconfirmed.action === "show_login_notice") {
+      expect(unconfirmed.noticeType).toBe("success");
+      expect(unconfirmed.notice).toContain("student@truong.edu.vn");
     }
 
     const activeSession = resolveSignupOutcome(
@@ -287,5 +356,9 @@ describe("signup confirmation and password matching", () => {
     expect(verifiedHtml).toContain(
       "Email của bạn đã được xác nhận. Hãy đăng nhập bằng email và mật khẩu vừa tạo.",
     );
+
+    mocks.searchParams = new URLSearchParams("error=pkce_mismatch");
+    const mismatchHtml = renderToStaticMarkup(createElement(AuthForm));
+    expect(mismatchHtml).toContain("đúng trình duyệt");
   });
 });

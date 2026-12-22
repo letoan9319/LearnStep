@@ -597,9 +597,15 @@ async function handle(request: NextRequest) {
           if (!isR2Configured()) {
             throw new ApiError(503, "Dịch vụ lưu trữ video R2 chưa được cấu hình.");
           }
+          await checkR2StorageCapacity(uploadInput.sizeBytes);
           await consumeR2Op("class_a", 1);
           const storagePath = `course-videos/${lesson}/${crypto.randomUUID()}.mp4`;
-          const uploadUrl = createR2SignedUploadUrl(storagePath, uploadInput.contentType, 3600);
+          const uploadUrl = createR2SignedUploadUrl(
+            storagePath,
+            uploadInput.contentType,
+            3600,
+            uploadInput.sizeBytes,
+          );
           return json({ uploadUrl, storagePath }, 201);
         }
         if (parts.length === 4 && parts[3] === "video" && method === "GET") {
@@ -633,6 +639,7 @@ async function handle(request: NextRequest) {
               "WORKER_OFFLINE",
             );
           }
+          requireStorageConfiguration();
           const { data: prepData, error: prepError } = await db.rpc("app_prepare_course_quiz", { p_lesson: lesson });
           if (prepError) {
             const limited = await rateLimitResponse(db, prepError);
@@ -678,7 +685,8 @@ async function handle(request: NextRequest) {
               "AI chưa tạo đủ 20 câu hỏi hợp lệ theo cơ cấu mức độ. Vui lòng thử lại.",
             );
           }
-          const { data: sessionData, error: sessionError } = await db.rpc("app_create_course_quiz_session", {
+          const { data: sessionData, error: sessionError } = await serviceClient().rpc("app_create_course_quiz_session", {
+            p_user_id: user.id,
             p_lesson: lesson,
             p_questions: assembled.items,
           });
@@ -764,6 +772,14 @@ async function handle(request: NextRequest) {
           p_join_code: value.joinCode,
         });
         checkCommunity(error);
+        if (
+          data &&
+          typeof data === "object" &&
+          "error" in data &&
+          typeof (data as { error?: unknown }).error === "string"
+        ) {
+          checkCommunity({ message: (data as { error: string }).error });
+        }
         return json(data);
       }
       if (rawId === "documents") {
@@ -1555,7 +1571,12 @@ async function handle(request: NextRequest) {
           }
           const contentType = fileTypeMime(doc.file_type);
           if (!contentType) throw new ApiError(400, "Định dạng tệp không được hỗ trợ.");
-          const url = createR2SignedUploadUrl(doc.storage_path, contentType, 3600);
+          const url = createR2SignedUploadUrl(
+            doc.storage_path,
+            contentType,
+            3600,
+            Number(doc.size_bytes),
+          );
           return json({ document: doc, upload: { provider: "r2", url, contentType } }, 201);
         }
         requireStorageConfiguration();
@@ -1702,8 +1723,8 @@ async function handle(request: NextRequest) {
           }
           const retrievalMode = value.mode === "search" ? "search" : value.documentIds.length ? "documents" : "library";
           const directConfigured = isDirectDeployConfigured();
-          const promptIsStructured = isStructuredStudyPrompt(value.question);
-          const isStructured = Boolean(value.structured) || promptIsStructured;
+          const promptIsStructured = !value.image && isStructuredStudyPrompt(value.question);
+          const isStructured = promptIsStructured;
           let useDirectServerless =
             Boolean(value.image) || (directConfigured && isStructured);
           if (!useDirectServerless && directConfigured) {
@@ -2156,6 +2177,14 @@ async function cleanupSectionStorageObjects(
       // Best-effort ack; worker sweep cleans any unacknowledged rows.
     }
   }
+}
+
+async function checkR2StorageCapacity(additionalBytes: number) {
+  requireStorageConfiguration();
+  const { error } = await serviceClient().rpc("app_check_r2_storage_capacity", {
+    p_additional_bytes: additionalBytes,
+  });
+  check(error);
 }
 
 async function consumeR2Op(kind: "class_a" | "class_b", count = 1) {

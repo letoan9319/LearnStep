@@ -1,6 +1,7 @@
 """Manim CLI renderer wrapper and timeline loader."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,33 @@ QUALITY_FLAGS = {
     "m": "-qm",
     "h": "-qh",
 }
+
+_SENSITIVE_ENV_TOKENS = (
+    "KEY",
+    "SECRET",
+    "TOKEN",
+    "PASSWORD",
+    "DATABASE_URL",
+    "SUPABASE_",
+    "R2_",
+    "QDRANT_",
+    "VIDEO_LLM_",
+    "OPENROUTER_",
+    "DEPLOY_",
+)
+
+
+def _sanitized_render_env() -> dict[str, str]:
+    """Return a clean environment for Manim rendering without credentials and with TeX hardened."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not any(tok in k.upper() for tok in _SENSITIVE_ENV_TOKENS)
+    }
+    env["openin_any"] = "p"
+    env["openout_any"] = "p"
+    env["TEXMF_SHELL_ESCAPE"] = "0"
+    return env
 
 
 class RenderError(RuntimeError):
@@ -71,6 +99,7 @@ def render_scene(
         proc = subprocess.run(
             cmd,
             cwd=run_dir,
+            env=_sanitized_render_env(),
             capture_output=True,
             text=True,
             encoding="utf-8",

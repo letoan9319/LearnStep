@@ -1,5 +1,3 @@
-import { authErrorMessage } from "./auth-errors";
-
 export const PASSWORD_MISMATCH_MESSAGE =
   "Mật khẩu xác nhận không khớp. Vui lòng nhập lại.";
 
@@ -25,6 +23,17 @@ export function callbackDestination(input: {
   return "/onboarding";
 }
 
+export function authErrorRedirectCode(errorCode: string | null | undefined): string {
+  const normalized = (errorCode || "").toLowerCase();
+  if (normalized === "otp_expired" || normalized === "flow_state_expired") {
+    return "expired";
+  }
+  if (normalized === "bad_code_verifier" || normalized === "flow_state_not_found") {
+    return "pkce_mismatch";
+  }
+  return "verification";
+}
+
 export function rootAuthRedirectPath(url: URL): string | null {
   if (url.pathname !== "/") return null;
   const params = url.searchParams;
@@ -39,7 +48,8 @@ export function rootAuthRedirectPath(url: URL): string | null {
     params.has("error_code") ||
     ["access_denied", "unauthorized_client", "server_error"].includes(error)
   ) {
-    return "/auth?error=verification";
+    const code = authErrorRedirectCode(params.get("error_code"));
+    return `/auth?error=${code}`;
   }
   return null;
 }
@@ -56,7 +66,23 @@ export function isPkceVerifierError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };
   const haystack = `${typeof candidate.code === "string" ? candidate.code : ""} ${typeof candidate.message === "string" ? candidate.message : ""}`.toLowerCase();
-  return haystack.includes("code verifier") || haystack.includes("code_verifier") || haystack.includes("pkce");
+  return (
+    haystack.includes("code verifier") ||
+    haystack.includes("code_verifier") ||
+    haystack.includes("pkce") ||
+    haystack.includes("flow_state_not_found")
+  );
+}
+
+export function isExpiredAuthError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  const haystack = `${typeof candidate.code === "string" ? candidate.code : ""} ${typeof candidate.message === "string" ? candidate.message : ""}`.toLowerCase();
+  return (
+    haystack.includes("otp_expired") ||
+    haystack.includes("flow_state_expired") ||
+    haystack.includes("expired")
+  );
 }
 
 export function resolveSignupOutcome(
@@ -71,16 +97,11 @@ export function resolveSignupOutcome(
   if (data.session) {
     return { action: "redirect_onboarding" };
   }
-  if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
-    return {
-      action: "show_login_notice",
-      noticeType: "error",
-      notice: authErrorMessage({ code: "user_already_exists" }),
-    };
-  }
+  // Keep signup responses uniform when confirmation is required so unauthenticated
+  // callers cannot enumerate which emails are already registered.
   return {
     action: "show_login_notice",
     noticeType: "success",
-    notice: `Đăng ký thành công. Hãy mở email xác nhận gửi tới ${email.trim()} (kiểm tra cả hộp thư rác) trước khi đăng nhập.`,
+    notice: `Nếu địa chỉ ${email.trim()} chưa được đăng ký, liên kết xác nhận đã được gửi. Hãy kiểm tra hộp thư (và thư rác) trước khi đăng nhập.`,
   };
 }

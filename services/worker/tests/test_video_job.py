@@ -72,6 +72,10 @@ def test_video_job_runs_pipeline_uploads_r2_and_cleans_up(sandbox_dir: Path, mon
 
     monkeypatch.setattr("study_worker.main.REPO_ROOT", sandbox_dir)
     monkeypatch.setattr("study_worker.main.guard", lambda *_args, **_kwargs: None)
+    monkeypatch.setenv("DATABASE_URL", "postgres://secret-user:secret-pass@db.internal/app")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb-service-role-secret")
+    monkeypatch.setenv("R2_SECRET_ACCESS_KEY", "r2-top-secret")
+    monkeypatch.setenv("QDRANT_API_KEY", "qdrant-top-secret")
     finished = []
     monkeypatch.setattr("study_worker.main.finish", lambda _conn, job: finished.append(job["id"]))
 
@@ -84,9 +88,13 @@ def test_video_job_runs_pipeline_uploads_r2_and_cleans_up(sandbox_dir: Path, mon
             json.dumps({"segments": [{"id": "seg_1", "end_time": 12.5}]}),
             encoding="utf-8",
         )
+        assert "--" in cmd
+        assert cmd[cmd.index("--") + 1] == "Môn Giải tích: Đạo hàm tại một điểm"
         assert kwargs["env"]["VIDEO_LLM_MODEL"] == "deepseek-ai/deepseek-v4.1-flash-1214"
         assert kwargs["env"]["VIDEO_LLM_REASONING_EFFORT"] == "medium"
         assert kwargs["env"]["VIDEO_TTS_PROVIDER"] == "vieneu"
+        for secret_key in ("DATABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "R2_SECRET_ACCESS_KEY", "QDRANT_API_KEY"):
+            assert secret_key not in kwargs["env"]
 
         return SimpleNamespace(
             stdout=iter([

@@ -9,7 +9,9 @@ import { filterNonClearingCookies } from "@/core/session-cookies";
 export async function proxy(request: NextRequest) {
   const authRedirect = rootAuthRedirectPath(request.nextUrl);
   if (authRedirect) {
-    return NextResponse.redirect(new URL(authRedirect, request.url));
+    const redirected = NextResponse.redirect(new URL(authRedirect, request.url));
+    redirected.headers.set("Cache-Control", "private, no-store");
+    return redirected;
   }
   let response = NextResponse.next({ request });
   if (
@@ -60,7 +62,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // API routes authenticate directly via sessionClient() to avoid double refresh races.
-    "/((?!api(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // API and auth token exchange routes manage sessions directly to avoid double refresh races.
+    "/((?!api(?:/|$)|auth/(?:callback|confirm)(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

@@ -63,6 +63,21 @@ describe("Cloudflare R2 SigV4 storage helper", () => {
     );
     expect(putUrl.searchParams.get("X-Amz-Signature")).toMatch(/^[a-f0-9]{64}$/);
 
+    const sizedPutUrl = new URL(
+      createR2PresignedUrl({
+        method: "PUT",
+        key: "user-1/doc-1.pdf",
+        contentType: "application/pdf",
+        contentLength: 4096,
+        expiresSeconds: 3600,
+        now: fixed,
+        config: sampleConfig,
+      }),
+    );
+    expect(sizedPutUrl.searchParams.get("X-Amz-SignedHeaders")).toBe(
+      "content-length;content-type;host",
+    );
+
     const getUrl = new URL(
       createR2PresignedUrl({
         method: "GET",

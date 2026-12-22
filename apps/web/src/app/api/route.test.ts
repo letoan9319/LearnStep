@@ -1515,14 +1515,17 @@ describe("API authorization and asynchronous boundaries", () => {
         ),
       ) as typeof fetch;
 
-      mocks.rpc
-        .mockResolvedValueOnce({ data: { lesson_body: "Giới hạn hàm số", chunks: [] }, error: null })
-        .mockResolvedValueOnce({ data: { session_id: id, lesson_id: "calculus.c1.l1", created_at: "2026-12-19T17:00:00Z", questions: [] }, error: null });
+      mocks.rpc.mockResolvedValueOnce({ data: { lesson_body: "Giới hạn hàm số", chunks: [] }, error: null });
+      mocks.serviceRpc.mockResolvedValueOnce({
+        data: { session_id: id, lesson_id: "calculus.c1.l1", created_at: "2026-12-19T17:00:00Z", questions: [] },
+        error: null,
+      });
 
       const genRes = await POST(request("course/lessons/calculus.c1.l1/quiz", {}));
       expect(genRes.status).toBe(201);
-      const createCall = mocks.rpc.mock.calls.find(([name]) => name === "app_create_course_quiz_session");
+      const createCall = mocks.serviceRpc.mock.calls.find(([name]) => name === "app_create_course_quiz_session");
       expect(createCall).toBeTruthy();
+      expect(createCall?.[1].p_user_id).toBe("authenticated-owner");
       expect(createCall?.[1].p_questions).toHaveLength(20);
 
       // Submit answers for server grading.
@@ -1545,7 +1548,7 @@ describe("API authorization and asynchronous boundaries", () => {
       mocks.from.mockReturnValueOnce({
         select: () => ({ eq: async () => ({ data: [{ role: "content_manager" }], error: null }) }),
       });
-      mocks.serviceRpc.mockResolvedValueOnce({ error: null });
+      mocks.serviceRpc.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: null });
       const cmUpload = await POST(
         request("course/lessons/calculus.c1.l1/video-upload", { sizeBytes: 1024, contentType: "video/mp4" }),
       );
@@ -1554,7 +1557,7 @@ describe("API authorization and asynchronous boundaries", () => {
       mocks.from.mockReturnValueOnce({
         select: () => ({ eq: async () => ({ data: [{ role: "lecturer" }], error: null }) }),
       });
-      mocks.serviceRpc.mockResolvedValueOnce({ error: null });
+      mocks.serviceRpc.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: null });
       const lecturerUpload = await POST(
         request("course/lessons/calculus.c1.l1/video-upload", { sizeBytes: 1024, contentType: "video/mp4" }),
       );
@@ -1562,6 +1565,7 @@ describe("API authorization and asynchronous boundaries", () => {
       const uploadedJson = await lecturerUpload.json();
       expect(uploadedJson.storagePath).toMatch(/^course-videos\/calculus\.c1\.l1\/[0-9a-f-]{36}\.mp4$/);
       expect(uploadedJson.uploadUrl).toContain("r2.cloudflarestorage.com");
+      expect(uploadedJson.uploadUrl).toContain("content-length");
 
       // Stream redirect for R2 lesson video.
       mocks.rpc.mockResolvedValueOnce({ data: { storage_path: uploadedJson.storagePath, title: "Demo" }, error: null });

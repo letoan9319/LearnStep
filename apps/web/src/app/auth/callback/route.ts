@@ -1,13 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callbackDestination, isPkceVerifierError } from "@/core/auth-flow";
+import {
+  authErrorRedirectCode,
+  callbackDestination,
+  isExpiredAuthError,
+  isPkceVerifierError,
+} from "@/core/auth-flow";
 import { sessionClient } from "@/core/supabase-server";
 
+function redirectNoStore(destination: string, requestUrl: string): NextResponse {
+  const response = NextResponse.redirect(new URL(destination, requestUrl));
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
 export async function GET(request: NextRequest) {
-  const code = request.nextUrl.searchParams.get("code");
-  const next = request.nextUrl.searchParams.get("next");
-  const type = request.nextUrl.searchParams.get("type");
+  const params = request.nextUrl.searchParams;
+  const code = params.get("code");
+  const next = params.get("next");
+  const type = params.get("type");
+  const errorCode = params.get("error_code");
+  const errorParam = params.get("error");
+
+  if (errorCode || errorParam) {
+    return redirectNoStore(
+      `/auth?error=${authErrorRedirectCode(errorCode)}`,
+      request.url,
+    );
+  }
+
   if (code) {
-    const db = await sessionClient();
+    // Allow clearing the PKCE code_verifier and obsolete session cookie chunks.
+    const db = await sessionClient(false, true);
     const { data, error } = await db.auth.exchangeCodeForSession(code);
     if (!error) {
       const redirectType = (data as { redirectType?: string | null } | null)
@@ -17,17 +40,18 @@ export async function GET(request: NextRequest) {
         type,
         redirectType,
       });
-      return NextResponse.redirect(new URL(destination, request.url));
+      return redirectNoStore(destination, request.url);
     }
-    if (
-      isPkceVerifierError(error) &&
-      type !== "recovery" &&
-      next !== "/auth?mode=reset"
-    ) {
-      return NextResponse.redirect(new URL("/auth?verified=1", request.url));
+    const isRecovery = type === "recovery" || next === "/auth?mode=reset";
+    if (isPkceVerifierError(error)) {
+      return redirectNoStore(
+        isRecovery ? "/auth?error=pkce_mismatch" : "/auth?error=pkce_signup",
+        request.url,
+      );
+    }
+    if (isExpiredAuthError(error)) {
+      return redirectNoStore("/auth?error=expired", request.url);
     }
   }
-  return NextResponse.redirect(
-    new URL("/auth?error=verification", request.url),
-  );
+  return redirectNoStore("/auth?error=verification", request.url);
 }

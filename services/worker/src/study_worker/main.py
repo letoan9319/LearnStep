@@ -1856,7 +1856,6 @@ class Pipeline:
             "-m",
             "video_pipeline.cli",
             "generate",
-            prompt_text,
             "--output-dir",
             str(run_dir),
         ]
@@ -1864,10 +1863,49 @@ class Pipeline:
             cmd.extend(["--quality", quality])
         if theme in ("dark", "light"):
             cmd.extend(["--theme", theme])
-        if voice:
-            cmd.extend(["--voice", voice])
+        if voice and not str(voice).startswith("-"):
+            cmd.extend(["--voice", str(voice)])
+        # Terminate option parsing before user-controlled topic text.
+        cmd.extend(["--", prompt_text])
 
-        env = os.environ.copy()
+        # Never forward worker secrets (DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+        # R2_*, QDRANT_*, OPENROUTER_API_KEY) into the LLM-generated Manim subprocess.
+        allowed_env_keys = (
+            "PATH",
+            "PATHEXT",
+            "SYSTEMROOT",
+            "COMSPEC",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "HOME",
+            "USERPROFILE",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "PROGRAMDATA",
+            "CUDA_VISIBLE_DEVICES",
+            "NVIDIA_VISIBLE_DEVICES",
+            "CUDA_PATH",
+            "HF_HOME",
+            "TORCH_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_CONFIG_HOME",
+            "LANG",
+            "LC_ALL",
+            "LC_CTYPE",
+            "SSL_CERT_FILE",
+            "REQUESTS_CA_BUNDLE",
+            "TEXMFHOME",
+            "TEXMFVAR",
+            "TEXMFCACHE",
+            "VIDEO_VIENEU_DEVICE",
+            "VIDEO_VIENEU_BATCH_SIZE",
+            "VIDEO_ENCODER",
+        )
+        env = {k: os.environ[k] for k in allowed_env_keys if k in os.environ}
         env["VIDEO_LLM_BASE_URL"] = _deploy_openai_base_url(getattr(self.settings, "deploy_chat_url", ""))
         env["VIDEO_LLM_API_KEY"] = getattr(self.settings, "deploy_api_key", "") or ""
         env["VIDEO_LLM_MODEL"] = getattr(self.settings, "deploy_chat_model", "") or DEEPSEEK_FLASH

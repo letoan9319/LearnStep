@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import textwrap
 
 from .models import SegmentSpec, VideoScript
@@ -65,6 +66,12 @@ UNICODE_TEXT_MAP = {
 }
 _UNICODE_TRANS = str.maketrans(UNICODE_TEXT_MAP)
 
+_SAFE_SEGMENT_ID_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+_DANGEROUS_TEX_RE = re.compile(
+    r"\\(?:write18|immediate|openin|openout|closein|closeout|input|include|read|catcode|newwrite|newread)\b",
+    re.IGNORECASE,
+)
+
 FORBIDDEN_CALLS = frozenset(
     {
         "eval",
@@ -83,6 +90,16 @@ FORBIDDEN_CALLS = frozenset(
         "getattr",
         "setattr",
         "delattr",
+        "hasattr",
+        "type",
+        "object",
+        "super",
+        "memoryview",
+        "help",
+        "classmethod",
+        "staticmethod",
+        "property",
+        "Path",
     }
 )
 
@@ -93,12 +110,108 @@ FORBIDDEN_ATTRS = frozenset(
         "__globals__",
         "__code__",
         "__closure__",
+        "__class__",
+        "__bases__",
+        "__mro__",
+        "__dict__",
+        "__loader__",
+        "__spec__",
+        "__import__",
+        "gi_frame",
+        "gi_code",
+        "cr_frame",
+        "cr_code",
+        "ag_frame",
+        "ag_code",
+        "tb_frame",
+        "f_globals",
+        "f_locals",
+        "f_builtins",
+        "f_code",
+        "f_back",
+        "func_globals",
+        "func_code",
         "system",
         "popen",
+        "spawn",
+        "execv",
+        "execve",
+        "fork",
+        "kill",
+        "remove",
+        "unlink",
+        "rmdir",
+        "rename",
+        "replace",
+        "chmod",
+        "chown",
+        "symlink",
+        "link",
+        "mkdir",
+        "makedirs",
+        "open",
+        "read_text",
+        "read_bytes",
+        "write_text",
+        "write_bytes",
+        "iterdir",
+        "glob",
+        "rglob",
+        "environ",
+        "getenv",
+        "putenv",
+        "os",
+        "sys",
+        "subprocess",
+        "shutil",
+        "socket",
+        "http",
+        "urllib",
+        "httpx",
+        "requests",
+        "ctypes",
+        "importlib",
+        "builtins",
+        "pathlib",
     }
 )
 
-FORBIDDEN_NAMES = frozenset({"__builtins__", "__import__"})
+FORBIDDEN_NAMES = frozenset(
+    {
+        "__builtins__",
+        "__import__",
+        "Path",
+        "os",
+        "sys",
+        "subprocess",
+        "shutil",
+        "socket",
+        "builtins",
+        "importlib",
+        "ctypes",
+        "pathlib",
+        "json",
+        "open",
+        "eval",
+        "exec",
+        "compile",
+        "globals",
+        "locals",
+        "vars",
+        "dir",
+        "getattr",
+        "setattr",
+        "delattr",
+        "hasattr",
+        "type",
+        "object",
+        "super",
+        "breakpoint",
+        "input",
+        "exit",
+        "quit",
+    }
+)
 
 
 class ValidationError(RuntimeError):
@@ -112,6 +225,8 @@ def sanitize_manim_text(text: str) -> str:
 
 def validate_segment_code(seg_id: str, code: str) -> list[str]:
     """Return a list of syntax or AST safety violations for one segment's code."""
+    if not _SAFE_SEGMENT_ID_RE.fullmatch(seg_id or ""):
+        return [f"[{seg_id}] Invalid segment identifier."]
     cleaned = textwrap.dedent(code).strip("\r\n")
     if not cleaned.strip():
         return [f"[{seg_id}] Segment code is empty."]
@@ -127,14 +242,24 @@ def validate_segment_code(seg_id: str, code: str) -> list[str]:
             issues.append(f"[{seg_id}] Line {node.lineno}: import statements are not allowed in segment code.")
         elif isinstance(node, ast.ClassDef):
             issues.append(f"[{seg_id}] Line {node.lineno}: class definitions are not allowed in segment code.")
+        elif isinstance(node, (ast.Global, ast.Nonlocal, ast.Delete)):
+            issues.append(f"[{seg_id}] Line {node.lineno}: global/nonlocal/del statements are not allowed in segment code.")
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "construct":
             issues.append(f"[{seg_id}] Line {node.lineno}: defining construct() inside a segment is not allowed.")
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
             issues.append(f"[{seg_id}] Line {node.lineno}: call to {node.func.id}() is not allowed.")
-        elif isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_ATTRS:
+        elif isinstance(node, ast.Attribute) and (
+            node.attr in FORBIDDEN_ATTRS
+            or (node.attr.startswith("__") and node.attr.endswith("__"))
+        ):
             issues.append(f"[{seg_id}] Line {node.lineno}: access to .{node.attr} is not allowed.")
-        elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
+        elif isinstance(node, ast.Name) and (
+            node.id in FORBIDDEN_NAMES
+            or (node.id.startswith("__") and node.id.endswith("__"))
+        ):
             issues.append(f"[{seg_id}] Line {node.lineno}: reference to {node.id} is not allowed.")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and _DANGEROUS_TEX_RE.search(node.value):
+            issues.append(f"[{seg_id}] Line {node.lineno}: unsafe TeX directive is not allowed in string literals.")
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "to_edge":
             edge_arg = node.args[0] if node.args else None
             if edge_arg is None:
@@ -198,9 +323,7 @@ def build_scene_source(
     safe_title = script.title.replace('"""', "'").replace("\r", " ").replace("\n", " ").strip()
     header = f'''"""Auto-generated Manim scene for: {safe_title}"""
 
-import json
 import math
-from pathlib import Path
 
 import numpy as np
 from manim import *
@@ -244,9 +367,12 @@ class GeneratedLessonScene(Scene):
     """Lesson scene that dynamically aligns segment durations to measured TTS audio."""
 
     def construct(self):
+        import json as _ls_json
+        from pathlib import Path as _ls_Path
+
         self.camera.background_color = BG_COLOR
-        base_dir = Path(__file__).resolve().parent
-        timings_data = json.loads((base_dir / TIMINGS_FILENAME).read_text(encoding="utf-8"))
+        base_dir = _ls_Path(__file__).resolve().parent
+        timings_data = _ls_json.loads((base_dir / TIMINGS_FILENAME).read_text(encoding="utf-8"))
         self.segment_targets = {{
             item["id"]: float(item["target_duration"])
             for item in timings_data["segments"]
@@ -257,7 +383,7 @@ class GeneratedLessonScene(Scene):
 {chr(10).join(call_lines)}
 
         (base_dir / ACTUAL_TIMELINE_FILENAME).write_text(
-            json.dumps({{"segments": self.actual_timeline}}, ensure_ascii=False, indent=2),
+            _ls_json.dumps({{"segments": self.actual_timeline}}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
 

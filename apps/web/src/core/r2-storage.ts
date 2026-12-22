@@ -95,6 +95,7 @@ export function createR2PresignedUrl({
   key,
   expiresSeconds,
   contentType,
+  contentLength,
   downloadName,
   now = new Date(),
   config = readR2Config(),
@@ -103,6 +104,7 @@ export function createR2PresignedUrl({
   key: string;
   expiresSeconds: number;
   contentType?: string;
+  contentLength?: number;
   downloadName?: string;
   now?: Date;
   config?: R2Config | null;
@@ -118,6 +120,14 @@ export function createR2PresignedUrl({
   const signedHeaderMap: Record<string, string> = { host: url.host };
   if (contentType) {
     signedHeaderMap["content-type"] = contentType;
+  }
+  if (
+    method === "PUT" &&
+    typeof contentLength === "number" &&
+    Number.isInteger(contentLength) &&
+    contentLength > 0
+  ) {
+    signedHeaderMap["content-length"] = String(contentLength);
   }
   const headerKeys = Object.keys(signedHeaderMap).sort();
   const signedHeaders = headerKeys.join(";");
@@ -261,11 +271,13 @@ export function createR2SignedUploadUrl(
   key: string,
   contentType: string,
   expiresSeconds = 3600,
+  contentLength?: number,
 ): string {
   return createR2PresignedUrl({
     method: "PUT",
     key,
     contentType,
+    contentLength,
     expiresSeconds,
   });
 }
