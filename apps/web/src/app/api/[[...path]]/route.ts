@@ -368,6 +368,8 @@ async function handle(request: NextRequest) {
       && /^\/api\/(?:course\/manage|practice|cards|studio\/items|studio\/[^/]+\/update)\/?$/.test(request.nextUrl.pathname);
     const planPost = request.method === "POST"
       && /^\/api\/learning-plans\/?$/.test(request.nextUrl.pathname);
+    const shareResourcePost = request.method === "POST"
+      && /^\/api\/groups\/[^/]+\/resources\/?$/.test(request.nextUrl.pathname);
     const bodyLimit = imagePost
       ? 710_000
       : chatMessagePost
@@ -376,7 +378,9 @@ async function handle(request: NextRequest) {
           ? LESSON_JSON_BYTES
           : planPost
             ? MAX_PLAN_JSON_BYTES
-            : undefined;
+            : shareResourcePost
+              ? 100_000
+              : undefined;
     if (request.method !== "GET") checkMutationRequest(request, bodyLimit);
     const db = await sessionClient();
     const {

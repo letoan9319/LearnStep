@@ -1851,6 +1851,20 @@ describe("API authorization and asynchronous boundaries", () => {
       p_payload: { cards: [{ front: "A", back: "B" }] },
     });
 
+    // Sharing a large flashcard deck (>16 KB, up to 96 KB) must not be rejected with 413.
+    const largeDeck = Array.from({ length: 40 }, (_, i) => ({
+      front: `Câu hỏi ${i + 1}: ${"x".repeat(120)}`,
+      back: `Lời giải ${i + 1}: ${"y".repeat(450)}`,
+    }));
+    mocks.rpc.mockResolvedValueOnce({ data: { id: resId }, error: null });
+    expect((await POST(request(`groups/${id}/resources`, {
+      kind: "flashcards",
+      title: "Bộ 40 thẻ ôn tập",
+      subject: "calculus",
+      topic: "Đạo hàm",
+      payload: { cards: largeDeck },
+    }))).status).toBe(201);
+
     mocks.rpc.mockResolvedValueOnce({ data: { plan_id: id, cards_added: 1, clone_count: 1 }, error: null });
     expect((await POST(request(`groups/resources/${resId}/clone`, {}))).status).toBe(201);
     expect(mocks.rpc).toHaveBeenLastCalledWith("app_clone_group_resource", { p_resource: resId });

@@ -33,7 +33,7 @@ export function GroupSharedResourcesModal({
 
   // Share form state
   const [plans, setPlans] = useState<LearningPlan[]>([]);
-  const [plansLoaded, setPlansLoaded] = useState(false);
+  const [loadingPlans, setLoadingPlans] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState("");
   const [shareKind, setShareKind] = useState<"flashcards" | "summary">("flashcards");
   const [shareTitle, setShareTitle] = useState("");
@@ -70,20 +70,25 @@ export function GroupSharedResourcesModal({
     setMode("share");
     setError("");
     setNotice("");
-    if (plansLoaded) return;
+    setLoadingPlans(true);
     try {
       const response = await fetch("/api/learning-plans", { cache: "no-store" });
-      const data = await response.json().catch(() => []);
-      if (!response.ok) throw new Error("Không tải được danh sách kế hoạch của bạn.");
-      const selfPlans = (Array.isArray(data) ? data as LearningPlan[] : []).filter((plan) => plan.mode === "self");
-      setPlans(selfPlans);
-      setPlansLoaded(true);
-      if (selfPlans.length > 0) {
-        setSelectedPlanId(selfPlans[0].id);
-        setShareTitle(selfPlans[0].content.topic.slice(0, 140));
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Không tải được danh sách kế hoạch của bạn.");
+      const allPlans = Array.isArray(data) ? (data as LearningPlan[]) : [];
+      setPlans(allPlans);
+      if (allPlans.length > 0) {
+        const current = allPlans.find((item) => item.id === selectedPlanId) ?? allPlans[0];
+        setSelectedPlanId(current.id);
+        setShareTitle(current.content.topic.slice(0, 140));
+      } else {
+        setSelectedPlanId("");
+        setShareTitle("");
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không tải được danh sách kế hoạch.");
+    } finally {
+      setLoadingPlans(false);
     }
   }
 
@@ -97,9 +102,14 @@ export function GroupSharedResourcesModal({
     try {
       let payload: Record<string, unknown>;
       if (shareKind === "flashcards") {
-        const cardsRes = await fetch(`/api/learning-plans/${encodeURIComponent(plan.id)}/cards`, { cache: "no-store" });
-        const cardsData = await cardsRes.json().catch(() => []);
-        const validCards = (Array.isArray(cardsData) ? cardsData : [])
+        const cardsRes = await fetch(`/api/cards?plan=${encodeURIComponent(plan.id)}`, { cache: "no-store" });
+        const cardsData = await cardsRes.json().catch(() => null);
+        if (!cardsRes.ok) {
+          throw new Error(cardsData?.error || "Không tải được danh sách thẻ ghi nhớ của kế hoạch.");
+        }
+        const fetchedCards = Array.isArray(cardsData) ? cardsData : [];
+        const sourceCards = fetchedCards.length > 0 ? fetchedCards : (plan.content.cards ?? []);
+        const validCards = sourceCards
           .filter((card): card is { front: string; back: string } => Boolean(card?.front?.trim() && card?.back?.trim()))
           .slice(0, 50)
           .map((card) => ({ front: card.front.trim().slice(0, 500), back: card.back.trim().slice(0, 1000) }));
@@ -300,12 +310,14 @@ export function GroupSharedResourcesModal({
         )}
 
         {mode === "share" && (
-          plans.length === 0 ? (
-            <p className={styles.meta}>Bạn chưa có kế hoạch tự học nào để chia sẻ.</p>
+          loadingPlans ? (
+            <p className={styles.meta}>Đang tải danh sách kế hoạch…</p>
+          ) : plans.length === 0 ? (
+            <p className={styles.meta}>Bạn chưa có kế hoạch học tập nào để chia sẻ.</p>
           ) : (
             <form className={styles.form} onSubmit={(event) => void handleShare(event)}>
               <label className={styles.field}>
-                Chọn kế hoạch tự học
+                Chọn kế hoạch học tập
                 <select
                   value={selectedPlanId}
                   onChange={(event) => {
@@ -316,7 +328,9 @@ export function GroupSharedResourcesModal({
                   }}
                 >
                   {plans.map((plan) => (
-                    <option key={plan.id} value={plan.id}>{plan.content.topic}</option>
+                    <option key={plan.id} value={plan.id}>
+                      {plan.content.topic}{plan.mode === "guided" ? " (Lộ trình)" : ""}
+                    </option>
                   ))}
                 </select>
               </label>

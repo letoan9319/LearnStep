@@ -53,11 +53,20 @@ export function StudioVideoPlayer({
   }, [src, initialDuration]);
 
   useEffect(() => {
+    const getFullscreenElement = () =>
+      document.fullscreenElement
+      ?? (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+      ?? null;
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement && containerRef.current && document.fullscreenElement === containerRef.current));
+      const fsEl = getFullscreenElement();
+      setIsFullscreen(Boolean(fsEl && containerRef.current && fsEl === containerRef.current));
     };
     document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+    };
   }, []);
 
   function syncBuffered(video: HTMLVideoElement) {
@@ -141,12 +150,19 @@ export function StudioVideoPlayer({
   }
 
   function toggleFullscreen() {
-    const el = containerRef.current;
+    const el = containerRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
     if (!el) return;
-    if (document.fullscreenElement === el) {
-      void document.exitFullscreen?.().catch(() => undefined);
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const fsEl = document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    if (fsEl === el) {
+      const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc);
+      void Promise.resolve(exit?.()).catch(() => undefined);
     } else {
-      void el.requestFullscreen?.().catch(() => undefined);
+      const enter = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+      void Promise.resolve(enter?.()).catch(() => undefined);
     }
   }
 
@@ -161,6 +177,7 @@ export function StudioVideoPlayer({
     <div
       ref={containerRef}
       className={styles.playerShell}
+      data-fullscreen={isFullscreen ? "true" : undefined}
       tabIndex={0}
       aria-label={`Trình phát video: ${title}`}
       onKeyDown={(event) => {
@@ -189,6 +206,7 @@ export function StudioVideoPlayer({
         src={src}
         className={styles.videoElement}
         onClick={togglePlay}
+        onDoubleClick={toggleFullscreen}
         onLoadedMetadata={(event) => {
           const video = event.currentTarget;
           if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -361,9 +379,15 @@ export function StudioVideoPlayer({
               title={isFullscreen ? "Thoát toàn màn hình (F)" : "Toàn màn hình (F)"}
               onClick={toggleFullscreen}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4" />
-              </svg>
+              {isFullscreen ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4" />
+                </svg>
+              )}
             </button>
           </div>
         </div>
