@@ -289,19 +289,52 @@ describe("API authorization and asynchronous boundaries", () => {
     expect((await GET(request("groups?subject=unknown"))).status).toBe(400);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
-  it("lists only the authenticated user's latest notifications and counts all unread", async () => {
-    const items = [{ id, title: "Hoàn thành câu trả lời", read_at: null }];
-    const rowFilter = vi.fn(() => ({ order: () => ({ order: () => ({ limit: async () => ({ data: items, error: null }) }) }) }));
-    const countFilter = vi.fn(() => ({ is: async () => ({ count: 72, error: null }) }));
+  it("lists only the authenticated user's latest message notifications and counts all unread", async () => {
+    const items = [{
+      id,
+      kind: "group_message",
+      title: "Giải tích A1 · @minhanh",
+      body: "Câu 3 làm theo tích phân từng phần nhé",
+      group_id: id,
+      direct_thread_id: null,
+      unread_count: 3,
+      sender_name: "@minhanh",
+      source_name: "Giải tích A1",
+      source_type: "group",
+      read_at: null,
+    }];
+    const rowIn = vi.fn(() => ({ order: () => ({ order: () => ({ limit: async () => ({ data: items, error: null }) }) }) }));
+    const rowFilter = vi.fn(() => ({ in: rowIn }));
+    const countIn = vi.fn(() => ({ is: async () => ({ count: 72, error: null }) }));
+    const countFilter = vi.fn(() => ({ in: countIn }));
     mocks.from.mockReturnValue({ select: vi.fn()
       .mockReturnValueOnce({ eq: rowFilter })
       .mockReturnValueOnce({ eq: countFilter }) });
     const response = await GET(request("notifications?user_id=foreign"));
     expect(await response.json()).toEqual({ items, unread: 72 });
     expect(rowFilter).toHaveBeenCalledWith("user_id", "authenticated-owner");
+    expect(rowIn).toHaveBeenCalledWith("kind", ["group_message", "direct_message"]);
     expect(countFilter).toHaveBeenCalledWith("user_id", "authenticated-owner");
+    expect(countIn).toHaveBeenCalledWith("kind", ["group_message", "direct_message"]);
     expect(mocks.from).toHaveBeenCalledWith("notifications");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+
+    // Falls back cleanly when new provenance columns are not migrated yet (42703).
+    const legacyItems = [{ id, kind: "direct_message", title: "Tin nhắn riêng mới", body: "Xin chào", group_id: null, direct_thread_id: id, read_at: null }];
+    const legacySelect = vi.fn()
+      .mockReturnValueOnce({
+        eq: () => ({ in: () => ({ order: () => ({ order: () => ({ limit: async () => ({ data: null, error: { code: "42703", message: "column does not exist" } }) }) }) }) }),
+      })
+      .mockReturnValueOnce({
+        eq: () => ({ in: () => ({ order: () => ({ order: () => ({ limit: async () => ({ data: legacyItems, error: null }) }) }) }) }),
+      })
+      .mockReturnValueOnce({
+        eq: () => ({ in: () => ({ is: async () => ({ count: 1, error: null }) }) }),
+      });
+    mocks.from.mockReturnValue({ select: legacySelect });
+    const fallbackRes = await GET(request("notifications"));
+    expect(fallbackRes.status).toBe(200);
+    expect(await fallbackRes.json()).toEqual({ items: legacyItems, unread: 1 });
   });
   it("marks one or all owned notifications through RPC and rejects forged owner fields", async () => {
     mocks.rpc.mockResolvedValue({ data: 1, error: null });

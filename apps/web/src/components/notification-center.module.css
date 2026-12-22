@@ -33,9 +33,16 @@
 .item:disabled { cursor: wait; }
 .marker { width: 6px; height: 6px; margin-top: 7px; flex-shrink: 0; border-radius: 50%; background: transparent; }
 .list li[data-unread="true"] .marker { background: var(--primary-edge); }
-.itemBody { display: flex; flex-direction: column; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
-.itemBody strong { font-size: 12px; font-weight: 800; line-height: 1.5; }
-.itemBody > span { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.itemBody { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 4px; overflow-wrap: anywhere; }
+.metaRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sourceTag { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-alt); color: var(--muted); font-size: 10px; font-weight: 700; line-height: 1.3; }
+.sourceTag[data-source="direct"] { border-color: var(--green-line); background: var(--primary-soft); color: var(--primary-edge); }
+.sourceTag[data-source="class_announcement"] { border-color: var(--warn-line, var(--line-strong)); background: var(--warn-soft, var(--surface-alt)); color: var(--warn-ink, var(--text)); }
+.sourceTag[data-source="class_section"] { border-color: var(--line-strong); background: var(--surface-alt); color: var(--text); }
+.countPill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; background: var(--primary-edge); color: var(--surface); font-size: 10px; font-weight: 800; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.itemBody strong { font-size: 12px; font-weight: 800; line-height: 1.45; }
+.preview { color: var(--muted); font-size: 12px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sender { color: var(--text); font-weight: 700; }
 .itemBody small { margin-top: 2px; color: var(--muted); font-size: 10px; }
 .empty { padding: 24px 28px 30px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; text-align: center; }
 .empty strong { display: block; color: var(--text); font-size: 14px; }

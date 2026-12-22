@@ -4,18 +4,25 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PixelNavigationIcon } from "./sidebar-icon";
 import styles from "./notification-center.module.css";
 
-type Notification = {
+type NotificationSourceType = "group" | "class_section" | "class_announcement" | "direct";
+
+export type NotificationItem = {
   id: string;
   kind: string;
   title: string;
   body: string;
-  conversation_id: string | null;
+  conversation_id?: string | null;
   group_id: string | null;
   direct_thread_id?: string | null;
+  unread_count?: number | null;
+  sender_name?: string | null;
+  source_name?: string | null;
+  source_type?: NotificationSourceType | null;
   created_at: string;
   read_at: string | null;
 };
-type NotificationSnapshot = { items: Notification[]; unread: number };
+
+type NotificationSnapshot = { items: NotificationItem[]; unread: number };
 
 async function readResponse(response: Response) {
   const result = await response.json().catch(() => null);
@@ -30,8 +37,50 @@ function notificationTime(value: string) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+export function resolveSourceType(item: NotificationItem): NotificationSourceType {
+  if (
+    item.source_type === "group"
+    || item.source_type === "class_section"
+    || item.source_type === "class_announcement"
+    || item.source_type === "direct"
+  ) {
+    return item.source_type;
+  }
+  if (item.kind === "direct_message" || item.direct_thread_id) return "direct";
+  if (item.title.startsWith("Thông báo lớp")) return "class_announcement";
+  return "group";
+}
+
+export function sourceTypeLabel(sourceType: NotificationSourceType): string {
+  switch (sourceType) {
+    case "direct":
+      return "Nhắn riêng";
+    case "class_announcement":
+      return "Thông báo lớp";
+    case "class_section":
+      return "Lớp học phần";
+    default:
+      return "Nhóm học";
+  }
+}
+
+export function unreadMessageCount(snapshot: NotificationSnapshot | null): number | undefined {
+  if (!snapshot) return undefined;
+  if (snapshot.unread === 0) return 0;
+  let visibleUnread = 0;
+  let visibleUnreadRows = 0;
+  for (const item of snapshot.items) {
+    if (!item.read_at) {
+      visibleUnreadRows += 1;
+      visibleUnread += Math.max(1, Number(item.unread_count) || 1);
+    }
+  }
+  const hiddenUnreadRows = Math.max(0, snapshot.unread - visibleUnreadRows);
+  return visibleUnread + hiddenUnreadRows;
+}
+
 export function NotificationCenter({ onOpenConversation, onOpenGroup, onOpenDirectThread }: {
-  onOpenConversation: (id: string) => void;
+  onOpenConversation?: (id: string) => void;
   onOpenGroup: (id: string) => void;
   onOpenDirectThread?: (id: string) => void;
 }) {
@@ -113,7 +162,7 @@ export function NotificationCenter({ onOpenConversation, onOpenGroup, onOpenDire
     };
   }, [open, refresh]);
 
-  async function markRead(item?: Notification) {
+  async function markRead(item?: NotificationItem) {
     if (busy) return;
     const controller = new AbortController();
     mutations.current.add(controller);
@@ -140,12 +189,12 @@ export function NotificationCenter({ onOpenConversation, onOpenGroup, onOpenDire
         };
       });
       setError("");
-      if (item?.conversation_id || item?.group_id || item?.direct_thread_id) {
+      if (item?.group_id || item?.direct_thread_id || item?.conversation_id) {
         setOpen(false);
         trigger.current?.focus({ preventScroll: true });
-        if (item.conversation_id) onOpenConversation(item.conversation_id);
-        else if (item.group_id) onOpenGroup(item.group_id);
+        if (item.group_id) onOpenGroup(item.group_id);
         else if (item.direct_thread_id) onOpenDirectThread?.(item.direct_thread_id);
+        else if (item.conversation_id) onOpenConversation?.(item.conversation_id);
       }
       void refresh(true);
     } catch (failure) {
@@ -156,40 +205,81 @@ export function NotificationCenter({ onOpenConversation, onOpenGroup, onOpenDire
     }
   }
 
-  const unread = snapshot?.unread;
+  const totalUnread = unreadMessageCount(snapshot);
   return (
     <div className={styles.root} ref={root}>
       <button ref={trigger} type="button" className={styles.trigger}
-        aria-label={`Thông báo${unread === undefined ? "" : unread > 0 ? `, ${unread} chưa đọc` : ", đã đọc tất cả"}`}
-        title="Thông báo" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? panelId : undefined}
+        aria-label={`Thông báo tin nhắn${totalUnread === undefined ? "" : totalUnread > 0 ? `, ${totalUnread} tin nhắn chưa đọc` : ", đã đọc tất cả"}`}
+        title="Thông báo tin nhắn" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((current) => !current)}>
         <PixelNavigationIcon name="bell" className={styles.bell} />
-        {unread !== undefined && unread > 0 && <span className={styles.badge} aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
+        {totalUnread !== undefined && totalUnread > 0 && <span className={styles.badge} aria-hidden="true">{totalUnread > 99 ? "99+" : totalUnread}</span>}
       </button>
       {open && <div id={panelId} ref={panel} tabIndex={-1} role="dialog" aria-labelledby={titleId} className={styles.panel}>
         <header className={styles.heading}>
-          <div><h2 id={titleId}>Thông báo</h2><p>{unread === undefined ? "Cập nhật từ việc học của bạn" : unread > 0 ? `${unread} thông báo chưa đọc` : "Bạn đã đọc tất cả thông báo"}</p></div>
+          <div>
+            <h2 id={titleId}>Thông báo tin nhắn</h2>
+            <p>{totalUnread === undefined ? "Tin nhắn từ nhóm học và nhắn riêng" : totalUnread > 0 ? `${totalUnread} tin nhắn chưa đọc` : "Bạn đã đọc tất cả tin nhắn"}</p>
+          </div>
           <button type="button" className={styles.close} aria-label="Đóng thông báo" onClick={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); }}>Đóng</button>
         </header>
         <div className={styles.actions}>
-          <span>Hoạt động gần đây</span>
+          <span>Tin nhắn gần đây</span>
           <button type="button" disabled={busy !== null || !snapshot || snapshot.unread === 0} onClick={() => void markRead()}>
             {busy === "all" ? "Đang lưu..." : "Đánh dấu tất cả đã đọc"}
           </button>
         </div>
         {error && <div role="alert" className={styles.error}><p>{error}</p><button type="button" onClick={() => void refresh(true)}>Thử tải lại</button></div>}
         {!snapshot && !error && <p className={styles.empty} role="status">Đang tải thông báo...</p>}
-        {snapshot && snapshot.items.length === 0 && <div className={styles.empty}><strong>Chưa có thông báo</strong><p>Các cập nhật về tài liệu, câu trả lời và nhóm học sẽ xuất hiện tại đây.</p></div>}
+        {snapshot && snapshot.items.length === 0 && (
+          <div className={styles.empty}>
+            <strong>Chưa có tin nhắn mới</strong>
+            <p>Tin nhắn từ nhóm học, lớp học phần và nhắn riêng sẽ xuất hiện tại đây.</p>
+          </div>
+        )}
         {snapshot && snapshot.items.length > 0 && <ul className={styles.list}>
-          {snapshot.items.map((item) => <li key={item.id} data-unread={!item.read_at}>
-            <button type="button" className={styles.item} disabled={busy !== null} onClick={() => void markRead(item)}
-              aria-label={`${item.title}${item.read_at ? "" : ", chưa đọc"}${item.conversation_id || item.group_id || item.direct_thread_id ? ", mở nội dung" : ", đánh dấu đã đọc"}`}>
-              <span className={styles.marker} aria-hidden="true" />
-              <span className={styles.itemBody}><strong>{item.title}</strong>{item.body && <span>{item.body}</span>}
-                <small><time dateTime={item.created_at}>{notificationTime(item.created_at)}</time>{busy === item.id && " · Đang mở..."}{item.group_id && " · Nhóm học"}{item.direct_thread_id && " · Nhắn riêng"}</small>
-              </span>
-            </button>
-          </li>)}
+          {snapshot.items.map((item) => {
+            const sourceType = resolveSourceType(item);
+            const sourceLabel = sourceTypeLabel(sourceType);
+            const groupedCount = Math.max(1, Number(item.unread_count) || 1);
+            const showGroupedCount = !item.read_at && groupedCount > 1;
+            const isDirect = sourceType === "direct";
+            const headingText = isDirect
+              ? (item.sender_name || item.source_name || item.title)
+              : (item.source_name || item.title);
+            const showSenderPrefix = !isDirect && Boolean(item.sender_name && item.source_name);
+            const canOpen = Boolean(item.group_id || item.direct_thread_id || item.conversation_id);
+            return (
+              <li key={item.id} data-unread={!item.read_at}>
+                <button
+                  type="button"
+                  className={styles.item}
+                  disabled={busy !== null}
+                  onClick={() => void markRead(item)}
+                  aria-label={`${sourceLabel}: ${headingText}${showGroupedCount ? `, ${groupedCount} tin mới` : ""}${item.read_at ? "" : ", chưa đọc"}${canOpen ? ", mở cuộc trò chuyện" : ", đánh dấu đã đọc"}`}
+                >
+                  <span className={styles.marker} aria-hidden="true" />
+                  <span className={styles.itemBody}>
+                    <span className={styles.metaRow}>
+                      <span className={styles.sourceTag} data-source={sourceType}>{sourceLabel}</span>
+                      {showGroupedCount && <span className={styles.countPill}>{groupedCount} tin mới</span>}
+                    </span>
+                    <strong>{headingText}</strong>
+                    {item.body && (
+                      <span className={styles.preview}>
+                        {showSenderPrefix && <b className={styles.sender}>{item.sender_name}: </b>}
+                        {item.body}
+                      </span>
+                    )}
+                    <small>
+                      <time dateTime={item.created_at}>{notificationTime(item.created_at)}</time>
+                      {busy === item.id && " · Đang mở..."}
+                    </small>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>}
       </div>}
     </div>

@@ -726,16 +726,30 @@ async function handle(request: NextRequest) {
     }
     if (resource === "notifications") {
       if (method === "GET" && parts.length === 1) {
-        const { data, error } = await db.from("notifications")
-          .select("id,kind,title,body,conversation_id,group_id,direct_thread_id,created_at,read_at")
+        const messageKinds = ["group_message", "direct_message"];
+        let { data, error } = await db.from("notifications")
+          .select("id,kind,title,body,conversation_id,group_id,direct_thread_id,unread_count,sender_name,source_name,source_type,created_at,read_at")
           .eq("user_id", user.id)
+          .in("kind", messageKinds)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .limit(50);
+        if (error?.code === "42703") {
+          const fallback = await db.from("notifications")
+            .select("id,kind,title,body,conversation_id,group_id,direct_thread_id,created_at,read_at")
+            .eq("user_id", user.id)
+            .in("kind", messageKinds)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(50);
+          data = fallback.data as typeof data;
+          error = fallback.error;
+        }
         checkCommunity(error);
         const { count, error: countError } = await db.from("notifications")
           .select("id", { count: "exact", head: true })
           .eq("user_id", user.id)
+          .in("kind", messageKinds)
           .is("read_at", null);
         checkCommunity(countError);
         return json({ items: data ?? [], unread: count ?? 0 });
