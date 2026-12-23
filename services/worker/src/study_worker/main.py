@@ -32,7 +32,17 @@ from .figures import FIGURE_REF_RE, extract_pdf_figures, pages_with_figure_refs,
 from .question_image import extract_question_image, is_question_image, ollama_question_image
 from .r2 import R2Client
 from .models import create_models, VectorStore
+from .observability import (
+    WorkerFeatureFlagRegistry,
+    WorkerTelemetryCollector,
+    extract_job_trace,
+)
 from .openrouter import OutputLimit, ProviderError
+from .runtime import (
+    _StreamProgressFlusher,  # noqa: F401 - re-exported for existing tests
+    build_worker_metrics_snapshot,
+    job_lane,
+)
 from .rag import (
     ILLUSTRATION_REQUEST,
     NO_EVIDENCE,
@@ -140,6 +150,10 @@ class Heartbeat(threading.Thread):
         self.active = None
         self._active_jobs = {}
         self.worker_id = "learnstep-worker"
+        self._metrics_provider = None
+
+    def set_metrics_provider(self, provider):
+        self._metrics_provider = provider
 
     def set_active(self, job):
         with self.lock:
@@ -181,13 +195,45 @@ class Heartbeat(threading.Thread):
                     if self.active is not None and str(self.active.get("id")) not in self._active_jobs:
                         tracked.append((self.active, self.lost))
                 # Keep the heartbeat upsert autocommitted so a dropped socket cannot hold a row lock.
-                conn.execute(
-                    """insert into public.worker_heartbeats(id,last_seen,ai_provider,chat_fallback_enabled)
-                    values(%s,now(),%s,%s) on conflict(id) do update set
-                    last_seen=excluded.last_seen,ai_provider=excluded.ai_provider,
-                    chat_fallback_enabled=excluded.chat_fallback_enabled""",
-                    (self.worker_id, self.settings.ai_provider, self.settings.chat_fallback in ("openrouter", "ollama")),
-                )
+                if callable(self._metrics_provider):
+                    try:
+                        metrics_snapshot = self._metrics_provider() or {}
+                    except Exception:
+                        metrics_snapshot = {}
+                    try:
+                        conn.execute(
+                            """insert into public.worker_heartbeats(id,last_seen,ai_provider,chat_fallback_enabled,metrics)
+                            values(%s,now(),%s,%s,%s) on conflict(id) do update set
+                            last_seen=excluded.last_seen,ai_provider=excluded.ai_provider,
+                            chat_fallback_enabled=excluded.chat_fallback_enabled,
+                            metrics=excluded.metrics""",
+                            (
+                                self.worker_id,
+                                self.settings.ai_provider,
+                                self.settings.chat_fallback in ("openrouter", "ollama"),
+                                Jsonb(metrics_snapshot),
+                            ),
+                        )
+                    except Exception:
+                        conn.execute(
+                            """insert into public.worker_heartbeats(id,last_seen,ai_provider,chat_fallback_enabled)
+                            values(%s,now(),%s,%s) on conflict(id) do update set
+                            last_seen=excluded.last_seen,ai_provider=excluded.ai_provider,
+                            chat_fallback_enabled=excluded.chat_fallback_enabled""",
+                            (
+                                self.worker_id,
+                                self.settings.ai_provider,
+                                self.settings.chat_fallback in ("openrouter", "ollama"),
+                            ),
+                        )
+                else:
+                    conn.execute(
+                        """insert into public.worker_heartbeats(id,last_seen,ai_provider,chat_fallback_enabled)
+                        values(%s,now(),%s,%s) on conflict(id) do update set
+                        last_seen=excluded.last_seen,ai_provider=excluded.ai_provider,
+                        chat_fallback_enabled=excluded.chat_fallback_enabled""",
+                        (self.worker_id, self.settings.ai_provider, self.settings.chat_fallback in ("openrouter", "ollama")),
+                    )
                 for job, job_lost in tracked:
                     with conn.transaction():
                         current = conn.execute(
@@ -226,11 +272,7 @@ def _is_lease_lost(heartbeat, job=None):
 
 
 def _job_lane(kind):
-    if kind == "video":
-        return "video"
-    if kind == "ingest":
-        return "ingest"
-    return "fast"
+    return job_lane(kind)
 
 
 def claim_batch(conn, lane_capacity, *, mineru_available=False, limit=None):
@@ -374,132 +416,6 @@ def merge_curriculum_and_web(candidates, web, mode):
     return candidates
 
 
-class _StreamProgressFlusher:
-    """Coalesce thinking and partial-answer DB writes off the model token reader thread."""
-
-    def __init__(self, pipeline, job, *, async_enabled=None):
-        self.pipeline = pipeline
-        self.job = job
-        self.async_enabled = (
-            isinstance(getattr(pipeline, "conn", None), psycopg.Connection)
-            if async_enabled is None
-            else bool(async_enabled)
-        )
-        self._lock = threading.Lock()
-        self._wakeup = threading.Event()
-        self._closing = threading.Event()
-        self._thinking = None
-        self._partial = None
-        self._need_guard = False
-        self._fatal = None
-        self._thread = None
-        self._last_sync_think = 0.0
-        self._last_sync_partial = time.monotonic()
-
-    def start(self):
-        if self.async_enabled and self._thread is None:
-            self._closing.clear()
-            self._thread = threading.Thread(target=self._run, daemon=True)
-            self._thread.start()
-        return self
-
-    def raise_if_failed(self):
-        if _is_lease_lost(self.pipeline.heartbeat, self.job):
-            if not self.async_enabled:
-                guard(self.pipeline.conn, self.job)
-            raise LostLease()
-        with self._lock:
-            err = self._fatal
-        if err is not None:
-            raise err
-
-    def push_thinking(self, elapsed, content, *, force=False):
-        self.raise_if_failed()
-        if not self.async_enabled:
-            now = time.monotonic()
-            if force or elapsed is not None or now - self._last_sync_think >= 0.6:
-                self.pipeline.save_thinking(self.job, elapsed, content)
-                self._last_sync_think = time.monotonic()
-            return
-        with self._lock:
-            prev = self._thinking
-            merged_elapsed = (
-                prev[0] if (prev is not None and prev[0] is not None and elapsed is None) else elapsed
-            )
-            self._thinking = (merged_elapsed, content)
-            self._wakeup.set()
-
-    def push_partial(self, content):
-        self.raise_if_failed()
-        if not self.async_enabled:
-            if time.monotonic() - self._last_sync_partial >= 0.5:
-                self.pipeline.save_partial(self.job, content)
-                self._last_sync_partial = time.monotonic()
-            return
-        with self._lock:
-            self._partial = content
-            self._wakeup.set()
-
-    def touch_guard(self):
-        self.raise_if_failed()
-        if not self.async_enabled:
-            if time.monotonic() - self._last_sync_partial >= 0.5:
-                guard(self.pipeline.conn, self.job)
-                self._last_sync_partial = time.monotonic()
-            return
-        with self._lock:
-            self._need_guard = True
-            self._wakeup.set()
-
-    def drain(self):
-        if not self.async_enabled:
-            self.raise_if_failed()
-            return
-        self._closing.set()
-        self._wakeup.set()
-        thread = self._thread
-        if thread is not None:
-            thread.join(timeout=15)
-            self._thread = None
-        self.raise_if_failed()
-
-    def _run(self):
-        while True:
-            self._wakeup.wait(timeout=0.25)
-            with self._lock:
-                self._wakeup.clear()
-                thinking_item = self._thinking
-                partial_item = self._partial
-                need_guard = self._need_guard
-                closing_now = self._closing.is_set()
-                self._thinking = None
-                self._partial = None
-                self._need_guard = False
-                if self._fatal is not None:
-                    return
-            if thinking_item is None and partial_item is None and not need_guard:
-                if closing_now:
-                    return
-                continue
-            try:
-                conn = self.pipeline._get_stream_conn()
-                if thinking_item is not None:
-                    self.pipeline._save_thinking_on(conn, self.job, thinking_item[0], thinking_item[1])
-                if partial_item is not None:
-                    self.pipeline._save_partial_on(conn, self.job, partial_item)
-                elif thinking_item is None and need_guard:
-                    guard(conn, self.job)
-            except (ChatStopped, LostLease, Cancelled, IndexMismatch) as exc:
-                with self._lock:
-                    self._fatal = exc
-                return
-            except Exception as exc:
-                LOG.warning("stream_flush_failed error_type=%s", type(exc).__name__)
-                self.pipeline.close_stream_conn()
-            if not closing_now:
-                self._closing.wait(0.15)
-
-
 class Pipeline:
     def __init__(
         self,
@@ -513,10 +429,14 @@ class Pipeline:
         storage=None,
         r2=None,
         owns_clients=True,
+        flags=None,
+        telemetry=None,
     ):
         self.settings, self.conn = settings, conn
         self.models, self.vectors, self.heartbeat = models, vectors, heartbeat
         self.gpu_semaphore = gpu_semaphore
+        self.flags = flags
+        self.telemetry = telemetry
         self._stream_conn = None
         self._owns_clients = owns_clients
         if storage is not None:
@@ -544,6 +464,16 @@ class Pipeline:
                 if getattr(settings, "r2_configured", False)
                 else None
             )
+
+    def _flag_enabled(self, key: str, user_id=None) -> bool:
+        flags = getattr(self, "flags", None)
+        if flags is None:
+            return True
+        enabled, reason = flags.evaluate(key, user_id=str(user_id) if user_id else None)
+        telemetry = getattr(self, "telemetry", None)
+        if telemetry is not None:
+            telemetry.record_flag_evaluation(key, enabled, reason)
+        return enabled
 
     def _consume_r2_op(self, kind: str, count: int = 1):
         if isinstance(self.conn, psycopg.Connection):
@@ -1082,6 +1012,8 @@ class Pipeline:
         return [(base64.b64encode(raw_bytes).decode("ascii"), mime)]
 
     def question_vision(self, job, image_versions):
+        if not self._flag_enabled("ops.question_image_ocr", job.get("user_id")):
+            return []
         rows = self.conn.execute(
             """select id,index_version,storage_path,storage_provider from public.documents where id=any(%s::uuid[]) and user_id=%s
                and status='ready' and file_type in ('pdf','png','jpg','jpeg','webp') and name like 'Ảnh câu hỏi - %%' order by id""",
@@ -1399,15 +1331,21 @@ class Pipeline:
             ]
             image_ids = {row["id"] for row in image_chunks}
             candidates = image_chunks + [item for item in candidates if item["id"] not in image_ids]
-        external_search = mode in ("search", "research")
-        notices = []
+        web_search_enabled = self._flag_enabled("ops.chat_web_search", job.get("user_id"))
+        external_search = web_search_enabled and mode in ("search", "research")
+        notices = (
+            ["Tìm kiếm web đang tạm ngưng bảo trì; hệ thống chỉ dùng kho tài liệu đã kiểm chứng."]
+            if mode in ("search", "research") and not web_search_enabled
+            else []
+        )
         illustrations = []
         did_web_search = False
         topic_question = contextualize_search_question(question, history)
         has_topic = bool(extract_topic_phrase(topic_question))
         explicit_illustration = bool(ILLUSTRATION_REQUEST.search(question))
         want_illustrations = (
-            not structured_study
+            web_search_enabled
+            and not structured_study
             and has_topic
             and (
                 explicit_illustration
@@ -1416,7 +1354,8 @@ class Pipeline:
             )
         )
         can_expand_web = (
-            not structured_study
+            web_search_enabled
+            and not structured_study
             and mode in ("documents", "library")
             and has_topic
             and not image_versions
@@ -1832,6 +1771,12 @@ class Pipeline:
 
         guard(self.conn, job)
 
+        if not self._flag_enabled("ops.studio_video", job.get("user_id")):
+            raise ProviderError(
+                "Tính năng tạo video bài giảng Studio đang tạm ngưng bảo trì.",
+                permanent=True,
+            )
+
         if self.r2 is None or not getattr(self.settings, "r2_configured", False):
             raise ProviderError("Worker chưa cấu hình Cloudflare R2 để lưu video.", permanent=True)
 
@@ -2201,18 +2146,13 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
             heartbeat.worker_id = "learnstep-mineru"
         if worker_id:
             heartbeat.worker_id = worker_id
-        heartbeat.start()
+        flag_registry = WorkerFeatureFlagRegistry()
+        telemetry = WorkerTelemetryCollector(on_flags_tripped=lambda _keys: flag_registry.invalidate())
+        flag_registry.sync_from_conn(conn)
 
-        maintenance_pipeline = Pipeline(
-            settings,
-            conn,
-            models,
-            vectors,
-            heartbeat,
-            gpu_semaphore=gpu_semaphore,
-        )
-        shared_storage = maintenance_pipeline.storage
-        shared_r2 = maintenance_pipeline.r2
+        metrics_lock = threading.Lock()
+        jobs_completed = 0
+        jobs_failed = 0
 
         lane_limits = {
             "fast": max(1, int(getattr(settings, "worker_fast_concurrency", 4))),
@@ -2223,8 +2163,39 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
         lane_active = {"fast": 0, "ingest": 0, "video": 0}
         in_flight = {}
 
+        if callable(getattr(heartbeat, "set_metrics_provider", None)):
+            heartbeat.set_metrics_provider(
+                lambda: build_worker_metrics_snapshot(
+                    lane_active=dict(lane_active),
+                    lane_limits=lane_limits,
+                    gpu_slots=gpu_slots,
+                    jobs_completed=jobs_completed,
+                    jobs_failed=jobs_failed,
+                    flag_version=flag_registry.snapshot_version,
+                    circuit_open=bool(getattr(models, "_circuit_open_until", 0.0) > time.monotonic()),
+                )
+            )
+        heartbeat.start()
+
+        maintenance_pipeline = Pipeline(
+            settings,
+            conn,
+            models,
+            vectors,
+            heartbeat,
+            gpu_semaphore=gpu_semaphore,
+            flags=flag_registry,
+            telemetry=telemetry,
+        )
+        shared_storage = maintenance_pipeline.storage
+        shared_r2 = maintenance_pipeline.r2
+
         def _execute_job(job):
+            nonlocal jobs_completed, jobs_failed
             started = time.monotonic()
+            trace = extract_job_trace(job)
+            job_kind = str(job.get("kind") or "unknown")
+            job_flag_key = "ops.studio_video" if job_kind == "video" else ""
             with connect(settings) as job_conn:
                 job_pipeline = Pipeline(
                     settings,
@@ -2236,6 +2207,8 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
                     storage=shared_storage,
                     r2=shared_r2,
                     owns_clients=False,
+                    flags=flag_registry,
+                    telemetry=telemetry,
                 )
                 register_fn = getattr(heartbeat, "register_active", None)
                 unregister_fn = getattr(heartbeat, "unregister_active", None)
@@ -2246,15 +2219,36 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
                 try:
                     if job["exhausted"]:
                         fail(job_conn, job, "Công việc đã gián đoạn quá nhiều lần. Vui lòng thử lại.", permanent=True)
+                        with metrics_lock:
+                            jobs_failed += 1
                     else:
                         getattr(job_pipeline, job["kind"])(job)
+                        with metrics_lock:
+                            jobs_completed += 1
+                    elapsed_ms = int(round((time.monotonic() - started) * 1000))
+                    telemetry.record_metric(
+                        "worker",
+                        job_kind,
+                        flag_key=job_flag_key,
+                        duration_ms=elapsed_ms,
+                    )
+                    if job_kind == "chat":
+                        provider_name = getattr(models, "last_generation_provider", None) or settings.ai_provider
+                        telemetry.record_metric(
+                            "ai_provider",
+                            f"worker_{provider_name}",
+                            duration_ms=elapsed_ms,
+                        )
                     LOG.info(
                         json.dumps(
                             {
                                 "job_id": str(job["id"]),
                                 "event": "job_finished",
-                                "kind": job["kind"],
-                                "seconds": round(time.monotonic() - started, 2),
+                                "kind": job_kind,
+                                "seconds": round(elapsed_ms / 1000.0, 2),
+                                "trace_id": trace.trace_id,
+                                "span_id": trace.span_id,
+                                "parent_span_id": trace.parent_span_id or None,
                             }
                         )
                     )
@@ -2265,18 +2259,84 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
                 except IndexMismatch:
                     fail(job_conn, job, "Tài liệu dùng model embedding cũ. Hãy xóa và tải lại để lập chỉ mục.", permanent=True)
                 except ProviderError as exc:
-                    LOG.warning("provider_failed job_id=%s permanent=%s", str(job["id"]), exc.permanent)
+                    elapsed_ms = int(round((time.monotonic() - started) * 1000))
+                    with metrics_lock:
+                        jobs_failed += 1
+                    telemetry.record_metric(
+                        "worker",
+                        job_kind,
+                        flag_key=job_flag_key,
+                        duration_ms=elapsed_ms,
+                        is_server_error=True,
+                    )
+                    if job_kind == "chat":
+                        telemetry.record_metric(
+                            "ai_provider",
+                            f"worker_{settings.ai_provider}",
+                            duration_ms=elapsed_ms,
+                            is_server_error=True,
+                        )
+                    telemetry.record_event(
+                        "worker",
+                        "error",
+                        "worker.provider_failed",
+                        trace=trace,
+                        flag_key=job_flag_key or None,
+                        route_or_job=job_kind,
+                        duration_ms=elapsed_ms,
+                        user_id=job.get("user_id"),
+                        error_type="ProviderError",
+                        message=str(exc),
+                        attributes={"permanent": bool(exc.permanent)},
+                    )
+                    LOG.warning(
+                        "provider_failed job_id=%s permanent=%s trace_id=%s",
+                        str(job["id"]),
+                        exc.permanent,
+                        trace.trace_id,
+                    )
                     fail(job_conn, job, str(exc), permanent=exc.permanent, retry_seconds=exc.retry_after)
                 except ChatStopped:
                     job_conn.execute("select pgmq.archive('study_jobs',%s)", (job["queue_id"],))
-                    LOG.info("chat_stopped job_id=%s", job["id"])
+                    LOG.info("chat_stopped job_id=%s trace_id=%s", job["id"], trace.trace_id)
                 except LostLease:
-                    LOG.warning("lease_lost job_id=%s", job["id"])
+                    LOG.warning("lease_lost job_id=%s trace_id=%s", job["id"], trace.trace_id)
                 except Exception as exc:
+                    elapsed_ms = int(round((time.monotonic() - started) * 1000))
+                    with metrics_lock:
+                        jobs_failed += 1
+                    telemetry.record_metric(
+                        "worker",
+                        job_kind,
+                        flag_key=job_flag_key,
+                        duration_ms=elapsed_ms,
+                        is_server_error=True,
+                    )
+                    if job_kind == "chat":
+                        telemetry.record_metric(
+                            "ai_provider",
+                            f"worker_{settings.ai_provider}",
+                            duration_ms=elapsed_ms,
+                            is_server_error=True,
+                        )
+                    telemetry.record_event(
+                        "worker",
+                        "error",
+                        "worker.job_failed",
+                        trace=trace,
+                        flag_key=job_flag_key or None,
+                        route_or_job=job_kind,
+                        duration_ms=elapsed_ms,
+                        user_id=job.get("user_id"),
+                        error_type=type(exc).__name__,
+                        message="Job execution failed",
+                    )
                     log_payload = {
                         "job_id": str(job["id"]),
                         "event": "job_failed",
                         "error_type": type(exc).__name__,
+                        "trace_id": trace.trace_id,
+                        "span_id": trace.span_id,
                     }
                     if isinstance(exc, httpx.HTTPStatusError):
                         log_payload["status_code"] = exc.response.status_code
@@ -2292,6 +2352,7 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
                     job_pipeline.close_stream_conn()
 
         maintenance_at = 0
+        maintenance_ticks = 0
         idle_since = time.monotonic()
         executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="learnstep-job")
         LOG.info(
@@ -2314,11 +2375,20 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
                         LOG.warning("worker_task_unhandled error_type=%s", type(exc).__name__)
 
                 if time.monotonic() - maintenance_at > 60:
+                    maintenance_ticks += 1
                     if settings.ai_provider in ("ollama", "deploy") and maintenance_at:
                         models.prepare()
                     try:
                         cleanup_abandoned(conn)
                         maintenance_pipeline.sweep_deleted_uploads()
+                        flag_registry.sync_from_conn(conn)
+                        telemetry.flush_to_conn(
+                            conn,
+                            prune=(maintenance_ticks % 30 == 0),
+                            otlp_endpoint=getattr(settings, "otel_otlp_endpoint", ""),
+                            otlp_headers=getattr(settings, "otel_otlp_headers", ""),
+                            service_name=getattr(settings, "otel_service_name", "learnstep-worker"),
+                        )
                     except Exception as exc:
                         LOG.warning("maintenance_failed error_type=%s", type(exc).__name__)
                     maintenance_at = time.monotonic()
@@ -2350,6 +2420,13 @@ def serve(settings, *, stopped=None, idle_seconds=None, worker_id=None):
                         wait(list(in_flight), timeout=0.5, return_when=FIRST_COMPLETED)
         finally:
             executor.shutdown(wait=True)
+            with suppress(Exception):
+                telemetry.flush_to_conn(
+                    conn,
+                    otlp_endpoint=getattr(settings, "otel_otlp_endpoint", ""),
+                    otlp_headers=getattr(settings, "otel_otlp_headers", ""),
+                    service_name=getattr(settings, "otel_service_name", "learnstep-worker"),
+                )
             heartbeat.stopped.set()
             heartbeat.join(timeout=20)
             maintenance_pipeline.close_stream_conn()

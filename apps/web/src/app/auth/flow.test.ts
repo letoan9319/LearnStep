@@ -52,7 +52,11 @@ import { config as proxyConfig, proxy } from "@/proxy";
 import { AuthForm } from "@/components/auth-form";
 import {
   authenticatedGuestRedirectPath,
+  parseRecoveryOtpInput,
   PASSWORD_MISMATCH_MESSAGE,
+  RECOVERY_OTP_INVALID_MESSAGE,
+  RECOVERY_OTP_PLACEHOLDER,
+  RECOVERY_OTP_SENT_NOTICE,
   resolveSignupOutcome,
   rootAuthRedirectPath,
   validatePasswordConfirmation,
@@ -107,13 +111,23 @@ describe("verification and recovery destinations", () => {
     );
     expect(getPage.status).toBe(200);
     expect(getPage.headers.get("cache-control")).toBe("private, no-store");
+    expect(getPage.headers.get("referrer-policy")).toBe("strict-origin");
     expect(mocks.verify).not.toHaveBeenCalled();
     const html = await getPage.text();
+    expect(html).toContain('<meta name="referrer" content="strict-origin" />');
+    expect(html).not.toContain('content="no-referrer"');
+    expect(html).not.toContain('content="same-origin"');
     expect(html).toContain('method="POST"');
     expect(html).toContain('name="token_hash" value="valid"');
 
     // POST /auth/confirm consumes the token and redirects with 303 See Other.
-    const postRes = await confirmPost(confirmFormPost("valid", "email"));
+    const postRes = await confirmPost(
+      confirmFormPost("valid", "email", {
+        origin: "https://learnstep.example",
+        referer: "https://learnstep.example/",
+        "sec-fetch-site": "same-origin",
+      }),
+    );
     expect(postRes.status).toBe(303);
     expect(postRes.headers.get("location")).toBe(
       "https://learnstep.example/onboarding",
@@ -121,15 +135,37 @@ describe("verification and recovery destinations", () => {
     expect(mocks.verify).toHaveBeenCalledWith({ token_hash: "valid", type: "email" });
   });
 
-  it("blocks cross-site POST /auth/confirm submissions", async () => {
-    const crossSite = await confirmPost(
+  it("blocks cross-site, null-origin, and headerless POST /auth/confirm submissions while allowing origin-only same-origin referer fallback", async () => {
+    const blockedCases: Array<Record<string, string>> = [
+      { origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+      { origin: "https://learnstep.example", "sec-fetch-site": "cross-site" },
+      { origin: "https://learnstep.example", "sec-fetch-site": "same-site" },
+      { origin: "null", "sec-fetch-site": "same-origin" },
+      { origin: "null" },
+      { referer: "https://evil.example/auth/confirm" },
+      { referer: "not-a-valid-url" },
+      { "sec-fetch-site": "none" },
+      {},
+    ];
+    for (const headers of blockedCases) {
+      const rejected = await confirmPost(confirmFormPost("valid", "recovery", headers));
+      expect(rejected.status).toBe(403);
+    }
+    expect(mocks.verify).not.toHaveBeenCalled();
+
+    const refererFallback = await confirmPost(
       confirmFormPost("valid", "recovery", {
-        origin: "https://evil.example",
-        "sec-fetch-site": "cross-site",
+        referer: "https://learnstep.example/",
       }),
     );
-    expect(crossSite.status).toBe(403);
-    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(refererFallback.status).toBe(303);
+    expect(refererFallback.headers.get("location")).toBe(
+      "https://learnstep.example/auth?mode=reset",
+    );
+    expect(mocks.verify).toHaveBeenCalledWith({
+      token_hash: "valid",
+      type: "recovery",
+    });
   });
 
   it("preserves password reset after either verification flow or PKCE recovery metadata", async () => {
@@ -360,5 +396,34 @@ describe("signup confirmation and password matching", () => {
     mocks.searchParams = new URLSearchParams("error=pkce_mismatch");
     const mismatchHtml = renderToStaticMarkup(createElement(AuthForm));
     expect(mismatchHtml).toContain("đúng trình duyệt");
+  });
+
+  it("supports 6-to-8 digit recovery OTP codes and keeps forgot-password copy consistent", () => {
+    expect(parseRecoveryOtpInput(" student@truong.edu.vn ", "123456")).toEqual({
+      email: "student@truong.edu.vn",
+      token: "123456",
+    });
+    expect(parseRecoveryOtpInput("student@truong.edu.vn", "12345678")).toEqual({
+      email: "student@truong.edu.vn",
+      token: "12345678",
+    });
+    expect(parseRecoveryOtpInput("student@truong.edu.vn", " 1234 5678 ")).toEqual({
+      email: "student@truong.edu.vn",
+      token: "12345678",
+    });
+    expect(parseRecoveryOtpInput("student@truong.edu.vn", "12345")).toEqual({
+      error: RECOVERY_OTP_INVALID_MESSAGE,
+    });
+    expect(parseRecoveryOtpInput("student@truong.edu.vn", "123456789")).toEqual({
+      error: RECOVERY_OTP_INVALID_MESSAGE,
+    });
+    expect(parseRecoveryOtpInput("", "12345678")).toEqual({
+      error: RECOVERY_OTP_INVALID_MESSAGE,
+    });
+
+    expect(RECOVERY_OTP_SENT_NOTICE).toContain("6–8 chữ số");
+    expect(RECOVERY_OTP_SENT_NOTICE).not.toContain("6 số");
+    expect(RECOVERY_OTP_PLACEHOLDER).toContain("6–8 chữ số");
+    expect(RECOVERY_OTP_PLACEHOLDER).not.toContain("6 số");
   });
 });

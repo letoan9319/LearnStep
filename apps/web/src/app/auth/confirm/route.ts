@@ -41,18 +41,18 @@ function isSameOriginPost(request: NextRequest): boolean {
     return false;
   }
   const origin = request.headers.get("origin");
-  if (origin !== null && origin !== expectedOrigin) {
-    return false;
+  if (origin !== null) {
+    return origin === expectedOrigin;
   }
   const referer = request.headers.get("referer");
-  if (origin === null && referer !== null) {
+  if (referer !== null) {
     try {
-      if (new URL(referer).origin !== expectedOrigin) return false;
+      return new URL(referer).origin === expectedOrigin;
     } catch {
       return false;
     }
   }
-  return true;
+  return site === "same-origin";
 }
 
 /**
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="referrer" content="no-referrer" />
+  <meta name="referrer" content="strict-origin" />
   <title>${escapeHtml(title)} | LearnStep</title>
   <style>
     :root { color-scheme: light dark; }
@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",
-      "Referrer-Policy": "no-referrer",
+      "Referrer-Policy": "strict-origin",
     },
   });
 }

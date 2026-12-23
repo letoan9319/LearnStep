@@ -2,6 +2,10 @@
 !include style.iuml
 hide circle
 skinparam linetype polyline
+entity "app_private.chat_document_scopes" as app_private_chat_document_scopes {
+  * job_id : uuid <<PK>> <<FK>>
+  * scope : jsonb
+}
 entity "app_private.chat_request_log" as app_private_chat_request_log {
   * job_id : uuid <<PK>>
   * user_id : uuid <<FK>>
@@ -21,6 +25,9 @@ entity "public.document_chunks" as public_document_chunks {
   * id : uuid <<PK>>
 }
 entity "public.documents" as public_documents {
+  * id : uuid <<PK>>
+}
+entity "public.jobs" as public_jobs {
   * id : uuid <<PK>>
 }
 entity "public.message_sources" as public_message_sources {
@@ -59,4 +66,5 @@ public_document_chunks |o..o{ public_message_sources : chunk_id
 public_documents ||..o{ public_message_sources : document_id
 auth_users ||..o{ public_message_sources : user_id
 auth_users ||..o{ app_private_chat_request_log : user_id
+public_jobs ||--o| app_private_chat_document_scopes : job_id
 @enduml

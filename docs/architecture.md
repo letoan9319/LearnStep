@@ -47,6 +47,10 @@ Tất cả các endpoint dưới đây yêu cầu đăng nhập. Body JSON, tố
 | POST `/api/course/lessons/:lessonId/submit`, `/complete` | Chấm bài kiểm tra ở máy chủ hoặc hoàn thành bài chưa có câu hỏi |
 | GET, POST `/api/course/manage` | Người quản lý nội dung đọc toàn bộ bài (gồm nháp) và lưu hoặc công bố bài giảng |
 | `/api/groups`, `/api/notifications` | [API nhóm học và thông báo](community.md#api) |
+| GET `/api/flags` | Trả kết quả feature flags và lý do đánh giá của chính người đăng nhập (không lộ allow/deny list) |
+| GET `/api/admin/flags`, PATCH `/api/admin/flags/:key` | Quản trị viên xem thống kê 24h, bật/tắt, chỉnh rollout/targeting/auto kill-switch hoặc khôi phục cờ |
+| GET `/api/admin/observability?hours=` | Quản trị viên xem sức khỏe worker, hàng đợi PGMQ, API/provider latency và sự kiện gần đây |
+| GET `/api/admin/traces/:traceId` | Quản trị viên tra cứu chuỗi sự kiện xuyên tầng theo W3C `trace_id` |
 
 `key` là UUID idempotency: giữ nguyên khi thử lại cùng yêu cầu, đổi khi nội dung thay đổi. API trả `{error: string}` và mã HTTP 400/401/403/404/409/413/429/503 phù hợp. Các lỗi dịch vụ nội bộ trả thông báo chung.
 
@@ -92,3 +96,31 @@ trước khi gọi API. Lưu `messages.generation_provider` khi hoàn tất; res
 Mất worker hoặc BGE không thuộc phạm vi chat fallback. Xem [cấu hình fallback](chat-fallback.md).
 
 Các nguồn được đặt nhãn S1–S5. Nguồn bịa hoặc không có trích dẫn hợp lệ sẽ chuyển câu trả lời về thông báo thiếu bằng chứng. Việc nhãn tồn tại không chứng minh suy luận đúng; đánh giá thủ công kiểm tra nội dung và sự hỗ trợ của nguồn.
+
+## Feature Flags, Giám sát và Truy vết (Observability)
+
+### Cấu trúc module theo tính năng
+
+- **Web API Gateway:** `apps/web/src/app/api/[[...path]]/route.ts` chỉ đảm nhiệm trích xuất/khởi tạo W3C `traceparent`, xác thực SSR, kiểm tra giới hạn body, định tuyến sang 9 feature modules trong `apps/web/src/features/` (`admin`, `account`, `study-tools`, `course`, `classroom`, `community`, `documents`, `tutor-chat`, `studio`), đo độ trễ, ghi lỗi `5xx` và gắn header `X-Trace-Id` + `traceparent`. Logic dùng chung nằm tại `apps/web/src/features/shared/api-context.ts`.
+- **Web Client:** `apps/web/src/components/feature-flag-provider.tsx` nạp snapshot SSR từ `/study`, làm mới nền qua `GET /api/flags` và cung cấp `useFeatureFlag`, `<FeatureGate>`, `<FeatureUnavailableNotice>`. `apps/web/src/core/workspace-api.ts` chỉ tự động retry 1 lần cho `GET` hoặc mutation có khóa idempotency `key`, đồng thời giữ `traceId` trên `WorkspaceApiError`.
+- **Python Worker:** Tách `services/worker/src/study_worker/observability/` (`tracing.py`, `flags.py`, `telemetry.py`) và `services/worker/src/study_worker/runtime/` (`lanes.py`, `flusher.py`), vẫn giữ nguyên các export tương thích trong `main.py`.
+
+### Control Plane Feature Flags
+
+- Toàn bộ bảng điều khiển nằm trong `app_private.feature_flags` (bật RLS, thu hồi toàn bộ quyền truy cập trực tiếp từ `public`, `anon`, `authenticated`), khởi tạo sẵn 13 cờ thuộc 3 nhóm: `ops_kill_switch` (`ops.direct_deploy_chat`, `ops.chat_web_search`, `ops.question_image_ocr`, `ops.studio_video`, `ops.r2_uploads`, `ops.course_ai_exam`), `release` (`feature.study_studio`, `feature.document_annotations`, `feature.course_diagnostic`, `feature.learning_insights`, `feature.study_groups`, `feature.direct_messages`), và `permission` (`feature.course_sections`).
+- **Thứ tự ưu tiên đánh giá:** `ENV_OVERRIDE` (`FEATURE_FLAGS_OVERRIDE` hoặc `FEATURE_FLAG_<KEY>`) -> `FALLBACK_DEFAULT` -> `AUTO_KILL_SWITCH` -> `DISABLED` -> `DENY_LIST` -> `ALLOW_LIST` -> `ROLE_MISMATCH` -> rollout `%`.
+- **Băm xác định liên ngôn ngữ:** `app_private.flag_rollout_bucket` (PostgreSQL `pg_catalog.sha256`), `computeRolloutBucket` (TypeScript) và `compute_rollout_bucket` (Python) cùng lấy 4 byte đầu big-endian SHA-256 của `<flag_key>:<user_id>` rồi chia lấy dư `100`, bảo đảm cùng một người dùng luôn rơi vào cùng nhánh rollout trên cả 3 tầng.
+- **Bộ đệm & an toàn:** Cả Web (`singleflight` + `stale-while-revalidate`) và Worker giữ cache L1 TTL `15s` và fail-open về mặc định khi DB không khả dụng. Khi `ops.direct_deploy_chat` bị tắt, chat văn bản/cấu trúc tự chuyển về hàng đợi PGMQ thay vì lỗi cứng.
+
+### Telemetry Rollup, Auto Kill-Switch và Truy vết xuyên tầng
+
+- **Lưu trữ & tự dọn TTL:** `app_private.telemetry_rollups` (gom lô theo phút, lưu `total_count`, `error_count`, `client_error_count`, `duration_sum_ms`, `duration_max_ms`, `duration_p95_ms`) và `app_private.telemetry_events` chỉ ghi qua RPC `service_role` `app_ingest_telemetry_batch()`. Chu kỳ bảo trì của worker tự dọn `telemetry_events` quá 7 ngày và `telemetry_rollups` quá 14 ngày.
+- **Auto Kill-Switch chống thao túng:** Chỉ tính lỗi tầng máy chủ/provider (`error_count`); lỗi `4xx` (`client_error_count`) được loại khỏi cả tử số lẫn mẫu số (`greatest(0, total_count - client_error_count)`). Cờ chỉ tự ngắt khi đạt `auto_kill_min_samples` và vượt `auto_kill_threshold` trong cửa sổ trượt `auto_kill_window_minutes`, đồng thời ghi `trip_feature_flag` vào `app_private.admin_audit_log` và sự kiện `critical`.
+- **W3C Trace Context:** Next.js API sinh/kế thừa `traceparent`, trả `X-Trace-Id` cho trình duyệt và gọi `app_attach_job_trace()` gắn `traceparent` vào `public.jobs.payload`. Worker gọi `extract_job_trace()` để kế thừa `trace_id` + `parent_span_id` trong log JSON và sự kiện lỗi. Quản trị viên tra cứu toàn tuyến tại `/admin` qua `GET /api/admin/traces/:traceId`.
+- **Xuất dữ liệu chuẩn ngoài (tùy chọn, không cài thêm SDK):** Cả Web và Worker gửi bất đồng bộ **OTLP/HTTP JSON** (`/v1/logs`, `/v1/traces` theo OpenTelemetry Feature Flag Semantic Conventions: `feature_flag.key`, `feature_flag.variant`, `feature_flag.provider.name`); Web hỗ trợ thêm `SENTRY_DSN` (chỉ gửi `error`/`critical`) và `POSTHOG_API_KEY` khi được cấu hình.
+
+### Quy ước thống nhất `.env` gốc
+
+- Một tệp `.env` duy nhất ở gốc repository (mẫu tại `.env.example`) có thể dùng chung cho Web, Worker, Video Pipeline, Feature Flag override và Observability.
+- `scripts/start-learnstep.ps1` mặc định đọc `.env` gốc cho `-Mode Local` (tự ghi đè endpoint DB/Qdrant về Docker local và đặt `PYTHON_DOTENV_DISABLED=1`) và ưu tiên `.env` gốc cho `-Mode Production` nếu có đủ cấu hình cloud (giữ fallback `services/worker/.env`).
+- `apps/web/next.config.ts` nạp fallback `.env` gốc khi chạy local (bỏ qua trên Vercel hoặc khi `LEARNSTEP_SKIP_ROOT_ENV=1`) và không ghi đè biến đã đặt trong `apps/web/.env.local` hay môi trường shell. Lưu ý: nếu `.env` gốc chứa thông tin Production Cloud, luôn khởi động môi trường local bằng `.\scripts\start-learnstep.ps1 -Mode Local` để tránh kết nối nhầm vào Production.

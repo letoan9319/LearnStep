@@ -8,6 +8,8 @@ import { ThemeToggle } from "@/components/theme-provider";
 import { uuid } from "@/core/validation";
 import { shouldShowWelcomeGuide } from "@/core/study-guide";
 import { extractRoleNames, resolveUserPermissions } from "@/core/roles";
+import { featureFlags } from "@/core/feature-flags/server";
+import { FeatureFlagProvider } from "@/components/feature-flag-provider";
 import type { AvatarId } from "@/core/pixel-packs";
 
 export const viewport: Viewport = { interactiveWidget: "resizes-content" };
@@ -51,19 +53,23 @@ export default async function StudyPage({ searchParams }: {
     ? (await db.from("profiles").select("username").eq("id", user.id).maybeSingle()).data
     : profileResult.data;
   if (!profile?.username) redirect("/onboarding");
-  const permissions = resolveUserPermissions(
-    rolesResult.error ? [] : extractRoleNames(rolesResult.data),
-  );
+  const roleNames = rolesResult.error ? [] : extractRoleNames(rolesResult.data);
+  const permissions = resolveUserPermissions(roleNames);
+  const initialFlags = await featureFlags.evaluateAll({ userId: user.id, roles: roleNames });
   const query = await searchParams;
   const conversation = uuid.safeParse(query.conversation);
   const docParam = uuid.safeParse(query.doc);
   const promptParam = typeof query.prompt === "string" ? query.prompt.trim().slice(0, 600) : "";
   const library = query.library === "personal" ? "documents" : query.library === "knowledge" ? "knowledge" : null;
-  return <StudyWorkspace userId={user.id} username={profile.username} permissions={permissions}
-    initialAvatar={(profileResult.data?.avatar_id ?? null) as AvatarId | null}
-    initialWelcome={shouldShowWelcomeGuide(query.welcome, conversation.success, Boolean(library))}
-    initialConversationId={conversation.success ? conversation.data : null}
-    initialLibrary={library}
-    initialDocId={docParam.success ? docParam.data : null}
-    initialPrompt={promptParam || null} />;
+  return (
+    <FeatureFlagProvider initialFlags={initialFlags}>
+      <StudyWorkspace userId={user.id} username={profile.username} permissions={permissions}
+        initialAvatar={(profileResult.data?.avatar_id ?? null) as AvatarId | null}
+        initialWelcome={shouldShowWelcomeGuide(query.welcome, conversation.success, Boolean(library))}
+        initialConversationId={conversation.success ? conversation.data : null}
+        initialLibrary={library}
+        initialDocId={docParam.success ? docParam.data : null}
+        initialPrompt={promptParam || null} />
+    </FeatureFlagProvider>
+  );
 }

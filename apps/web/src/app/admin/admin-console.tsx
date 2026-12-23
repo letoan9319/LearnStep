@@ -5,7 +5,16 @@ import { useActionState, useState } from "react";
 import { resolveUserPermissions, roleLabels } from "@/core/roles";
 import { subjects } from "@/core/validation";
 import { deleteGroupAction, setUserRoleAction } from "./actions";
-import type { AdminAuditEntry, AdminGroupRow, AdminOverview, AdminUserRow } from "./types";
+import { FeatureFlagsPanel } from "./feature-flags-panel";
+import { ObservabilityPanel } from "./observability-panel";
+import type {
+  AdminAuditEntry,
+  AdminGroupRow,
+  AdminOverview,
+  AdminUserRow,
+  FeatureFlagAdminItem,
+  ObservabilityOverview,
+} from "./types";
 import styles from "./admin.module.css";
 
 const dateTimeFormat = new Intl.DateTimeFormat("vi-VN", {
@@ -37,6 +46,9 @@ function formatAuditAction(action: string): string {
   if (action === "delete_group") return "Xóa nhóm học";
   if (action === "update_document") return "Chỉnh sửa tài liệu";
   if (action === "delete_document") return "Xóa tài liệu";
+  if (action === "update_feature_flag") return "Cập nhật feature flag";
+  if (action === "trip_feature_flag") return "Tự động ngắt feature flag";
+  if (action === "reset_feature_flag") return "Khôi phục feature flag";
   return action;
 }
 
@@ -70,6 +82,9 @@ function formatAuditDetail(entry: AdminAuditEntry): string {
   if (documentName) parts.push(`Tài liệu: ${documentName}`);
   if (subjectKey) {
     parts.push(`Môn học: ${subjects[subjectKey as keyof typeof subjects] ?? subjectKey}`);
+  }
+  if (typeof detail.flag_key === "string") {
+    parts.push(`Flag: ${detail.flag_key}`);
   }
   if (parts.length === 0 && entry.target_id) {
     parts.push(`Mã đối tượng: ${shortId(entry.target_id)}`);
@@ -137,12 +152,16 @@ export function AdminConsole({
   overview,
   users,
   groups,
+  featureFlags = [],
+  observability = null,
 }: {
   currentUserId: string;
   search: string;
   overview: AdminOverview;
   users: AdminUserRow[];
   groups: AdminGroupRow[];
+  featureFlags?: FeatureFlagAdminItem[];
+  observability?: ObservabilityOverview | null;
 }) {
   const [roleFeedback, roleAction, rolePending] = useActionState(setUserRoleAction, null);
   const [groupFeedback, groupAction, groupPending] = useActionState(deleteGroupAction, null);
@@ -157,6 +176,12 @@ export function AdminConsole({
     { label: "Tài liệu kho chung", value: overview.counts.published_documents },
     { label: "Nhóm học", value: overview.counts.study_groups },
     { label: "Tác vụ đang chạy", value: overview.counts.active_jobs },
+    ...(overview.feature_flags
+      ? [
+          { label: "Feature flags đang bật", value: overview.feature_flags.enabled },
+          { label: "Flag đang bị ngắt", value: overview.feature_flags.tripped },
+        ]
+      : []),
   ];
 
   return (
@@ -233,6 +258,9 @@ export function AdminConsole({
           </section>
         );
       })()}
+
+      <FeatureFlagsPanel initialFlags={featureFlags} />
+      <ObservabilityPanel initialData={observability} />
 
       <section className={styles.section} aria-labelledby="admin-roles-heading">
         <div className={styles.sectionHeading}>

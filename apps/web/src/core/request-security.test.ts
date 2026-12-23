@@ -78,5 +78,10 @@ describe("application security headers", () => {
     expect(values["Content-Security-Policy"]).toContain("form-action 'self'");
     expect(values["X-Content-Type-Options"]).toBe("nosniff");
     expect(nextConfig.experimental?.proxyClientMaxBodySize).toBe("16kb");
+    const confirmRule = rules.find((rule) => rule.source === "/auth/confirm");
+    expect(confirmRule?.headers).toContainEqual({
+      key: "Referrer-Policy",
+      value: "strict-origin",
+    });
   });
 });

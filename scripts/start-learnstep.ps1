@@ -14,9 +14,6 @@ $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 if (-not $Checkout) { $Checkout = $root }
 $checkoutRoot = (Resolve-Path -LiteralPath $Checkout).Path
 $workerDir = (Resolve-Path -LiteralPath (Join-Path $checkoutRoot 'services/worker')).Path
-if (-not $EnvFile) {
-    $EnvFile = Join-Path $root $(if ($Mode -eq 'Local') { '.env' } else { 'services/worker/.env' })
-}
 $logs = Join-Path $checkoutRoot ('tmp/start-learnstep/' + $Mode.ToLowerInvariant())
 New-Item -Path $logs -ItemType Directory -Force | Out-Null
 $node = (Get-Command node.exe).Source
@@ -105,6 +102,28 @@ with connect(Settings.load()) as conn:
     } finally { Pop-Location }
 }
 
+if (-not $EnvFile) {
+    $rootEnv = Join-Path $root '.env'
+    $workerEnv = Join-Path $root 'services/worker/.env'
+    if ($Mode -eq 'Local') {
+        $EnvFile = $rootEnv
+    } else {
+        $rootConfig = Read-EnvFile $rootEnv
+        $rootHasCloud = $rootConfig.SUPABASE_URL -and $rootConfig.DATABASE_URL -and $rootConfig.QDRANT_URL
+        if ($rootHasCloud) {
+            try {
+                $rootHasCloud = -not (([uri]$rootConfig.SUPABASE_URL).IsLoopback -or ([uri]$rootConfig.DATABASE_URL).IsLoopback -or ([uri]$rootConfig.QDRANT_URL).IsLoopback)
+            } catch {
+                $rootHasCloud = $false
+            }
+        }
+        if ($rootHasCloud -or -not (Test-Path -LiteralPath $workerEnv -PathType Leaf)) {
+            $EnvFile = $rootEnv
+        } else {
+            $EnvFile = $workerEnv
+        }
+    }
+}
 $config = Read-EnvFile $EnvFile
 if ($Mode -ne 'Local' -and $RestartLocalDatabase) { throw '-RestartLocalDatabase only applies to Local mode.' }
 if ($Mode -eq 'Local') {
@@ -201,7 +220,8 @@ if ($Mode -eq 'Local') {
     foreach ($name in @('DEPLOY_API_KEY', 'DEPLOY_CHAT_MODEL', 'DEPLOY_CHAT_URL', 'DEPLOY_CB_FAILURE_THRESHOLD', 'DEPLOY_CB_COOLDOWN_SECONDS',
         'TOKENIZER_MODEL', 'TOKENIZER_PATH', 'RETRIEVAL_MIN_SCORE', 'SEARXNG_URL', 'OLLAMA_THINKING_MODEL', 'PDF_PARSER', 'OCR_MODEL',
         'PADDLE_OCR_DEVICE', 'TESSERACT_EXECUTABLE', 'TESSDATA_PREFIX', 'OCR_LLAMA_SERVER',
-        'OCR_GGUF_MODEL', 'OCR_GGUF_MMPROJ', 'MINERU_PYTHON', 'MINERU_MODEL_PATH', 'MINERU_BATCH_SIZE')) {
+        'OCR_GGUF_MODEL', 'OCR_GGUF_MMPROJ', 'MINERU_PYTHON', 'MINERU_MODEL_PATH', 'MINERU_BATCH_SIZE',
+        'FEATURE_FLAGS_OVERRIDE', 'OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_HEADERS', 'OTEL_SERVICE_NAME')) {
         if ($config.ContainsKey($name)) { $local[$name] = $config[$name] }
     }
     $config = $local

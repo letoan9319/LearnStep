@@ -333,6 +333,176 @@
   color: var(--muted);
 }
 
+.badge[data-tone="ok"] {
+  border-color: var(--green-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.badge[data-tone="warn"] {
+  border-color: var(--info-line);
+  background: var(--info-soft);
+  color: var(--info-ink);
+}
+
+.badge[data-tone="danger"] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.select {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.panelFeedback {
+  margin: 0;
+  padding: var(--space-3) clamp(14px, 3vw, 24px);
+  border-top: 1px solid var(--line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.panelFeedback[data-error="true"] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.subSection {
+  border-top: 1px solid var(--line);
+}
+
+.subHeading {
+  margin: 0;
+  padding: var(--space-3) clamp(14px, 3vw, 24px);
+  font-size: 0.98rem;
+  color: var(--text);
+  background: var(--surface-alt);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 10px clamp(12px, 2vw, 20px);
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table th {
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface-alt);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.fieldBlock {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.fieldLabel {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.checkGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.checkItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+}
+
+.flagFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-2);
+}
+
+.disclosureForm input[type="number"] {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tripReason {
+  margin: var(--space-2) 0 0;
+  color: var(--danger-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.traceBox {
+  padding: var(--space-3) clamp(14px, 3vw, 24px);
+  border-top: 1px solid var(--line);
+  background: var(--surface-alt);
+}
+
+.traceList {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.traceItem {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.traceLinkButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-edge);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 @media (max-width: 640px) {
   .row {
     flex-direction: column;

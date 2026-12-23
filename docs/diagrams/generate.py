@@ -8,7 +8,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent.parent
-COL_TYPES = r'(?:real\[\]|real|uuid|text|bigint|integer|smallint|boolean|timestamptz|date|jsonb|bytea)'
+COL_TYPES = r'(?:real\[\]|real|uuid|text|bigint|integer|int|smallint|boolean|timestamptz|date|jsonb|bytea)'
 
 
 def _entity_alias(name: str) -> str:
@@ -83,12 +83,15 @@ def build_erds():
             'public.document_figures',
             'public.knowledge_documents',
             'app_private.knowledge_document_audit',
+            'app_private.document_originals',
+            'app_private.document_parts',
         ],
         '04a-conversation-erd': [
             'public.conversations',
             'public.messages',
             'public.message_sources',
             'app_private.chat_request_log',
+            'app_private.chat_document_scopes',
         ],
         '04b-community-erd': [
             'public.study_groups',

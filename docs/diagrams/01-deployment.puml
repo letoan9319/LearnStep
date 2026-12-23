@@ -15,7 +15,7 @@ node "Supabase project" as supa {
  node "PostgREST + RPC" as rest
  node "Storage (Legacy/Fallback)" as storage
  node "PostgreSQL server" as pg {
-  database "21 public + 6 app_private\n+ auth / storage metadata" as db
+  database "21 public + 9 app_private\n+ auth / storage metadata" as db
   artifact "PGMQ study_jobs" as queue
  }
 }

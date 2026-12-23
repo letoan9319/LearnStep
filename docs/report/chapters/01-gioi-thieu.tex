@@ -33,7 +33,7 @@ Quá trình thực hiện đề tài tập trung trả lời ba câu hỏi nghi�
 
 \subsection{Phạm vi và tiến trình thực hiện}
 
-Nghiên cứu và phát triển được thực hiện liên tục từ tháng 10/2026 đến tháng 12/2026 qua \textbf{95 commit} và \textbf{33 tệp migration} cơ sở dữ liệu phục vụ cho cả lõi suy luận SLM và hệ thống demo mở rộng. Bảng~\ref{tab:project-timeline} tóm tắt các cột mốc phát triển chính.
+Nghiên cứu và phát triển được thực hiện liên tục từ tháng 10/2026 đến tháng 12/2026 qua \textbf{100 commit} và \textbf{35 tệp migration} cơ sở dữ liệu phục vụ cho cả lõi suy luận SLM và hệ thống demo mở rộng. Bảng~\ref{tab:project-timeline} tóm tắt các cột mốc phát triển chính.
 
 \begin{table}[H]
 \centering
@@ -49,7 +49,7 @@ Nghiên cứu và phát triển được thực hiện liên tục từ tháng 1
 \addlinespace
 19/11--28/11/2026 & Tối ưu suy luận 6~GB VRAM, Vision OCR và bộ nhớ hội thoại & Hỗ trợ ảnh đề bài định dạng gốc (Vision OCR 0-swap), bộ nhớ hội thoại 24 lượt, luồng stream \texttt{<think>}, tối ưu hóa P0/P1 cho SLM, lưu trữ Cloudflare R2 chốt chặn 90\% và lộ trình học 8 chương. \\
 \addlinespace
-29/11--12/12/2026 & Chưng cất DeepSeek, QLoRA SFT v2 và hoàn thiện demo & Thực hiện chưng cất hai giai đoạn từ \texttt{DeepSeek-V4.1-Flash} (4.588 GĐ1; 1.557 $\rightarrow$ 1.100 mẫu GĐ2), huấn luyện QLoRA \texttt{qwen3.5:4b-learnstep} GGUF, chạy benchmark 30 ca / smoke tests / held-out và hoàn thiện trích hình PDF, thẻ Leitner trên demo. \\
+29/11--16/12/2026 & Chưng cất DeepSeek, QLoRA SFT v2 và hoàn thiện demo & Thực hiện chưng cất hai giai đoạn từ \texttt{DeepSeek-V4.1-Flash} (4.588 GĐ1; 1.557 $\rightarrow$ 1.100 mẫu GĐ2), huấn luyện QLoRA \texttt{qwen3.5:4b-learnstep} GGUF, chạy benchmark 30 ca / smoke tests / held-out, hoàn thiện trích hình PDF, bảng lật thẻ Leitner, phục vụ bản gốc nguyên cuốn và siết chặt bảo mật R2/heartbeat. \\
 \bottomrule
 \end{tabularx}
 \end{table}

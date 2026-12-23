@@ -1,4 +1,8 @@
+import type { FeatureFlagAdminItem } from "@/core/feature-flags";
+import type { ObservabilityOverview, TraceEventRow } from "@/core/observability";
 import type { AppRole } from "@/core/roles";
+
+export type { FeatureFlagAdminItem, ObservabilityOverview, TraceEventRow };
 
 export type AdminCounts = {
   users: number;
@@ -17,7 +21,10 @@ export type AdminAuditAction =
   | "revoke_role"
   | "delete_group"
   | "update_document"
-  | "delete_document";
+  | "delete_document"
+  | "update_feature_flag"
+  | "trip_feature_flag"
+  | "reset_feature_flag";
 
 export type AdminAuditEntry = {
   id: string;
@@ -47,6 +54,11 @@ export type AdminStorageQuota = {
 export type AdminOverview = {
   counts: AdminCounts;
   storage_quota?: AdminStorageQuota;
+  feature_flags?: {
+    total: number;
+    enabled: number;
+    tripped: number;
+  };
   recent_audit: AdminAuditEntry[];
 };
 

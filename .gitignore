@@ -282,3 +282,6 @@ models/**/*.onnx
 models/finetuned/adapter/
 models/finetuned/Modelfile
 models/finetuned/tokenizer.json
+
+# Local-only product intro video (not pushed to GitHub)
+/video-intro/

@@ -52,40 +52,11 @@ import { useStudyPreferences } from "./use-study-preferences";
 import { shouldSendQuestion } from "@/core/study-preferences";
 import { shouldShowPendingUserTurn } from "@/core/chat-formatting";
 import { StudyStudio } from "./study-studio";
+import { FeatureUnavailableNotice, useFeatureFlag } from "./feature-flag-provider";
+import { FEATURE_FLAG_META } from "@/core/feature-flags";
+import { WorkspaceApiError, workspaceApi as api } from "@/core/workspace-api";
 import styles from "./study-workspace.module.css";
 import "@fontsource-variable/google-sans-flex";
-
-class WorkspaceApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    readonly payload?: unknown,
-  ) {
-    super(message);
-  }
-}
-
-async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
-  const options = {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: data ? JSON.stringify(data) : undefined,
-  };
-  let response: Response;
-  try {
-    response = await fetch(`/api/${url}`, options);
-  } catch {
-    response = await fetch(`/api/${url}`, options);
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok)
-    throw new WorkspaceApiError(
-      response.status,
-      result.error || "Không thể kết nối. Vui lòng thử lại.",
-      result,
-    );
-  return result;
-}
 async function fileToDirectImage(file: File): Promise<{
   base64: string;
   mime: "image/png" | "image/jpeg" | "image/webp";
@@ -229,6 +200,12 @@ export function StudyWorkspace({
   initialPrompt?: string | null;
 }) {
   useSessionKeeper();
+  const studioEnabled = useFeatureFlag("feature.study_studio");
+  const groupsEnabled = useFeatureFlag("feature.study_groups");
+  const directEnabled = useFeatureFlag("feature.direct_messages");
+  const sectionsEnabled = useFeatureFlag("feature.course_sections");
+  const ocrEnabled = useFeatureFlag("ops.question_image_ocr");
+  const communityAvailable = groupsEnabled || directEnabled || sectionsEnabled;
   const [guide, setGuide] = useState<StudyGuideMode | null>(initialWelcome ? "welcome" : null);
   const guideReturnFocus = useRef<HTMLElement | null>(null);
   const [avatar, setAvatar] = useState(initialAvatar);
@@ -309,7 +286,9 @@ export function StudyWorkspace({
   const [renamingConversation, setRenamingConversation] = useState<{ id: string; value: string } | null>(null);
   const renameCancelled = useRef(false);
   const [updatingConversationId, setUpdatingConversationId] = useState<string | null>(null);
-  const [rightPanel, setRightPanel] = useState<"studio" | "sources" | null>("studio");
+  const [rightPanel, setRightPanel] = useState<"studio" | "sources" | null>(
+    () => (studioEnabled ? "studio" : null),
+  );
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT_WIDTH);
   const [rightWidth, setRightWidth] = useState(DEFAULT_RIGHT_WIDTH);
@@ -1392,22 +1371,26 @@ export function StudyWorkspace({
         {view === "settings" && <StudySettings preferences={preferences} onChange={updatePreferences} storageAvailable={storageAvailable}
           username={username} avatar={avatar} permissions={permissions} onAvatarChange={setAvatar} />}
         {view === "groups" && (
-          <StudyGroups
-            userId={userId}
-            username={username}
-            permissions={permissions}
-            sections={sections}
-            sectionDocuments={sectionDocuments}
-            personalDocuments={documents}
-            selectedDocuments={selected}
-            online={worker.localWorkerOnline ?? worker.online}
-            onChooseDocument={choose}
-            onSectionsChanged={() => void refresh()}
-            initialGroupId={groupToOpen}
-            onSelectGroup={setGroupToOpen}
-            initialDirectThreadId={directThreadToOpen}
-            onSelectDirectThread={setDirectThreadToOpen}
-          />
+          communityAvailable ? (
+            <StudyGroups
+              userId={userId}
+              username={username}
+              permissions={permissions}
+              sections={sections}
+              sectionDocuments={sectionDocuments}
+              personalDocuments={documents}
+              selectedDocuments={selected}
+              online={worker.localWorkerOnline ?? worker.online}
+              onChooseDocument={choose}
+              onSectionsChanged={() => void refresh()}
+              initialGroupId={groupToOpen}
+              onSelectGroup={setGroupToOpen}
+              initialDirectThreadId={directThreadToOpen}
+              onSelectDirectThread={setDirectThreadToOpen}
+            />
+          ) : (
+            <FeatureUnavailableNotice flag="feature.study_groups" />
+          )
         )}
         {plansOpened && <div className="learning-plans-panel" hidden={view !== "plans"}>
           <LearningPlans documents={Array.from(new Map([
@@ -1473,8 +1456,10 @@ export function StudyWorkspace({
             <nav className={styles.libraryNav} aria-label="Các khu vực kho tài liệu">
               <button aria-pressed={libraryView === "knowledge"} aria-controls="library-knowledge"
                 onClick={() => setLibraryView("knowledge")}>Tài liệu chung</button>
-              <button aria-pressed={libraryView === "course"} aria-controls="library-course"
-                onClick={() => setLibraryView("course")}>Tài liệu học phần</button>
+              {sectionsEnabled && (
+                <button aria-pressed={libraryView === "course"} aria-controls="library-course"
+                  onClick={() => setLibraryView("course")}>Tài liệu học phần</button>
+              )}
               <button aria-pressed={libraryView === "documents"} aria-controls="library-documents"
                 onClick={() => setLibraryView("documents")}>Tài liệu của tôi</button>
             </nav>
@@ -1492,25 +1477,29 @@ export function StudyWorkspace({
                 }} />
             </section>
             <section id="library-course" className={styles.librarySection} hidden={libraryView !== "course"} aria-label="Tài liệu học phần">
-              <CourseSectionMaterials
-                sections={sections}
-                documents={sectionDocuments}
-                personalDocuments={documents}
-                selected={selected}
-                loading={loading}
-                error={sectionError}
-                online={worker.localWorkerOnline ?? worker.online}
-                onChoose={choose}
-                onRefresh={() => refresh()}
-                onQuotaChanged={() => void refreshQuota()}
-                onAskMindMap={(docId, prompt, docSubject) => {
-                  openConversation(null);
-                  setSelected([docId]);
-                  setChatSubject(docId ? "" : docSubject);
-                  setQuestion(prompt.slice(0, 1900));
-                  requestAnimationFrame(() => questionInput.current?.focus());
-                }}
-              />
+              {sectionsEnabled ? (
+                <CourseSectionMaterials
+                  sections={sections}
+                  documents={sectionDocuments}
+                  personalDocuments={documents}
+                  selected={selected}
+                  loading={loading}
+                  error={sectionError}
+                  online={worker.localWorkerOnline ?? worker.online}
+                  onChoose={choose}
+                  onRefresh={() => refresh()}
+                  onQuotaChanged={() => void refreshQuota()}
+                  onAskMindMap={(docId, prompt, docSubject) => {
+                    openConversation(null);
+                    setSelected([docId]);
+                    setChatSubject(docId ? "" : docSubject);
+                    setQuestion(prompt.slice(0, 1900));
+                    requestAnimationFrame(() => questionInput.current?.focus());
+                  }}
+                />
+              ) : (
+                <FeatureUnavailableNotice flag="feature.course_sections" />
+              )}
             </section>
             <section id="library-documents" className={styles.librarySection} hidden={libraryView !== "documents"} aria-label="Tài liệu">
               <DocumentRepository documents={documents} selected={selected} loading={loading} error={dataError}
@@ -1541,31 +1530,33 @@ export function StudyWorkspace({
                   onClick={() => openConversation(null, !temporary)}>
                   <PixelNavigationIcon name="temporary" className={styles.chatActionIcon} /> Chat tạm thời
                 </button>}
-                <button
-                  id="toggle-studio"
-                  className={styles.quietButton}
-                  type="button"
-                  aria-controls="panel-studio"
-                  aria-expanded={studioOpen}
-                  onClick={() => {
-                    const compactViewport = typeof window !== "undefined"
-                      && typeof window.matchMedia === "function"
-                      && window.matchMedia("(max-width: 1100px)").matches;
-                    if (studioOpen && (!compactViewport || tab === "studio")) {
-                      setRightPanel(null);
-                      setTab("chat");
-                    } else {
-                      setRightPanel("studio");
-                      setTab("studio");
-                    }
-                  }}
-                >
-                  <svg className={styles.chatActionIcon} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="4" width="18" height="16" rx="3" />
-                    <path d="M15 4v16" />
-                  </svg>
-                  Studio
-                </button>
+                {studioEnabled && (
+                  <button
+                    id="toggle-studio"
+                    className={styles.quietButton}
+                    type="button"
+                    aria-controls="panel-studio"
+                    aria-expanded={studioOpen}
+                    onClick={() => {
+                      const compactViewport = typeof window !== "undefined"
+                        && typeof window.matchMedia === "function"
+                        && window.matchMedia("(max-width: 1100px)").matches;
+                      if (studioOpen && (!compactViewport || tab === "studio")) {
+                        setRightPanel(null);
+                        setTab("chat");
+                      } else {
+                        setRightPanel("studio");
+                        setTab("studio");
+                      }
+                    }}
+                  >
+                    <svg className={styles.chatActionIcon} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <path d="M15 4v16" />
+                    </svg>
+                    Studio
+                  </button>
+                )}
                 <button id="show-sources" className={styles.quietButton} type="button"
                   aria-controls="panel-sources" aria-expanded={sourcesOpen}
                   onClick={() => {
@@ -2062,6 +2053,10 @@ export function StudyWorkspace({
                     if (!file) return;
                     event.preventDefault();
                     if (sending.current) return;
+                    if (!ocrEnabled) {
+                      setNotice(FEATURE_FLAG_META["ops.question_image_ocr"].disabledMessage);
+                      return;
+                    }
                     if (temporary && !worker.directDeployAvailable) {
                       setNotice("Không thể đính kèm ảnh trong chế độ chat tạm thời lúc này.");
                       return;
@@ -2170,29 +2165,33 @@ export function StudyWorkspace({
                   onStepWidth={(delta) => setRightWidth((w) => clampSidebarWidth(w + delta, MIN_RIGHT_WIDTH, MAX_RIGHT_WIDTH))}
                   onResetWidth={setRightWidth}
                 />
-                <StudyStudio
-                  conversationId={conversationId}
-                  temporary={temporary}
-                  selectedDocuments={selected}
-                  chatSubject={chatSubject}
-                  defaultTopic={studioDefaultTopic}
-                  workerOnline={worker.online}
-                  localWorkerOnline={worker.localWorkerOnline ?? worker.online}
-                  quotaBlocked={quotaBlocked}
-                  onQuotaChanged={() => void refreshQuota()}
-                  onAskNode={(prompt, nodeSubject) => {
-                    setView("study");
-                    setTab("chat");
-                    setSelected([]);
-                    setChatSubject(nodeSubject);
-                    setQuestion(prompt.slice(0, 1900));
-                    requestAnimationFrame(() => questionInput.current?.focus());
-                  }}
-                  onCollapse={() => {
-                    setRightPanel(null);
-                    setTab("chat");
-                  }}
-                />
+                {studioEnabled ? (
+                  <StudyStudio
+                    conversationId={conversationId}
+                    temporary={temporary}
+                    selectedDocuments={selected}
+                    chatSubject={chatSubject}
+                    defaultTopic={studioDefaultTopic}
+                    workerOnline={worker.online}
+                    localWorkerOnline={worker.localWorkerOnline ?? worker.online}
+                    quotaBlocked={quotaBlocked}
+                    onQuotaChanged={() => void refreshQuota()}
+                    onAskNode={(prompt, nodeSubject) => {
+                      setView("study");
+                      setTab("chat");
+                      setSelected([]);
+                      setChatSubject(nodeSubject);
+                      setQuestion(prompt.slice(0, 1900));
+                      requestAnimationFrame(() => questionInput.current?.focus());
+                    }}
+                    onCollapse={() => {
+                      setRightPanel(null);
+                      setTab("chat");
+                    }}
+                  />
+                ) : (
+                  <FeatureUnavailableNotice flag="feature.study_studio" />
+                )}
               </>
             )}
           </aside>
@@ -2290,14 +2289,18 @@ export function StudyWorkspace({
               badge: "Mục",
               onSelect: () => showLibrary("documents"),
             },
-            {
-              id: "act-groups",
-              group: "Thao tác nhanh",
-              label: "Nhóm học & lớp học phần",
-              subtitle: "Thảo luận nhóm và nhắn tin riêng",
-              badge: "Mục",
-              onSelect: () => setView("groups"),
-            },
+            ...(communityAvailable
+              ? [
+                  {
+                    id: "act-groups",
+                    group: "Thao tác nhanh",
+                    label: "Nhóm học & lớp học phần",
+                    subtitle: "Thảo luận nhóm và nhắn tin riêng",
+                    badge: "Mục",
+                    onSelect: () => setView("groups"),
+                  },
+                ]
+              : []),
             {
               id: "act-settings",
               group: "Thao tác nhanh",
@@ -2326,17 +2329,19 @@ export function StudyWorkspace({
                 setTab("chat");
               },
             })),
-            ...sections.slice(0, 8).map((sec) => ({
-              id: `sec-${sec.id}`,
-              group: "Lớp học phần",
-              label: `${sec.code} · ${sec.title}`,
-              subtitle: sec.semester || "Lớp học phần",
-              badge: "Lớp",
-              onSelect: () => {
-                setView("groups");
-                if (sec.group_id) setGroupToOpen(sec.group_id);
-              },
-            })),
+            ...(sectionsEnabled
+              ? sections.slice(0, 8).map((sec) => ({
+                  id: `sec-${sec.id}`,
+                  group: "Lớp học phần",
+                  label: `${sec.code} · ${sec.title}`,
+                  subtitle: sec.semester || "Lớp học phần",
+                  badge: "Lớp",
+                  onSelect: () => {
+                    setView("groups");
+                    if (sec.group_id) setGroupToOpen(sec.group_id);
+                  },
+                }))
+              : []),
             ...(Object.keys(course) as Subject[]).flatMap((subj) =>
               course[subj].flatMap((chapter) =>
                 chapter.lessons.map((lesson) => ({

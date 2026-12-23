@@ -3,6 +3,19 @@
 left to right direction
 hide circle
 skinparam linetype polyline
+entity "app_private.document_originals" as app_private_document_originals {
+  * id : uuid <<PK>> <<FK>>
+  * name : text
+  * storage_path : text <<UK>>
+  * size_bytes : bigint
+  * page_count : int
+  * file_type : text
+}
+entity "app_private.document_parts" as app_private_document_parts {
+  * document_id : uuid <<PK>> <<FK>>
+  * original_id : uuid <<FK>>
+  * page_offset : int
+}
 entity "app_private.knowledge_document_audit" as app_private_knowledge_document_audit {
   * id : bigint <<PK>>
   * actor_id : uuid
@@ -72,4 +85,7 @@ auth_users ||..o{ public_document_chunks : user_id
 public_documents ||..o{ public_document_figures : document_id
 auth_users ||..o{ public_document_figures : user_id
 public_documents ||--o| public_knowledge_documents : document_id
+public_documents ||--o| app_private_document_originals : id
+public_documents ||--o| app_private_document_parts : document_id
+app_private_document_originals ||..o{ app_private_document_parts : original_id
 @enduml

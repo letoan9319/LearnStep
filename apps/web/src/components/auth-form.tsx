@@ -7,6 +7,9 @@ import { browserClient, isConfigured } from "@/core/supabase-browser";
 import { authErrorMessage, authUrlErrorMessage } from "@/core/auth-errors";
 import {
   authErrorRedirectCode,
+  parseRecoveryOtpInput,
+  RECOVERY_OTP_PLACEHOLDER,
+  RECOVERY_OTP_SENT_NOTICE,
   resolveSignupOutcome,
   validatePasswordConfirmation,
 } from "@/core/auth-flow";
@@ -158,9 +161,7 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
         if (error) throw error;
         setCooldownSeconds(EMAIL_COOLDOWN_SECONDS);
         setShowOtpStep(true);
-        setNotice(
-          "Nếu email đã được đăng ký, liên kết đặt lại mật khẩu đã được gửi. Hãy mở liên kết trên cùng trình duyệt này (kiểm tra cả thư rác) hoặc nhập mã xác thực 6 số nếu có trong email.",
-        );
+        setNotice(RECOVERY_OTP_SENT_NOTICE);
       } else if (mode === "reset") {
         const { error } = await db.auth.updateUser({ password });
         if (error) throw error;
@@ -197,11 +198,10 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
   async function verifyRecoveryOtp(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const trimmedEmail = email.trim();
-    const cleanedToken = recoveryCode.replace(/\s+/g, "");
-    if (!trimmedEmail || !/^\d{6,8}$/.test(cleanedToken)) {
+    const parsed = parseRecoveryOtpInput(email, recoveryCode);
+    if ("error" in parsed) {
       setNoticeType("error");
-      setNotice("Hãy nhập email và mã xác thực gồm 6–8 chữ số từ hộp thư.");
+      setNotice(parsed.error);
       return;
     }
     setBusy(true);
@@ -210,8 +210,8 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
     try {
       const db = browserClient();
       const { error } = await db.auth.verifyOtp({
-        email: trimmedEmail,
-        token: cleanedToken,
+        email: parsed.email,
+        token: parsed.token,
         type: "recovery",
       });
       if (error) throw error;
@@ -388,10 +388,10 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
                       type="text"
                       inputMode="numeric"
                       autoComplete="one-time-code"
-                      maxLength={8}
+                      maxLength={12}
                       value={recoveryCode}
                       onChange={(event) => setRecoveryCode(event.target.value)}
-                      placeholder="Nhập mã 6 số nếu liên kết bị chặn"
+                      placeholder={RECOVERY_OTP_PLACEHOLDER}
                       disabled={busy}
                     />
                   </label>

@@ -7,10 +7,12 @@ database "PostgreSQL\nNguồn dữ liệu chuẩn và quota" as DB {
  rectangle "public.documents\nid, user_id, storage_provider,\nstorage_path, index_version,\nembedding_profile, vector_collection" as D
  rectangle "public.document_chunks\nid, document_id, user_id,\nindex_version, content" as C
  rectangle "public.document_figures\nid, document_id, page, kind,\nstorage_provider, storage_path,\nembedding real[]" as F
+ rectangle "app_private.document_originals\n& document_parts (bản gốc PDF)" as ORG
  rectangle "app_private.storage_quota_limits\n& storage_usage_monthly\n(Giới hạn 9 GB, 900k A, 9M B)" as Q_CAP
 }
 rectangle "Cloudflare R2 (chính)\n+ Supabase Storage (legacy)" as storage {
  artifact "File gốc tài liệu & ảnh câu hỏi\n<user_uuid>/<doc_uuid>.pdf|docx|png|jpg|webp" as O
+ artifact "Bản gốc nguyên cuốn (kho chung)\noriginals/<root_id>/<sha256>.pdf" as OO
  artifact "Hình minh họa tách từ PDF\nfigures/<doc_uuid>/<fig_uuid>.png|jpg" as OF
 }
 database "Vector database\nQdrant Cloud (study_bge_m3_v1)" as vector {
@@ -22,6 +24,7 @@ W --> DB : SQL / xác minh dữ liệu chuẩn và ghi chunks/figures
 W --> storage : Đọc tệp gốc / upload figures / xóa object
 W --> vector : upsert / dense search / delete
 D ..> O : storage_provider + storage_path
+ORG ..> OO : storage_path (R2)
 F ..> OF : storage_provider + storage_path
 C ..> V : chunk.id / locator logic
 @enduml

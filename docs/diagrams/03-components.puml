@@ -10,7 +10,7 @@ package "Next.js application (apps/web)" {
 }
 package "Python worker & Distillation (services/worker, notebooks)" {
  component "Job consumer & Heartbeat\nmain.py, config.py, r2.py" as pipeline
- component "Ingest, OCR & Figures\ndocuments.py, mineru_runner.py,\nquestion_image.py, figures.py" as parser
+ component "Ingest, OCR, Figures & Originals\ndocuments.py, mineru_runner.py,\nquestion_image.py, figures.py, register_originals.py" as parser
  component "Hybrid Retrieval & Web Search\nretrieval.py, web_search.py,\nmodels.py (VectorStore)" as retrieval
  component "Prompt, Citation & STEM Visuals\nrag.py" as rag
  component "Model adapter & Fallback\nLocalModels, OpenRouterModels,\nChatFallbackModels, deploy_chat.py" as models
@@ -20,7 +20,7 @@ package "Dịch vụ bên ngoài tiến trình ứng dụng" {
  component "Supabase Auth" as auth
  component "Supabase PostgREST + RPC" as data
  component "Cloudflare R2 + Supabase Storage" as storage
- database "PostgreSQL (27 bảng) + PGMQ" as db
+ database "PostgreSQL (30 bảng) + PGMQ" as db
  component "Qdrant Cloud" as qdrant
  component "Ollama + MinerU + SearXNG" as local_ai
  component "Deploy / OpenRouter / Crossref / OpenAlex" as remote_ai

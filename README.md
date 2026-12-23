@@ -97,7 +97,7 @@ uv run ruff check src tests
 ## Tài liệu
 
 - [Kiến trúc hệ thống và API](docs/architecture.md) · [Quan hệ kỹ thuật trong pipeline RAG](docs/technique-relationships.md)
-- [Bộ sơ đồ hệ thống (`docs/diagrams/`)](docs/diagrams/README.md): 14 sơ đồ PlantUML/SVG (triển khai, thành phần, ERD 27 bảng, luồng upload/RAG/công bố, phân rã chức năng và chưng cất DeepSeek/QLoRA)
+- [Bộ sơ đồ hệ thống (`docs/diagrams/`)](docs/diagrams/README.md): 14 sơ đồ PlantUML/SVG (triển khai, thành phần, ERD 30 bảng, luồng upload/RAG/công bố, phân rã chức năng và chưng cất DeepSeek/QLoRA)
 - [Báo cáo LaTeX học phần dự án (`docs/report/`)](docs/report/README.md): mã nguồn LaTeX sẵn sàng biên dịch bằng XeLaTeX (`docs/report/build.ps1`) hoặc Overleaf, biểu đồ thực nghiệm và bản PDF [main.pdf](docs/report/main.pdf)
 - [Triển khai Vercel và vận hành worker](docs/deployment.md)
 - [Kho tài liệu, bản gốc, trích dẫn và phân quyền quản lý](docs/document-repository.md)

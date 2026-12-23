@@ -1,4 +1,21 @@
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import type { NextConfig } from "next";
+
+function loadRootEnvFallback() {
+  if (process.env.VERCEL || process.env.LEARNSTEP_SKIP_ROOT_ENV === "1") return;
+  const rootEnvPath = fileURLToPath(new URL("../../.env", import.meta.url));
+  if (!existsSync(rootEnvPath)) return;
+  const parsed = parseEnv(readFileSync(rootEnvPath, "utf8"));
+  for (const [key, value] of Object.entries(parsed)) {
+    if (process.env[key] === undefined && value !== undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadRootEnvFallback();
 
 const config: NextConfig = {
   devIndicators: false,
@@ -22,6 +39,10 @@ const config: NextConfig = {
             value: "camera=(), microphone=(), geolocation=()",
           },
         ],
+      },
+      {
+        source: "/auth/confirm",
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
       },
     ];
   },

@@ -4,8 +4,28 @@ import { ThemeToggle } from "@/components/theme-provider";
 import { extractRoleNames, resolveUserPermissions } from "@/core/roles";
 import { sessionClient } from "@/core/supabase-server";
 import { AdminConsole } from "./admin-console";
-import type { AdminGroupRow, AdminOverview, AdminUserRow } from "./types";
+import type {
+  AdminGroupRow,
+  AdminOverview,
+  AdminUserRow,
+  FeatureFlagAdminItem,
+  ObservabilityOverview,
+} from "./types";
 import styles from "./admin.module.css";
+
+function isObservabilityOverview(value: unknown): value is ObservabilityOverview {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<ObservabilityOverview>;
+  return (
+    typeof candidate.window_hours === "number" &&
+    Array.isArray(candidate.worker_health) &&
+    Boolean(candidate.queue_health) &&
+    Boolean(candidate.api_summary) &&
+    Array.isArray(candidate.provider_summary) &&
+    Boolean(candidate.flag_summary) &&
+    Array.isArray(candidate.recent_events)
+  );
+}
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Bảng điều khiển quản trị | LearnStep" };
@@ -56,13 +76,17 @@ export default async function AdminPage({
   let overview: AdminOverview = emptyOverview;
   let users: AdminUserRow[] = [];
   let groups: AdminGroupRow[] = [];
+  let featureFlags: FeatureFlagAdminItem[] = [];
+  let observability: ObservabilityOverview | null = null;
   let loadFailed = Boolean(roleError);
 
   if (permissions.isAdmin) {
-    const [overviewResult, usersResult, groupsResult] = await Promise.all([
+    const [overviewResult, usersResult, groupsResult, flagsResult, obsResult] = await Promise.all([
       db.rpc("app_admin_overview"),
       db.rpc("app_admin_list_users", { p_search: search, p_limit: 50 }),
       db.rpc("app_admin_list_groups", { p_limit: 50 }),
+      db.rpc("app_admin_list_feature_flags"),
+      db.rpc("app_admin_observability_overview", { p_hours: 24 }),
     ]);
 
     const errors = [overviewResult.error, usersResult.error, groupsResult.error].filter(Boolean);
@@ -75,6 +99,14 @@ export default async function AdminPage({
       overview = (overviewResult.data as AdminOverview | null) ?? emptyOverview;
       users = Array.isArray(usersResult.data) ? (usersResult.data as AdminUserRow[]) : [];
       groups = Array.isArray(groupsResult.data) ? (groupsResult.data as AdminGroupRow[]) : [];
+      featureFlags =
+        !flagsResult?.error && Array.isArray(flagsResult?.data)
+          ? (flagsResult.data as FeatureFlagAdminItem[])
+          : [];
+      observability =
+        !obsResult?.error && isObservabilityOverview(obsResult?.data)
+          ? obsResult.data
+          : null;
     }
   }
 
@@ -119,6 +151,8 @@ export default async function AdminPage({
             overview={overview}
             users={users}
             groups={groups}
+            featureFlags={featureFlags}
+            observability={observability}
           />
         )}
       </div>

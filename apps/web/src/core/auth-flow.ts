@@ -1,11 +1,32 @@
 export const PASSWORD_MISMATCH_MESSAGE =
   "Mật khẩu xác nhận không khớp. Vui lòng nhập lại.";
 
+export const RECOVERY_OTP_SENT_NOTICE =
+  "Nếu email đã được đăng ký, liên kết đặt lại mật khẩu đã được gửi. Hãy mở liên kết trên cùng trình duyệt này (kiểm tra cả thư rác) hoặc nhập mã xác thực 6–8 chữ số nếu có trong email.";
+
+export const RECOVERY_OTP_PLACEHOLDER =
+  "Nhập mã 6–8 chữ số nếu liên kết bị chặn";
+
+export const RECOVERY_OTP_INVALID_MESSAGE =
+  "Hãy nhập email và mã xác thực gồm 6–8 chữ số từ hộp thư.";
+
 export function validatePasswordConfirmation(
   password: string,
   confirmPassword: string,
 ): string | null {
   return password === confirmPassword ? null : PASSWORD_MISMATCH_MESSAGE;
+}
+
+export function parseRecoveryOtpInput(
+  email: string,
+  rawCode: string,
+): { email: string; token: string } | { error: string } {
+  const trimmedEmail = email.trim();
+  const cleanedToken = rawCode.replace(/\s+/g, "");
+  if (!trimmedEmail || !/^\d{6,8}$/.test(cleanedToken)) {
+    return { error: RECOVERY_OTP_INVALID_MESSAGE };
+  }
+  return { email: trimmedEmail, token: cleanedToken };
 }
 
 export function callbackDestination(input: {

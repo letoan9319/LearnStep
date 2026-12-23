@@ -86,7 +86,7 @@ Trên 4 bài toán STEM phức tạp tách ngoài tập huấn luyện (\textit{
 
 Song song với hướng tinh chỉnh trọng số, nhóm đánh giá tác động của tầng điều khiển suy luận P0/P1 trên nền \texttt{qwen3.5:4b-q4\_K\_M} mà không thay đổi trọng số mô hình.
 
-\subsubsection{Chất lượng RAG và trích dẫn đối chứng (Baseline v1 $\rightarrow$ Pipeline v2)}
+\subsubsection{Chất lượng RAG và trích dẫn đối chứng (Baseline v1 \texorpdfstring{$\rightarrow$}{->} Pipeline v2)}
 
 Ở cấu hình ban đầu (\textbf{Baseline v1}), dù Recall@5 đạt rất cao nhưng tỷ lệ hỗ trợ trích dẫn (\textit{citation\_supported}) chỉ đạt \textbf{63,3\%}, chưa đạt ngưỡng 90\%. Phân tích lỗi trên 30 ca chỉ ra \textbf{0\% lỗi đến từ truy xuất} (mọi bằng chứng đều lọt vào top-5), trong khi \textbf{68,8\% lỗi (11/16)} xuất phát từ lượt hậu kiểm trích dẫn làm rơi nhãn nguồn hoặc gắn nhầm \texttt{[Sn]} vào đề bài của người học, và \textbf{31,3\% lỗi (5/16)} do mô hình 4B tự sinh ví dụ minh họa dài 850--2.056 token gây sai số toán -- lý.
 
@@ -189,7 +189,7 @@ Pipeline v2 triệt tiêu các ca ngoại lệ trễ nghiêm trọng của Basel
 
 \subsection{Kiểm thử tích hợp hệ thống demo mở rộng và bảo mật CI/CD}
 
-Để bảo đảm lõi SLM hoạt động tin cậy bên trong hệ thống demo web đa người dùng LearnStep, toàn bộ mã nguồn demo được kiểm chứng bằng ba bộ kiểm thử tự động và kiểm tra tĩnh, đạt tỷ lệ vượt qua \textbf{100\% trên 391 ca kiểm thử} (Bảng~\ref{tab:automated-tests}).
+Để bảo đảm lõi SLM hoạt động tin cậy bên trong hệ thống demo web đa người dùng LearnStep, toàn bộ mã nguồn demo được kiểm chứng bằng ba bộ kiểm thử tự động và kiểm tra tĩnh, đạt tỷ lệ vượt qua \textbf{100\% trên 410 ca kiểm thử} (Bảng~\ref{tab:automated-tests}).
 
 \begin{table}[H]
 \centering
@@ -200,11 +200,11 @@ Pipeline v2 triệt tiêu các ca ngoại lệ trễ nghiêm trọng của Basel
 \toprule
 \textbf{Phân hệ kiểm thử} & \textbf{Công cụ / Lệnh} & \textbf{Kết quả} & \textbf{Phạm vi kiểm chứng chính} \\
 \midrule
-Web \& API Next.js & Vitest 5.0.5 (\texttt{npm test}) & 29 tệp / 181 ca đạt (4,15~s) & Kiểm tra Zod schema, Markdown/KaTeX, R2 quota, biên bảo mật request 16~KB, CSRF Origin, chấm điểm luyện tập, thẻ Leitner, quyền trang admin. \\
+Web \& API Next.js & Vitest 5.0.5 (\texttt{npm test}) & 29 tệp / 183 ca đạt (5,76~s) & Kiểm tra Zod schema, Markdown/KaTeX, ký URL R2 SigV4, biên bảo mật request 16~KB (cùng ngoại lệ route), CSRF Origin, hủy stream, chấm điểm luyện tập, thẻ Leitner, quyền trang admin. \\
 \addlinespace
-Cơ sở dữ liệu & Node test + PGlite (\texttt{npm run test:db}) & 51 ca đạt (4,11~s) & Cô lập RLS giữa hai tài khoản, khóa idempotency, streak theo múi giờ Việt Nam, R2 90\%, kho chung/cá nhân, RBAC, quota nhóm học và thông báo. \\
+Cơ sở dữ liệu & Node test + PGlite (\texttt{npm run test:db}) & 53 ca đạt (6,34~s) & Cô lập RLS giữa hai tài khoản, khóa idempotency, streak theo múi giờ Việt Nam, R2 90\%, quyền \texttt{document\_figures}, bản gốc nguyên cuốn, kho chung/cá nhân, RBAC, quota nhóm học và thông báo. \\
 \addlinespace
-Worker SLM Python & Pytest (\texttt{uv run --frozen pytest}) & 159 ca đạt (4,68~s) & Trích xuất PDF/DOCX/hình minh họa, chunking overlap, truy xuất lai, lọc Qdrant, kiểm định nhãn trích dẫn, ngắt stream, lease/fencing và đánh giá. \\
+Worker SLM Python & Pytest (\texttt{uv run --frozen pytest}) & 174 ca đạt (4,80~s) & Trích xuất PDF/DOCX/hình minh họa, bản gốc nguyên cuốn, chunking overlap, truy xuất lai, lọc Qdrant, kiểm định nhãn trích dẫn, ngắt stream, lease/fencing, heartbeat autocommit, ký R2 và đánh giá. \\
 \addlinespace
 Kiểu tĩnh \& Lint & \texttt{npm run typecheck}; \texttt{uv run ruff check} & Đạt (0 lỗi) & Sinh route types Next.js, kiểm tra kiểu TypeScript nghiêm ngặt và quy chuẩn mã Python. \\
 \bottomrule
@@ -234,7 +234,7 @@ Truy xuất học liệu STEM dễ nhầm lẫn & Truy xuất lai (\texttt{BGE-M
 \addlinespace
 Độ trễ và VRAM hạn chế (6~GB) & P1 giới hạn độ dài + ngân sách thinking; Vision OCR 0-swap & E2E p50 giảm \textbf{34,9\%} (23,36~s $\rightarrow$ 15,20~s), p95 giảm \textbf{74,9\%} (81,72~s $\rightarrow$ 20,49~s); đỉnh VRAM \textbf{5.285~MiB}. \\
 \addlinespace
-Tích hợp vào hệ thống demo đa người dùng & Hybrid Cloud--Local, RLS/RPC, CSRF 16~KB, R2 90\%, 5 workflow bảo mật & \textbf{391/391} ca test tự động đạt (181 web + 51 DB PGlite + 159 worker), cách ly liên tài khoản an toàn. \\
+Tích hợp vào hệ thống demo đa người dùng & Hybrid Cloud--Local, RLS/RPC, CSRF 16~KB (kèm ngoại lệ kiểm soát), R2 90\%, 5 workflow bảo mật & \textbf{410/410} ca test tự động đạt (183 web + 53 DB PGlite + 174 worker), cách ly liên tài khoản an toàn. \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -28,18 +28,45 @@ function Find-XeLaTeX {
     throw "Khong tim thay xelatex. Hay cai TinyTeX hoac them thu muc bin cua TeX Live/MiKTeX vao PATH."
 }
 
+function Find-ToolInSameDirOrPath {
+    param(
+        [string]$PrimaryExePath,
+        [string]$ToolName
+    )
+    $exeDir = Split-Path -Parent $PrimaryExePath
+    foreach ($name in @("$ToolName.exe", $ToolName)) {
+        $sibling = Join-Path $exeDir $name
+        if (Test-Path $sibling) {
+            return $sibling
+        }
+    }
+    $cmd = Get-Command $ToolName -ErrorAction SilentlyContinue
+    if ($cmd) {
+        return $cmd.Source
+    }
+    throw "Khong tim thay $ToolName cung thu muc voi $PrimaryExePath hoac trong PATH."
+}
+
 $xelatex = Find-XeLaTeX
+$xdvipdfmx = Find-ToolInSameDirOrPath -PrimaryExePath $xelatex -ToolName "xdvipdfmx"
 Write-Output "Dang su dung: $xelatex"
 
 Push-Location $ReportDir
 try {
     for ($pass = 1; $pass -le 3; $pass++) {
         Write-Output "=== Luot bien dich $pass/3 ==="
-        & $xelatex -interaction=nonstopmode -halt-on-error main.tex | Out-Null
+        & $xelatex -no-pdf -interaction=nonstopmode -halt-on-error main.tex | Out-Null
         if ($LASTEXITCODE -ne 0) {
             Write-Error "Bien dich that bai o luot $pass. Kiem tra tep main.log trong $ReportDir."
             exit $LASTEXITCODE
         }
+    }
+
+    Write-Output "=== Xuat PDF tu main.xdv ==="
+    & $xdvipdfmx -q -o main.pdf main.xdv
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Xuat main.pdf bang xdvipdfmx that bai. Kiem tra tep main.log trong $ReportDir."
+        exit $LASTEXITCODE
     }
 
     $pdf = Get-Item (Join-Path $ReportDir "main.pdf")
@@ -47,7 +74,7 @@ try {
     Write-Output "Bien dich thanh cong: $($pdf.FullName) ($sizeMb MB)"
 
     if (-not $KeepAux) {
-        $auxExts = @("*.aux", "*.log", "*.out", "*.toc", "*.lof", "*.lot")
+        $auxExts = @("*.aux", "*.log", "*.out", "*.toc", "*.lof", "*.lot", "*.xdv")
         foreach ($pattern in $auxExts) {
             Remove-Item (Join-Path $ReportDir $pattern) -Force -ErrorAction SilentlyContinue
         }

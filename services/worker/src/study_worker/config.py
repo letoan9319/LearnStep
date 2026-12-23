@@ -87,6 +87,9 @@ class Settings:
     worker_ingest_concurrency: int = 1
     worker_video_concurrency: int = 1
     worker_gpu_slots: int = 1
+    otel_otlp_endpoint: str = ""
+    otel_otlp_headers: str = field(default="", repr=False)
+    otel_service_name: str = "learnstep-worker"
 
     @property
     def r2_configured(self):
@@ -221,6 +224,9 @@ class Settings:
             worker_ingest_concurrency=worker_ingest_concurrency,
             worker_video_concurrency=worker_video_concurrency,
             worker_gpu_slots=worker_gpu_slots,
+            otel_otlp_endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip().rstrip("/"),
+            otel_otlp_headers=os.getenv("OTEL_EXPORTER_OTLP_HEADERS", "").strip(),
+            otel_service_name=os.getenv("OTEL_SERVICE_NAME", "learnstep-worker").strip() or "learnstep-worker",
         )
         if settings.r2_configured:
             parsed_r2 = urlparse(settings.r2_endpoint)
