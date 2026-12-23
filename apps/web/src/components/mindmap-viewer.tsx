@@ -32,6 +32,49 @@ function buildBezier(x1: number, y1: number, x2: number, y2: number) {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx.toFixed(1)} ${y1.toFixed(1)}, ${cx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 
+/**
+ * Measure an element's box in CSS layout coordinates relative to `stage`.
+ * Using the offsetParent chain avoids drift from document-level CSS `zoom`
+ * (e.g. `html { zoom: 0.75 }`), stage `transform: scale(...)`, and active
+ * CSS transitions/animations.
+ */
+function measureBoxInStage(el: HTMLElement, stage: HTMLElement) {
+  let x = 0;
+  let y = 0;
+  let current: HTMLElement | null = el;
+  let reachedStage = false;
+  while (current && current !== stage) {
+    x += current.offsetLeft;
+    y += current.offsetTop;
+    const parent = current.offsetParent as HTMLElement | null;
+    if (parent === stage) {
+      reachedStage = true;
+      break;
+    }
+    current = parent;
+  }
+  if (reachedStage) {
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    return {
+      left: x,
+      right: x + width,
+      top: y,
+      centerY: y + height / 2,
+    };
+  }
+  const stageRect = stage.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const scaleX = stage.offsetWidth > 0 ? stageRect.width / stage.offsetWidth : 1;
+  const scaleY = stage.offsetHeight > 0 ? stageRect.height / stage.offsetHeight : 1;
+  return {
+    left: (r.left - stageRect.left) / (scaleX || 1),
+    right: (r.right - stageRect.left) / (scaleX || 1),
+    top: (r.top - stageRect.top) / (scaleY || 1),
+    centerY: (r.top - stageRect.top + r.height / 2) / (scaleY || 1),
+  };
+}
+
 export function MindMapViewer({
   data,
   onAskNode,
@@ -68,6 +111,7 @@ export function MindMapViewer({
   const leafRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const connectorSigRef = useRef("");
   const sizeSigRef = useRef("");
+  const didInitialCenterRef = useRef(false);
 
   const fuzzyBranches = useMemo(
     () => data.branches.filter((branch) => checks[branch.id] === "fuzzy"),
@@ -104,9 +148,12 @@ export function MindMapViewer({
   const fitToView = useCallback(() => {
     const viewport = viewportRef.current;
     const stage = stageRef.current;
-    if (!viewport || !stage || stage.scrollWidth < 1) return;
-    const nextZoom = clampZoom(Math.min(1, (viewport.clientWidth - 24) / stage.scrollWidth));
+    if (!viewport || !stage) return;
+    const stageWidth = Math.max(stage.offsetWidth, stage.scrollWidth);
+    if (stageWidth < 1) return;
+    const nextZoom = clampZoom(Math.min(1, (viewport.clientWidth - 24) / stageWidth));
     setZoom(nextZoom);
+    viewport.scrollLeft = 0;
   }, []);
 
   const measureConnectors = useCallback(() => {
@@ -114,36 +161,24 @@ export function MindMapViewer({
     const rootEl = rootRef.current;
     if (!stage || !rootEl) return;
 
-    const stageRect = stage.getBoundingClientRect();
-    const scale = zoom || 1;
-    if (stageRect.width < 1 || stageRect.height < 1) return;
+    const nextWidth = Math.ceil(Math.max(stage.offsetWidth, stage.scrollWidth));
+    const nextHeight = Math.ceil(Math.max(stage.offsetHeight, stage.scrollHeight));
+    if (nextWidth < 1 || nextHeight < 1) return;
 
-    const rel = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return {
-        left: (r.left - stageRect.left) / scale,
-        right: (r.right - stageRect.left) / scale,
-        top: (r.top - stageRect.top) / scale,
-        centerY: (r.top - stageRect.top + r.height / 2) / scale,
-      };
-    };
-
-    const nextWidth = Math.ceil(stage.scrollWidth);
-    const nextHeight = Math.ceil(stage.scrollHeight);
     const nextSizeSig = `${nextWidth}x${nextHeight}`;
     if (nextSizeSig !== sizeSigRef.current) {
       sizeSigRef.current = nextSizeSig;
       setStageSize({ width: nextWidth, height: nextHeight });
     }
 
-    const rootBox = rel(rootEl);
+    const rootBox = measureBoxInStage(rootEl, stage);
     const nextConnectors: Connector[] = [];
 
     data.branches.forEach((branch, index) => {
       const branchEl = branchRefs.current[branch.id];
       if (!branchEl) return;
       const palette = index % 5;
-      const branchBox = rel(branchEl);
+      const branchBox = measureBoxInStage(branchEl, stage);
       const branchActive = selected?.branchId === branch.id;
 
       nextConnectors.push({
@@ -157,12 +192,12 @@ export function MindMapViewer({
       if (!isOpen || branch.children.length === 0) return;
 
       const anchorEl = branchAnchorRefs.current[branch.id] ?? branchEl;
-      const anchorBox = rel(anchorEl);
+      const anchorBox = measureBoxInStage(anchorEl, stage);
 
       branch.children.forEach((child) => {
         const leafEl = leafRefs.current[child.id];
         if (!leafEl) return;
-        const leafBox = rel(leafEl);
+        const leafBox = measureBoxInStage(leafEl, stage);
         const leafActive = selected?.node.id === child.id || selected?.node.id === branch.id;
         nextConnectors.push({
           id: `${branch.id}-${child.id}`,
@@ -178,7 +213,7 @@ export function MindMapViewer({
       connectorSigRef.current = sig;
       setConnectors(nextConnectors);
     }
-  }, [data.branches, expanded, selected, zoom]);
+  }, [data.branches, expanded, selected]);
 
   useLayoutEffect(() => {
     measureConnectors();
@@ -190,6 +225,22 @@ export function MindMapViewer({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [measureConnectors]);
+
+  useLayoutEffect(() => {
+    didInitialCenterRef.current = false;
+  }, [data]);
+
+  useLayoutEffect(() => {
+    if (didInitialCenterRef.current || stageSize.height < 1) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    didInitialCenterRef.current = true;
+    const scaledH = Math.ceil(stageSize.height * zoom);
+    if (scaledH > viewport.clientHeight) {
+      viewport.scrollTop = Math.max(0, Math.round((scaledH - viewport.clientHeight) / 2));
+    }
+    viewport.scrollLeft = 0;
+  }, [stageSize.height, zoom]);
 
   const activeCheck = activeBranch ? checks[activeBranch.id] : undefined;
   const scaledWidth = stageSize.width > 0 ? Math.ceil(stageSize.width * zoom) : undefined;

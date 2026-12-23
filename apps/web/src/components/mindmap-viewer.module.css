@@ -1,6 +1,8 @@
 .viewer {
   display: grid;
   gap: 14px;
+  min-width: 0;
+  width: 100%;
 }
 
 .toolbar {
@@ -9,6 +11,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
+  width: 100%;
 }
 
 .metaGroup {
@@ -127,6 +131,8 @@
 .canvasViewport {
   position: relative;
   overflow: auto;
+  min-width: 0;
+  width: 100%;
   min-height: 320px;
   max-height: min(62vh, 640px);
   border: 1px solid var(--line);
@@ -482,6 +488,8 @@
 }
 
 .detailCard {
+  min-width: 0;
+  width: 100%;
   padding: 14px 18px;
   border: 1px solid var(--line);
   border-radius: 14px;
