@@ -170,7 +170,7 @@ export async function handleTutorChatApi(ctx: ApiContext): Promise<Response | nu
           : false;
         const directEnabled = directConfigured && directFlagEnabled;
         const promptIsStructured = !value.image && isStructuredStudyPrompt(value.question);
-        const isStructured = promptIsStructured;
+        const isStructured = Boolean(value.structured) && promptIsStructured;
         let useDirectServerless = Boolean(value.image) || (directEnabled && isStructured);
         if (!useDirectServerless && directEnabled) {
           const { data: localOnline, error: onlineError } = await db.rpc("app_worker_online");
@@ -250,7 +250,7 @@ export async function handleTutorChatApi(ctx: ApiContext): Promise<Response | nu
             p_mode: retrievalMode,
             p_subject: value.subject ?? null,
             p_has_image: Boolean(value.image),
-            ...(promptIsStructured ? { p_skip_quota: true } : {}),
+            ...(isStructured ? { p_skip_quota: true } : {}),
             ...(value.image
               ? {
                   p_image_base64: value.image.base64,
@@ -326,9 +326,9 @@ export async function handleTutorChatApi(ctx: ApiContext): Promise<Response | nu
           p_question: value.question,
           p_documents: value.documentIds,
           p_key: value.key,
-          ...(value.subject || promptIsStructured ? { p_subject: value.subject ?? null } : {}),
-          ...(value.subject || retrievalMode !== "documents" || promptIsStructured ? { p_mode: retrievalMode } : {}),
-          ...(promptIsStructured ? { p_skip_quota: true } : {}),
+          ...(value.subject || isStructured ? { p_subject: value.subject ?? null } : {}),
+          ...(value.subject || retrievalMode !== "documents" || isStructured ? { p_mode: retrievalMode } : {}),
+          ...(isStructured ? { p_skip_quota: true } : {}),
         });
         if (error) {
           const limited = await rateLimitResponse(db, error);

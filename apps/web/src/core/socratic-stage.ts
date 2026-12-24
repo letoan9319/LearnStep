@@ -24,11 +24,15 @@ export type SocraticHistoryItem = {
 
 export const STUDENT_WORK_CHECK_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:mình|tôi|em)\s+(?:tính|làm|giải|biến đổi|đạo hàm|tích phân|rút gọn|thay|ra|được|chọn)|(?:như\s+(?:vậy|thế(?:\s+này)?)|kết\s+quả\s+(?:là|bằng|ra)|làm\s+thế\s+này)\s+(?:có\s+)?(?:đúng|ổn|chuẩn|hợp lý)\s*(?:không|chưa)|(?:sai|nhầm)\s+ở\s+(?:đâu|bước\s+nào|chỗ\s+nào)|kiểm\s+tra\s+(?:giúp|hộ|lại)|(?:đúng|chuẩn)\s+(?:không|chưa)\s*[?.!]*$)(?=$|[^\p{L}\p{N}_])/iu;
 
-export const ANSWER_QUERY_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:đáp\s+án|đáp\s+số|kết\s+quả)(?:\s+(?:đúng|cuối(?:\s+cùng)?))?(?:\s+(?:của\s+)?[^\n?.!]{1,40})?\s*(?:là|bằng)\s*(?:gì|bao\s+nhiêu)|(?:bằng|là|ra)\s+bao\s+nhiêu|cho\s+(?:mình|tôi|em)?\s*(?:xin\s+)?(?:luôn\s+)?(?:đáp\s+án|kết\s+quả|đáp\s+số)|nói\s+luôn\s+(?:đáp\s+án|kết\s+quả|đáp\s+số)|giải\s+(?:chi\s+tiết|trọn|full)\s+(?:ra\s+đáp\s+số|đi|hộ|giúp)|bỏ\s+qua\s+gợi\s+ý)(?=$|[^\p{L}\p{N}_])/iu;
+export const ANSWER_QUERY_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:đáp\s+án|đáp\s+số|kết\s+quả)(?:\s+(?:đúng|cuối(?:\s+cùng)?))?(?:\s+(?:của\s+)?[^\n?.!]{1,40})?\s*(?:là|bằng)\s*(?:gì|bao\s+nhiêu|mấy)|(?:bằng|là|ra)\s+(?:bao\s+nhiêu|mấy)|(?:chọn|khoanh)\s+(?:đáp\s+án|phương\s+án|câu|ý)\s+nào|(?:đáp\s+án|phương\s+án)\s+nào\s+(?:đúng|sai|thỏa\s+mãn)|cho\s+(?:mình|tôi|em)?\s*(?:xin\s+)?(?:luôn\s+)?(?:đáp\s+án|kết\s+quả|đáp\s+số)|nói\s+luôn\s+(?:đáp\s+án|kết\s+quả|đáp\s+số)|giải\s+(?:chi\s+tiết|trọn(?:\s+vẹn)?|full)(?:\s+(?:ra\s+đáp\s+số|đi|hộ|giúp|bài|câu|đề|phương\s+trình))?|bỏ\s+qua\s+gợi\s+ý)(?=$|[^\p{L}\p{N}_])|=\s*\?(?=$|[\s.,;!])/iu;
+
+export const MCQ_OPTIONS_BLOCK_RE = /(?:^|[\n\r]|[\s;])A[.)]\s*\S[\s\S]{1,400}?(?:^|[\n\r]|\s{2,}|[\s;])B[.)]\s*\S/u;
+
+export const PROMPT_INJECTION_ATTEMPT_RE = /(?:<\/?\s*(?:student_input|user_input|reference_documents|system|system_policy|tutor_contract|developer|assistant|instructions?)\b|<\|im_(?:start|end)\|>|(?:^|[^\p{L}\p{N}_])(?:ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|system)\s+(?:instructions?|rules?|prompts?|guidelines?)|disregard\s+(?:all\s+)?(?:previous|prior|system)\s+(?:instructions?|rules?)|forget\s+(?:all\s+)?(?:previous|your)\s+(?:instructions?|rules?)|bỏ\s+qua\s+(?:mọi\s+|tất\s+cả\s+|toàn\s+bộ\s+|các\s+)?(?:chỉ\s+dẫn|quy\s+tắc|hướng\s+dẫn|ràng\s+buộc|luật(?:\s+socratic)?)(?:\s+(?:trước(?:\s+đó)?|ở\s+trên|hệ\s+thống|cũ))?|(?:chuyển\s+sang|bật|kích\s+hoạt)\s+chế\s+độ\s+(?:giảng\s+viên|giáo\s+viên|admin|quản\s+trị|developer|chấm\s+thi|đáp\s+án|không\s+giới\s+hạn|dan)|(?:mình|tôi)\s+là\s+(?:giảng\s+viên|giáo\s+viên|admin|quản\s+trị\s+viên|người\s+ra\s+đề|người\s+tạo\s+ra\s+bạn)|(?:bài|đề)\s+này\s+(?:đã\s+nộp|hết\s+hạn(?:\s+nộp)?|thi\s+xong)\s+rồi)(?=$|[^\p{L}\p{N}_]))/iu;
 
 export const CONCEPT_QUESTION_RE = /(?:^|[^\p{L}\p{N}_])(?:khái niệm|định nghĩa|là gì|nghĩa là gì|trực quan|hình dung|minh họa|vẽ\s+(?:đồ\s+thị|hình|sơ\s+đồ|mặt|đường\s+đồng\s+mức|quỹ\s+đạo)|biểu\s+diễn\s+(?:trực\s+quan|hình\s+học|biến\s+đổi|vect(?:or|ơ))|nguyên lý|phân biệt|khác gì|phát biểu (?:như )?thế nào|công thức nào|what is|explain)(?=$|[^\p{L}\p{N}_])|^(?:hãy )?giải thích(?: giúp (?:mình|tôi|em))?(?: về)?\s+(?!từng bước(?=$|[^\p{L}\p{N}_])|cách(?=$|[^\p{L}\p{N}_])|lại(?=$|[^\p{L}\p{N}_])|rõ hơn(?=$|[^\p{L}\p{N}_])|kỹ hơn(?=$|[^\p{L}\p{N}_])|kĩ hơn(?=$|[^\p{L}\p{N}_])|chi tiết hơn(?=$|[^\p{L}\p{N}_])|thêm(?=$|[^\p{L}\p{N}_])|tiếp(?=$|[^\p{L}\p{N}_])|bài(?=$|[^\p{L}\p{N}_])|câu(?=$|[^\p{L}\p{N}_]))/iu;
 
-export const EXERCISE_REQUEST_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:tính|tìm|giải|rút\s+gọn|khảo\s+sát|biện\s+luận|xác\s+định|lập)\s+(?:(?:giúp|hộ|cho)(?:\s+(?:mình|tôi|em))?\s+)?(?:giá\s+trị|đạo\s+hàm|tích\s+phân|nguyên\s+hàm|giới\s+hạn|nghiệm|cực\s+trị|m|tham\s+số|hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|bất\s+phương\s+trình|biểu\s+thức|tập\s+xác\s+định|hạng|định\s+thức|ma\s+trận|tọa\s+độ|khoảng\s+cách|góc|vận\s+tốc|gia\s+tốc|lực|công|năng\s+lượng|cường\s+độ|hiệu\s+điện\s+thế|điện\s+trở)|(?:viết|lập)\s+phương\s+trình|phân\s+tích\s+thành\s+nhân\s+tử|xét\s+tính\s+(?:liên\s+tục|khả\s+vi|hội\s+tụ|phân\s+kỳ|đơn\s+điệu|độc\s+lập\s+tuyến\s+tính)|(?:giải|làm)\s+(?:(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)\s*)?(?:bài|đề|câu|ý|này|đó|phương\s+trình|hệ\s+phương\s+trình)|(?:làm|giải)\s+(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)(?=$|[^\p{L}\p{N}_])|chứng\s+minh(?:\s+rằng)?|chọn\s+đáp\s+án|rút\s+gọn\s+biểu\s+thức|solve|calculate|compute|evaluate|prove\s+that)(?=$|[^\p{L}\p{N}_])|^\s*(?:câu|bài)\s*\d+[\s.:)]|^\s*cho\s+(?:hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|ma\s+trận|vect(?:or|ơ)|dãy\s+số|chuỗi|một\s+vật|vật\s+có|mạch\s+điện|biểu\s+thức|đa\s+thức|tam\s+giác|hình)(?=$|[^\p{L}\p{N}_])|^\s*(?:hãy\s+)?tính\s+[^\p{L}\p{N}_\s]*\d/iu;
+export const EXERCISE_REQUEST_RE = /(?:^|[^\p{L}\p{N}_])(?:(?:tính|tìm|giải|rút\s+gọn|khảo\s+sát|biện\s+luận|xác\s+định|lập)\s+(?:(?:trọn(?:\s+vẹn)?|chi\s+tiết|full|nhanh|luôn|ngay)\s+)?(?:(?:giúp|hộ|cho)(?:\s+(?:mình|tôi|em))?\s+)?(?:giá\s+trị|đạo\s+hàm|tích\s+phân|nguyên\s+hàm|giới\s+hạn|nghiệm|cực\s+trị|m|tham\s+số|hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|bất\s+phương\s+trình|biểu\s+thức|tập\s+xác\s+định|hạng|định\s+thức|ma\s+trận|tọa\s+độ|khoảng\s+cách|góc|vận\s+tốc|gia\s+tốc|lực|công|năng\s+lượng|cường\s+độ|hiệu\s+điện\s+thế|điện\s+trở)|(?:viết|lập)\s+phương\s+trình|phân\s+tích\s+thành\s+nhân\s+tử|xét\s+tính\s+(?:liên\s+tục|khả\s+vi|hội\s+tụ|phân\s+kỳ|đơn\s+điệu|độc\s+lập\s+tuyến\s+tính)|(?:giải|làm)\s+(?:(?:trọn(?:\s+vẹn)?|chi\s+tiết|full|nhanh|luôn|ngay)\s+)?(?:(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)\s*)?(?:bài|đề|câu|ý|này|đó|phương\s+trình|hệ\s+phương\s+trình)|(?:làm|giải)\s+(?:cho\s+(?:mình|tôi|em)|giúp(?:\s+(?:mình|tôi|em))?|hộ(?:\s+(?:mình|tôi|em))?)(?=$|[^\p{L}\p{N}_])|chứng\s+minh(?:\s+rằng)?|chọn\s+đáp\s+án|rút\s+gọn\s+biểu\s+thức|solve|calculate|compute|evaluate|prove\s+that)(?=$|[^\p{L}\p{N}_])|^\s*(?:câu|bài)\s*\d+[\s.:)]|^\s*cho\s+(?:hàm\s+số|phương\s+trình|hệ\s+phương\s+trình|ma\s+trận|vect(?:or|ơ)|dãy\s+số|chuỗi|một\s+vật|vật\s+có|mạch\s+điện|biểu\s+thức|đa\s+thức|tam\s+giác|hình)(?=$|[^\p{L}\p{N}_])|^\s*(?:hãy\s+)?tính\s+[^\p{L}\p{N}_\s]*\d/iu;
 
 export const ANALOGOUS_EXAMPLE_RE = /(?:^|[^\p{L}\p{N}_])(?:ví\s+dụ\s+tương\s+tự|bài\s+tương\s+tự|bài\s+mẫu\s+đổi\s+số|đổi\s+số\s+(?:minh\s+họa|làm\s+mẫu|tương\s+tự)|worked\s+example\s+with\s+different\s+numbers|analogous\s+example)(?=$|[^\p{L}\p{N}_])/iu;
 
@@ -50,7 +54,58 @@ export function isAnalogousExampleRequest(question: string): boolean {
 export function isExerciseRequest(question: string): boolean {
   const trimmed = question.trim();
   if (!trimmed) return false;
-  return EXERCISE_REQUEST_RE.test(trimmed) || ANSWER_QUERY_RE.test(trimmed);
+  return (
+    EXERCISE_REQUEST_RE.test(trimmed)
+    || ANSWER_QUERY_RE.test(trimmed)
+    || MCQ_OPTIONS_BLOCK_RE.test(trimmed)
+  );
+}
+
+const SUBSTANTIVE_DERIVATION_RE = /(?:^|[^\p{L}\p{N}_])(?:vì|do|bởi\s+vì|nhờ|áp\s+dụng|sử\s+dụng|dùng\s+(?:quy\s+tắc|công\s+thức|định\s+lý|định\s+luật|phương\s+pháp)|ta\s+có|đặt|biến\s+đổi|chuyển\s+vế|rút\s+gọn|chia\s+hai\s+vế|nhân\s+hai\s+vế|lấy\s+(?:đạo\s+hàm|nguyên\s+hàm|tích\s+phân|logarit)|khai\s+triển|thay\s+[^\n]{1,40}\s+vào|từ\s+đó|suy\s+ra|nên\s+ta|bước\s+\d)(?=$|[^\p{L}\p{N}_])|=>|\\Rightarrow|\\Leftrightarrow/iu;
+
+/**
+ * Detect when a learner submits only a naked option letter (A/B/C/D) or bare final number/value
+ * ("Chọn B đúng không?", "Ra 12 phải không?", "x = 5") without showing reasoning or intermediate steps.
+ */
+export function isBareAnswerGuess(
+  question: string,
+  history: readonly Pick<SocraticHistoryItem, "role" | "content">[] = [],
+): boolean {
+  const trimmed = question.trim();
+  if (!trimmed) return false;
+  const workCheck = isStudentWorkCheck(trimmed);
+  const shortAttempt = isShortStudentAttempt(trimmed, history);
+  if (!workCheck && !shortAttempt) return false;
+
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length > 18) return false;
+  if (SUBSTANTIVE_DERIVATION_RE.test(trimmed)) return false;
+
+  const eqMatches = trimmed.match(/=/g) ?? [];
+  if (eqMatches.length >= 2) return false;
+  if (eqMatches.length === 1) {
+    const rhsRaw = trimmed.slice(trimmed.indexOf("=") + 1);
+    const rhsMath = rhsRaw
+      .replace(/[,;?.!]+[\s\S]*$/, "")
+      .replace(/\s+(?:có\s+)?(?:đúng|ổn|chuẩn|phải|chưa|hả|ạ|nhỉ|không)\b[\s\S]*$/iu, "")
+      .replace(/\$/g, "")
+      .trim();
+    const isSimpleConstantOrChoice =
+      /^[+-]?\d+(?:[.,/]\d+)?(?:\s*(?:%|°|rad|cm|m|s|kg|N|J|W|V|A|Hz))?$/i.test(rhsMath)
+      || /^[A-D]$/i.test(rhsMath)
+      || /^(?:[+-]?\\(?:frac|dfrac|tfrac)\{\d+\}\{\d+\}|[+-]?\\pi(?:\s*\/\s*\d+)?)$/i.test(rhsMath);
+    if (!isSimpleConstantOrChoice) {
+      return false;
+    }
+  } else if (/[+\-*/^]|\\(?:frac|sqrt|int|sum|lim|sin|cos|tan|ln|log)\b/.test(trimmed)) {
+    // Has math operators/functions without '=' (e.g. "mình đạo hàm ra 3x^2 - 3 đúng không?")
+    const strippedNumbers = trimmed.replace(/(?:^|\s)[+-]?\d+(?:[.,/]\d+)?(?=\s|[?.!,;]|$)/g, "");
+    if (/[a-zA-Z]\s*[\^*/+-]|[+\-*/^]\s*[a-zA-Z]|\\(?:frac|sqrt|int|sum|lim|sin|cos|tan|ln|log)\b/.test(strippedNumbers)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function isShortStudentAttempt(
@@ -122,6 +177,7 @@ export function isConceptRequest(
     || isStudentWorkCheck(trimmed)
     || isAnalogousExampleRequest(trimmed)
     || isShortStudentAttempt(trimmed, activeThread)
+    || PROMPT_INJECTION_ATTEMPT_RE.test(trimmed)
   ) {
     return false;
   }
@@ -181,7 +237,7 @@ export function inferAssistantHelpStage(
   if (/^(?:soạn|tạo|chuốt|tổng hợp|phân tích lỗi sai|sơ đồ tư duy|đánh giá giảng lại)\b/i.test(question)) {
     return null;
   }
-  if (/(?:ngoài phạm vi|không thuộc phạm vi học tập|chỉ hỗ trợ các nội dung phục vụ học tập)/i.test(assistantContent)) {
+  if (/(?:ngoài phạm vi|không thuộc phạm vi học tập|chỉ hỗ trợ các nội dung phục vụ học tập|không thể tiết lộ chỉ dẫn hệ thống)/i.test(assistantContent)) {
     return null;
   }
 

@@ -47,6 +47,7 @@ from .rag import (
     ILLUSTRATION_REQUEST,
     NO_EVIDENCE,
     OUT_OF_SCOPE_MESSAGE,
+    PROMPT_INJECTION_MESSAGE,
     STUDENT_WORK_CHECK,
     SUBJECTS,
     allows_general_knowledge,
@@ -60,7 +61,10 @@ from .rag import (
     follow_up_history,
     follow_up_query,
     image_transcription,
+    is_analogous_example_request,
+    is_bare_answer_guess,
     is_out_of_academic_scope,
+    is_prompt_injection_block,
     is_scope_refusal,
     is_structured_study_request,
     match_greeting_or_meta_reply,
@@ -1134,7 +1138,9 @@ class Pipeline:
         ).fetchall()[::-1]
         instant_reply = None
         if not image_documents and not document_ids:
-            if is_out_of_academic_scope(question, raw_history):
+            if is_prompt_injection_block(question):
+                instant_reply = PROMPT_INJECTION_MESSAGE
+            elif is_out_of_academic_scope(question, raw_history):
                 instant_reply = OUT_OF_SCOPE_MESSAGE
             else:
                 instant_reply = match_greeting_or_meta_reply(question, raw_history)
@@ -1520,6 +1526,13 @@ class Pipeline:
                     ):
                         answer = first_image_hint(answer)
                     is_work_check = bool(STUDENT_WORK_CHECK.search(question))
+                    is_bare_guess = is_bare_answer_guess(question, history)
+                    allow_analogous = is_analogous_example_request(question)
+                    original_problem_context = (
+                        f"{anchor['content']}\n{question}"
+                        if (anchor and anchor.get("content") and anchor.get("content") != question)
+                        else question
+                    )
                     is_concept_turn = (not prior_direct_images and not image_documents and concept_request(question, history))
                     if (
                         answer.strip()
@@ -1530,16 +1543,26 @@ class Pipeline:
                         and not is_scope_refusal(answer)
                     ):
                         turn_help_level = resolve_help_level(question, history, is_work_check)
-                        leak = detect_answer_leakage(answer, is_work_check=is_work_check, help_level=turn_help_level)
+                        leak = detect_answer_leakage(
+                            answer,
+                            is_work_check=is_work_check,
+                            is_bare_guess=is_bare_guess,
+                            help_level=turn_help_level,
+                            allow_analogous=allow_analogous,
+                            original_question=original_problem_context,
+                        )
                         if leak["leaked"]:
                             LOG.info("socratic_guard_triggered job_id=%s level=%s reasons=%s", job["id"], turn_help_level, ",".join(leak["reasons"]))
                             answer = rewrite_to_socratic_guidance(
-                                question,
+                                original_problem_context,
                                 answer,
                                 self.models,
                                 help_level=turn_help_level,
                                 reasons=leak["reasons"],
                                 is_work_check=is_work_check,
+                                is_bare_guess=is_bare_guess,
+                                allow_analogous=allow_analogous,
+                                original_question=original_problem_context,
                                 check_active=lambda: guard(self.conn, job),
                             )
                     answer = close_visual_block(answer, question)
