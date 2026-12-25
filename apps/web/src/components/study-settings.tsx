@@ -9,6 +9,7 @@ import type { ThemePreference } from "@/core/theme";
 import { SelectField } from "./select-field";
 import { useTheme } from "./theme-provider";
 import { PixelAvatar } from "./pixel-avatar";
+import { useLearningConsent } from "./learning-consent-provider";
 import styles from "./study-settings.module.css";
 
 export function StudySettings({ preferences, onChange, storageAvailable, avatar, username, permissions, onAvatarChange, onOpenSupport }: {
@@ -22,6 +23,16 @@ export function StudySettings({ preferences, onChange, storageAvailable, avatar,
   onOpenSupport?: (tab?: "report" | "history" | "faq") => void;
 }) {
   const { preference, setPreference } = useTheme();
+  const {
+    consent,
+    personalizationFeatureEnabled,
+    saving: consentSaving,
+    updateConsent,
+    clearConfidenceData,
+    openConsentModal,
+  } = useLearningConsent();
+  const [privacyNotice, setPrivacyNotice] = useState("");
+  const [privacyError, setPrivacyError] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState(avatar);
   useEffect(() => {
     setSelectedAvatar(avatar);
@@ -119,6 +130,111 @@ export function StudySettings({ preferences, onChange, storageAvailable, avatar,
               checked={preferences.autoScroll} aria-describedby="setting-scroll-description"
               onChange={(event) => onChange({ autoScroll: event.target.checked })} />
           </div>
+        </section>
+        <section className={styles.group} aria-labelledby="settings-learning-privacy">
+          <h2 id="settings-learning-privacy">Điều khoản dữ liệu &amp; Cá nhân hóa học tập</h2>
+          {personalizationFeatureEnabled && (
+            <div className={styles.settingRow}>
+              <div>
+                <label htmlFor="setting-personalization-consent">
+                  Thu thập độ tự tin (2 mốc) &amp; cá nhân hóa lộ trình
+                </label>
+                <p id="setting-personalization-desc">
+                  Chỉ dùng cho mục đích tối ưu trải nghiệm và hiệu quả học của riêng bạn (phát hiện ngộ nhận, câu đoán trúng, gợi ý bước học và thẻ FSRS). Không chia sẻ bên thứ ba.
+                  {consent.personalization_enabled && consent.accepted_at
+                    ? ` Đang bật (phiên bản ${consent.consent_version}).`
+                    : consent.decided
+                      ? " Đang tắt (chế độ học tiêu chuẩn)."
+                      : " Chưa bật."}
+                </p>
+              </div>
+              <input
+                id="setting-personalization-consent"
+                className={styles.switch}
+                type="checkbox"
+                role="switch"
+                checked={consent.personalization_enabled}
+                disabled={consentSaving}
+                aria-describedby="setting-personalization-desc"
+                onChange={async (event) => {
+                  const next = event.target.checked;
+                  setPrivacyNotice("");
+                  setPrivacyError("");
+                  if (next && !consent.decided) {
+                    openConsentModal();
+                    return;
+                  }
+                  try {
+                    await updateConsent(next);
+                    setPrivacyNotice(
+                      next
+                        ? "Đã bật thu thập độ tự tin và cá nhân hóa học tập."
+                        : "Đã tắt cá nhân hóa học tập. Các bài làm mới sẽ không lưu tín hiệu độ tự tin.",
+                    );
+                  } catch (err) {
+                    setPrivacyError(
+                      err instanceof Error ? err.message : "Chưa cập nhật được cài đặt quyền riêng tư.",
+                    );
+                  }
+                }}
+              />
+            </div>
+          )}
+          <div className={styles.settingRow}>
+            <div>
+              <label>Điều khoản sử dụng &amp; Xóa tín hiệu độ tự tin</label>
+              <p>Xem toàn văn điều khoản dữ liệu học tập hoặc xóa sạch dữ liệu độ tự tin đã lưu trước đó.</p>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              <button
+                type="button"
+                className="button secondary small"
+                onClick={openConsentModal}
+              >
+                Xem bảng điều khoản
+              </button>
+              <Link className="button secondary small" href="/terms" prefetch={false}>
+                Toàn văn /terms
+              </Link>
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={consentSaving}
+                onClick={async () => {
+                  if (
+                    typeof window !== "undefined" &&
+                    !window.confirm(
+                      "Xóa toàn bộ dữ liệu độ tự tin đã lưu trên các bài kiểm tra, bài luyện tập và thẻ ghi nhớ của bạn?",
+                    )
+                  ) {
+                    return;
+                  }
+                  setPrivacyNotice("");
+                  setPrivacyError("");
+                  try {
+                    const res = await clearConfidenceData();
+                    const total =
+                      res.cleared_course_sessions +
+                      res.cleared_practice_attempts +
+                      res.cleared_cards;
+                    setPrivacyNotice(
+                      total > 0
+                        ? `Đã xóa dữ liệu độ tự tin trên ${res.cleared_course_sessions} bài kiểm tra, ${res.cleared_practice_attempts} bài luyện tập và ${res.cleared_cards} thẻ nhớ.`
+                        : "Hiện không có dữ liệu độ tự tin nào được lưu.",
+                    );
+                  } catch (err) {
+                    setPrivacyError(
+                      err instanceof Error ? err.message : "Chưa xóa được dữ liệu độ tự tin.",
+                    );
+                  }
+                }}
+              >
+                Xóa dữ liệu độ tự tin
+              </button>
+            </div>
+          </div>
+          {privacyNotice && <p role="status">{privacyNotice}</p>}
+          {privacyError && <p role="alert">{privacyError}</p>}
         </section>
         <section className={styles.group} aria-labelledby="settings-support">
           <h2 id="settings-support">Hỗ trợ, FAQ &amp; Trạng thái hệ thống</h2>

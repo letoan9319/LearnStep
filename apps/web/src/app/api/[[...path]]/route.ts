@@ -67,6 +67,7 @@ async function dispatchFeature(ctx: ApiContext): Promise<Response | null> {
     case "admin":
       return handleAdminApi(ctx);
     case "flags":
+    case "consent":
     case "profile":
     case "streak":
     case "status":

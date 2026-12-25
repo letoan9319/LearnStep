@@ -1,18 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  chapterProgress, course, COURSE_EXAM_COUNT, courseProgress, courseQuizDifficultyLabels,
+  chapterProgress, course, COURSE_DIAGNOSTIC_TIME_LIMIT_SECONDS, COURSE_EXAM_COUNT,
+  COURSE_EXAM_TIME_LIMIT_SECONDS, courseProgress, courseQuizDifficultyLabels,
   diagnosticExamPrompt, evaluateDiagnosticResult, extractYouTubeVideoId, findLesson,
   findMissingPrerequisites, lessonStates, nextLesson, parseDiagnosticBlocks, PASS_SCORE,
   resolveLessonVideo, sampleLessonVideos, subjectLessons,
   type CourseExamSession, type CourseQuizDifficulty, type CourseVideo,
   type DiagnosticQuestion, type LessonProgress, type LessonSource, type LessonState,
 } from "@/core/course";
-import { CONFIDENCE_LEVELS, confidenceLabels, type ConfidenceLevel } from "@/core/self-study-ai";
+import {
+  buildCourseRemediationCards,
+  buildPersonalizedLessonTutorPrompt,
+  CALIBRATION_QUADRANT_LABELS,
+  classifyCalibrationQuadrant,
+  summarizeExamCalibration,
+} from "@/core/learning-personalization";
+import { BINARY_CONFIDENCE_LEVELS, confidenceLabels, type ConfidenceLevel } from "@/core/self-study-ai";
 import type { Source } from "@/core/types";
 import { subjects, type Subject } from "@/core/validation";
-import { ExamNavigator } from "./exam-navigator";
+import { ExamNavigator, formatTimerSeconds } from "./exam-navigator";
+import { useLearningConsent } from "./learning-consent-provider";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
@@ -32,8 +41,23 @@ type ExamQuizResult = {
   correct_count: number;
   total: number;
   passed: boolean;
+  duration_seconds?: number;
+  time_limit_seconds?: number;
+  timed_out?: boolean;
   results: { correct: boolean; answer: number; explanation: string; difficulty: CourseQuizDifficulty; confidence?: ConfidenceLevel | null }[];
 };
+
+function computeSessionRemainingSeconds(session: CourseExamSession): number {
+  const limit = session.time_limit_seconds ?? COURSE_EXAM_TIME_LIMIT_SECONDS;
+  if (session.expires_at) {
+    const expiresMs = Date.parse(session.expires_at);
+    const nowMs = session.server_now ? Date.parse(session.server_now) : Date.now();
+    if (Number.isFinite(expiresMs) && Number.isFinite(nowMs)) {
+      return Math.max(0, Math.min(limit, Math.floor((expiresMs - nowMs) / 1000)));
+    }
+  }
+  return limit;
+}
 
 const stateLabels: Record<LessonState, string> = { passed: "Đã xong", current: "Đang học", open: "Đã mở", locked: "Chưa mở" };
 const subjectIds = Object.keys(subjects) as Subject[];
@@ -53,9 +77,11 @@ async function call<T>(path: string, method = "GET", body?: unknown, timeoutMs =
 export function CoursePath({
   onAsk,
   onQuotaChanged,
+  onCardsChanged,
 }: {
-  onAsk: (subject: Subject, lessonId: string) => void;
+  onAsk: (subject: Subject, lessonId: string, customPrompt?: string) => void;
   onQuotaChanged?: () => void;
+  onCardsChanged?: () => void;
 }) {
   const [overviews, setOverviews] = useState<Partial<Record<Subject, Overview>>>({});
   const [subject, setSubject] = useState<Subject | null>(null);
@@ -87,8 +113,9 @@ export function CoursePath({
 
   if (subject && lessonId) {
     return <LessonView key={lessonId} subject={subject} lessonId={lessonId} overview={overviews[subject]!}
-      onBack={() => setLessonId(null)} onOpen={setLessonId} onAsk={() => onAsk(subject, lessonId)}
-      onProgress={() => refreshSubject(subject)} onQuotaChanged={onQuotaChanged} />;
+      onBack={() => setLessonId(null)} onOpen={setLessonId}
+      onAsk={(customPrompt?: string) => onAsk(subject, lessonId, customPrompt)}
+      onProgress={() => refreshSubject(subject)} onQuotaChanged={onQuotaChanged} onCardsChanged={onCardsChanged} />;
   }
   if (subject) {
     return <SubjectPath subject={subject} overview={overviews[subject]!} onBack={() => setSubject(null)} onOpen={setLessonId}
@@ -140,6 +167,9 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
   const [diagJobId, setDiagJobId] = useState<string | null>(null);
   const [diagItems, setDiagItems] = useState<DiagnosticQuestion[]>([]);
   const [diagAnswers, setDiagAnswers] = useState<(number | null)[]>([]);
+  const [diagRemainingSeconds, setDiagRemainingSeconds] = useState<number | null>(null);
+  const [diagTimedOut, setDiagTimedOut] = useState(false);
+  const diagAutoSubmitted = useRef(false);
   const [diagSubmitting, setDiagSubmitting] = useState(false);
   const [diagError, setDiagError] = useState("");
   const [diagResult, setDiagResult] = useState<{
@@ -153,6 +183,9 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
     setDiagError("");
     setDiagItems([]);
     setDiagAnswers([]);
+    setDiagRemainingSeconds(null);
+    setDiagTimedOut(false);
+    diagAutoSubmitted.current = false;
     setDiagResult(null);
     setDiagJobId(null);
     try {
@@ -168,6 +201,7 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
       }
       setDiagItems(parsed);
       setDiagAnswers(parsed.map(() => null));
+      setDiagRemainingSeconds(COURSE_DIAGNOSTIC_TIME_LIMIT_SECONDS);
     } catch (reason) {
       if (!(reason instanceof GenerationCancelled)) {
         setDiagError(reason instanceof Error ? reason.message : "Không thể tạo đề chẩn đoán.");
@@ -179,10 +213,11 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
     }
   }
 
-  async function submitDiagnostic() {
-    if (diagSubmitting || diagItems.length === 0) return;
+  const submitDiagnostic = useCallback(async (fromTimeout = false) => {
+    if (diagSubmitting || diagItems.length === 0 || diagResult) return;
     setDiagSubmitting(true);
     setDiagError("");
+    if (fromTimeout) setDiagTimedOut(true);
     try {
       const evaluated = evaluateDiagnosticResult(subject, diagItems, diagAnswers);
       await call("course/diagnostic/complete", "POST", {
@@ -197,7 +232,31 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
     } finally {
       setDiagSubmitting(false);
     }
-  }
+  }, [diagAnswers, diagItems, diagResult, diagSubmitting, onProgress, subject]);
+
+  useEffect(() => {
+    if (!diagOpen || diagResult || diagItems.length === 0 || diagRemainingSeconds === null || diagRemainingSeconds <= 0) {
+      return;
+    }
+    const tick = window.setInterval(() => {
+      setDiagRemainingSeconds(current => (current === null ? null : Math.max(0, current - 1)));
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [diagOpen, diagResult, diagItems.length, diagRemainingSeconds]);
+
+  useEffect(() => {
+    if (
+      diagOpen &&
+      !diagResult &&
+      diagItems.length > 0 &&
+      diagRemainingSeconds === 0 &&
+      !diagSubmitting &&
+      !diagAutoSubmitted.current
+    ) {
+      diagAutoSubmitted.current = true;
+      void submitDiagnostic(true);
+    }
+  }, [diagOpen, diagResult, diagItems.length, diagRemainingSeconds, diagSubmitting, submitDiagnostic]);
 
   return <section className={styles.path} aria-labelledby="course-path-heading">
     <button type="button" className={styles.back} onClick={onBack}>Đổi môn học</button>
@@ -261,7 +320,7 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
         setDiagOpen(false);
       }}
       title={`Chẩn đoán đầu vào · ${subjects[subject]}`}
-      subtitle="8 câu đại diện 8 chương (không trừ hạn mức chat). Chương đạt yêu cầu cùng kiến thức tiên quyết sẽ được mở khóa sẵn."
+      subtitle="8 câu đại diện 8 chương · Mốc thời gian cố định 10 phút (tự động nộp khi hết giờ). Chương đạt yêu cầu cùng kiến thức tiên quyết sẽ được mở khóa sẵn."
       size="xl"
       busy={diagLoading || diagSubmitting}
       footer={
@@ -274,7 +333,7 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
               type="button"
               className={styles.primary}
               disabled={diagSubmitting || diagAnswers.some(answer => answer === null)}
-              onClick={() => void submitDiagnostic()}
+              onClick={() => void submitDiagnostic(false)}
             >
               {diagSubmitting ? "Đang lưu…" : "Nộp bài chẩn đoán"}
             </button>
@@ -290,9 +349,25 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
       <div className={styles.modalQuizForm}>
         {diagLoading && <p className={styles.meta} role="status">Đang tạo bộ 8 câu chẩn đoán đầu vào…</p>}
         {diagError && <p className={styles.error} role="alert">{diagError}</p>}
+        {diagItems.length > 0 && (
+          <ExamNavigator
+            total={diagItems.length}
+            answers={diagAnswers}
+            flagged={[]}
+            results={diagResult ? diagItems.map((item, idx) => diagAnswers[idx] === item.correct) : null}
+            fixedTimerMinutes={Math.round(COURSE_DIAGNOSTIC_TIME_LIMIT_SECONDS / 60)}
+            autoSubmitOnExpire
+            remainingSeconds={diagRemainingSeconds}
+            onJump={idx => document.getElementById(`diag-q-${idx}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            readOnly={Boolean(diagResult)}
+          />
+        )}
         {diagResult && (
           <div className={styles.score} data-passed={diagResult.passedChapterIds.length > 0} role="status">
-            <strong>Kết quả chẩn đoán: {diagResult.correctCount}/{diagResult.total} ({diagResult.score}%)</strong>
+            <strong>
+              Kết quả chẩn đoán: {diagResult.correctCount}/{diagResult.total} ({diagResult.score}%)
+              {diagTimedOut ? " · Đã tự động nộp khi hết 10 phút" : ""}
+            </strong>
             <p className={styles.meta}>
               {diagResult.passedChapterIds.length > 0
                 ? `Đã mở khóa sẵn ${diagResult.passedChapterIds.length} chương: ${diagResult.passedChapterIds.map(id => `C${id.split(".c")[1]}`).join(", ")}.`
@@ -301,7 +376,7 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
           </div>
         )}
         {diagItems.map((item, idx) => (
-          <fieldset key={item.chapterId} disabled={Boolean(diagResult) || diagSubmitting}>
+          <fieldset id={`diag-q-${idx}`} key={item.chapterId} disabled={Boolean(diagResult) || diagSubmitting}>
             <legend>
               <span>Chương {item.chapterNumber}.</span> <Markdown content={item.question} chatMath />
             </legend>
@@ -338,11 +413,17 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
   </section>;
 }
 
-function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProgress, onQuotaChanged }: {
+function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProgress, onQuotaChanged, onCardsChanged }: {
   subject: Subject; lessonId: string; overview: Overview;
-  onBack: () => void; onOpen: (id: string) => void; onAsk: () => void; onProgress: () => Promise<void>;
-  onQuotaChanged?: () => void;
+  onBack: () => void; onOpen: (id: string) => void; onAsk: (customPrompt?: string) => void; onProgress: () => Promise<void>;
+  onQuotaChanged?: () => void; onCardsChanged?: () => void;
 }) {
+  const {
+    consent,
+    personalizationFeatureEnabled,
+    personalizationActive,
+    openConsentModal,
+  } = useLearningConsent();
   const found = findLesson(lessonId)!;
   const isPublished = overview.published.some(item => item.lesson_id === lessonId);
   const [lesson, setLesson] = useState<PublishedLesson | null>(null);
@@ -356,8 +437,10 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [confidences, setConfidences] = useState<(ConfidenceLevel | null)[]>([]);
   const [flagged, setFlagged] = useState<number[]>([]);
-  const [timerMinutes, setTimerMinutes] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const autoSubmittedSessionId = useRef<string | null>(null);
+  const [savingCards, setSavingCards] = useState(false);
+  const [cardsSavedMsg, setCardsSavedMsg] = useState("");
   const [result, setResult] = useState<ExamQuizResult | null>(null);
   const [examModalOpen, setExamModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -389,10 +472,13 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
           setSession(data);
           setAnswers(data.questions.map(() => null));
           setConfidences(data.questions.map(() => null));
+          setRemainingSeconds(computeSessionRemainingSeconds(data));
+          autoSubmittedSessionId.current = null;
         } else {
           setSession(null);
           setAnswers([]);
           setConfidences([]);
+          setRemainingSeconds(null);
         }
       })
       .catch(() => {
@@ -416,18 +502,54 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     page: source.page, section: null, paragraph: null, chunk_id: source.chunk_id,
   }));
 
+  const fixedExamMinutes = Math.round(
+    (session?.time_limit_seconds ?? COURSE_EXAM_TIME_LIMIT_SECONDS) / 60,
+  );
+
+  const submitExam = useCallback(async (options?: { timedOut?: boolean }) => {
+    const isTimedOut = Boolean(options?.timedOut);
+    if (!session || busy || result) return;
+    if (!isTimedOut && answers.some(answer => answer === null)) return;
+    setBusy(true);
+    setQuizError("");
+    setCardsSavedMsg("");
+    try {
+      const hasConfidence = personalizationActive && confidences.some(level => level !== null);
+      const graded = await call<ExamQuizResult>(`course/lessons/${lessonId}/quiz/submit`, "POST", {
+        sessionId: session.session_id,
+        answers,
+        ...(hasConfidence ? { confidences } : {}),
+        ...(isTimedOut ? { timedOut: true } : {}),
+      });
+      setResult(graded);
+      if (graded.passed) setFinished(true);
+      await onProgress();
+    } catch (reason) {
+      setQuizError((reason as Error).message);
+    } finally { setBusy(false); }
+  }, [answers, busy, confidences, lessonId, onProgress, personalizationActive, result, session]);
+
   useEffect(() => {
-    if (!examModalOpen || result || timerMinutes <= 0 || remainingSeconds === null || remainingSeconds <= 0) return;
+    if (!session || result || remainingSeconds === null || remainingSeconds <= 0) return;
     const tick = window.setInterval(() => {
       setRemainingSeconds(current => (current === null ? null : Math.max(0, current - 1)));
     }, 1000);
     return () => window.clearInterval(tick);
-  }, [examModalOpen, result, timerMinutes, remainingSeconds]);
+  }, [session, result, remainingSeconds]);
 
-  const changeTimerMinutes = (minutes: number) => {
-    setTimerMinutes(minutes);
-    setRemainingSeconds(minutes > 0 ? minutes * 60 : null);
-  };
+  useEffect(() => {
+    if (
+      examModalOpen &&
+      session &&
+      !result &&
+      !busy &&
+      remainingSeconds === 0 &&
+      autoSubmittedSessionId.current !== session.session_id
+    ) {
+      autoSubmittedSessionId.current = session.session_id;
+      void submitExam({ timedOut: true });
+    }
+  }, [examModalOpen, session, result, busy, remainingSeconds, submitExam]);
 
   const toggleFlag = (index: number) => {
     setFlagged(current => current.includes(index) ? current.filter(i => i !== index) : [...current, index]);
@@ -441,14 +563,16 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     if (generatingQuiz || busy) return;
     setGeneratingQuiz(true);
     setQuizError("");
+    setCardsSavedMsg("");
     setResult(null);
     setFlagged([]);
-    setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : null);
     try {
       const created = await call<CourseExamSession>(`course/lessons/${lessonId}/quiz`, "POST", {}, 90000);
       setSession(created);
       setAnswers(created.questions.map(() => null));
       setConfidences(created.questions.map(() => null));
+      setRemainingSeconds(computeSessionRemainingSeconds(created));
+      autoSubmittedSessionId.current = null;
       setExamModalOpen(true);
     } catch (reason) {
       setQuizError((reason as Error).message);
@@ -458,23 +582,68 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     }
   }
 
-  async function submitExam() {
-    if (!session || busy || answers.some(answer => answer === null)) return;
-    setBusy(true);
-    setQuizError("");
+  const calibrationSummary = useMemo(
+    () => (result ? summarizeExamCalibration(result.results) : null),
+    [result],
+  );
+
+  const remediationCards = useMemo(() => {
+    if (!session || !result) return [];
+    return buildCourseRemediationCards(found.lesson.title, session.questions, result.results);
+  }, [found.lesson.title, result, session]);
+
+  async function saveRemediationCards() {
+    if (savingCards || remediationCards.length === 0) return;
+    setSavingCards(true);
+    setCardsSavedMsg("");
     try {
-      const hasConfidence = confidences.some(level => level !== null);
-      const graded = await call<ExamQuizResult>(`course/lessons/${lessonId}/quiz/submit`, "POST", {
-        sessionId: session.session_id,
-        answers,
-        ...(hasConfidence ? { confidences } : {}),
-      });
-      setResult(graded);
-      if (graded.passed) setFinished(true);
-      await onProgress();
+      const saved = await call<{ plan_id: string; added: number }>(
+        "course/remediation-cards",
+        "POST",
+        {
+          subject,
+          topic: `Củng cố ${subjects[subject]} · Bài ${found.number}`,
+          cards: remediationCards,
+        },
+      );
+      setCardsSavedMsg(
+        saved.added > 0
+          ? `Đã lưu ${saved.added} thẻ FSRS ưu tiên ôn lại vào kế hoạch tự học môn ${subjects[subject]}.`
+          : "Các thẻ củng cố này đã được lưu trước đó.",
+      );
+      onCardsChanged?.();
     } catch (reason) {
       setQuizError((reason as Error).message);
-    } finally { setBusy(false); }
+    } finally {
+      setSavingCards(false);
+    }
+  }
+
+  function askTutorFromResult() {
+    if (!session || !result || !personalizationActive) {
+      onAsk();
+      return;
+    }
+    const misconceptions: string[] = [];
+    const fragiles: string[] = [];
+    const gaps: string[] = [];
+    session.questions.forEach((q, idx) => {
+      const graded = result.results[idx];
+      if (!graded) return;
+      const quad = classifyCalibrationQuadrant(graded.correct, graded.confidence);
+      if (quad === "misconception") misconceptions.push(q.question);
+      else if (quad === "fragile") fragiles.push(q.question);
+      else if (!graded.correct) gaps.push(q.question);
+    });
+    const customPrompt = buildPersonalizedLessonTutorPrompt(lessonId, {
+      score: result.score,
+      timedOut: result.timed_out,
+      misconceptionQuestions: misconceptions,
+      fragileQuestions: fragiles,
+      gapQuestions: gaps,
+    });
+    setExamModalOpen(false);
+    onAsk(customPrompt);
   }
 
   async function submit(event: React.FormEvent) {
@@ -554,7 +723,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     </section>}
 
     <div className={styles.actions}>
-      <button type="button" onClick={onAsk}>{lesson ? "Hỏi trợ giảng về bài này" : "Nhờ trợ giảng giảng bài này"}</button>
+      <button type="button" onClick={() => onAsk()}>{lesson ? "Hỏi trợ giảng về bài này" : "Nhờ trợ giảng giảng bài này"}</button>
     </div>
 
     {error && <div className={styles.actions} role="alert">
@@ -565,11 +734,11 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
     <section className={styles.quiz} aria-labelledby="quiz-heading">
       <div className={styles.quizHeadingRow}>
         <div>
-          <h3 id="quiz-heading">Kiểm tra qua bài ({COURSE_EXAM_COUNT} câu)</h3>
+          <h3 id="quiz-heading">Kiểm tra qua bài ({COURSE_EXAM_COUNT} câu · {fixedExamMinutes} phút cố định)</h3>
           <p className={styles.meta}>
             {session
-              ? `${diffCounts.easy} Dễ · ${diffCounts.medium} Trung bình · ${diffCounts.hard} Khó · Đạt từ ${PASS_SCORE}% (${passCount}/${COURSE_EXAM_COUNT} câu) để qua bài.`
-              : `Đề gồm ${COURSE_EXAM_COUNT} câu ngẫu nhiên (11–12 Dễ, 6–7 Trung bình, 1–2 Khó). Đạt từ ${PASS_SCORE}% (${passCount}/${COURSE_EXAM_COUNT} câu) để mở bài tiếp theo.`}
+              ? `${diffCounts.easy} Dễ · ${diffCounts.medium} Trung bình · ${diffCounts.hard} Khó · Thời gian cố định ${fixedExamMinutes} phút (tự động nộp khi hết giờ) · Đạt từ ${PASS_SCORE}% (${passCount}/${COURSE_EXAM_COUNT} câu) để qua bài.`
+              : `Đề gồm ${COURSE_EXAM_COUNT} câu ngẫu nhiên (11–12 Dễ, 6–7 Trung bình, 1–2 Khó), thời gian cố định ${fixedExamMinutes} phút (tự động nộp khi hết giờ). Đạt từ ${PASS_SCORE}% (${passCount}/${COURSE_EXAM_COUNT} câu) để mở bài tiếp theo.`}
           </p>
         </div>
         {progress?.best_score ? (
@@ -681,18 +850,118 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
               answers={answers}
               flagged={flagged}
               results={result ? result.results.map(item => item.correct) : null}
-              timerMinutes={timerMinutes}
+              fixedTimerMinutes={fixedExamMinutes}
+              autoSubmitOnExpire
               remainingSeconds={remainingSeconds}
-              onChangeTimerMinutes={changeTimerMinutes}
               onJump={jumpToQuestion}
               readOnly={Boolean(result)}
             />
+            {!result && personalizationFeatureEnabled && !personalizationActive && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  padding: "10px 14px",
+                  borderRadius: 10,
+                  border: "1px solid var(--info-line)",
+                  background: "var(--info-soft)",
+                  color: "var(--info-ink)",
+                  fontSize: 13,
+                }}
+              >
+                <span>
+                  {consent.decided
+                    ? "Cá nhân hóa đang tắt. Bật đánh giá độ tự tin (Chưa chắc / Chắc chắn) để nhận chẩn đoán lỗi ngộ nhận và câu đoán trúng."
+                    : "Bật đánh giá độ tự tin 2 mốc (Chưa chắc / Chắc chắn) để cá nhân hóa lộ trình học? Dữ liệu chỉ dùng tối ưu hiệu quả học của riêng bạn."}
+                </span>
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={openConsentModal}
+                >
+                  Xem điều khoản &amp; Bật
+                </button>
+              </div>
+            )}
             {result && (
-              <p className={styles.score} data-passed={result.passed} role="status">
-                {result.passed
-                  ? `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Đã mở bài tiếp theo.`
-                  : `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Cần ${PASS_SCORE}% để qua bài, hãy tạo bộ câu hỏi mới và thử lại.`}
-              </p>
+              <div style={{ display: "grid", gap: 10 }}>
+                <p className={styles.score} data-passed={result.passed} role="status">
+                  {result.passed
+                    ? `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Đã mở bài tiếp theo.`
+                    : `Bạn đạt ${result.score}% (${result.correct_count}/${result.total} câu). Dễ: ${diffCorrect.easy}/${diffCounts.easy} · Trung bình: ${diffCorrect.medium}/${diffCounts.medium} · Khó: ${diffCorrect.hard}/${diffCounts.hard}. Cần ${PASS_SCORE}% để qua bài, hãy tạo bộ câu hỏi mới và thử lại.`}
+                  {typeof result.duration_seconds === "number"
+                    ? ` · Thời gian làm: ${formatTimerSeconds(result.duration_seconds)}/${fixedExamMinutes}:00${result.timed_out ? " (hết giờ, tự động nộp)" : ""}`
+                    : ""}
+                </p>
+
+                {personalizationActive && calibrationSummary && calibrationSummary.ratedCount > 0 && (
+                  <section
+                    aria-label="Chẩn đoán độ tự tin 2x2"
+                    style={{
+                      display: "grid",
+                      gap: 10,
+                      padding: 14,
+                      borderRadius: 12,
+                      border: "1px solid var(--line-strong)",
+                      background: "var(--surface-alt)",
+                    }}
+                  >
+                    <strong>Phân tích độ tự tin 2x2 ({calibrationSummary.ratedCount}/{result.total} câu đã đánh giá)</strong>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                        gap: 8,
+                        fontSize: 13,
+                      }}
+                    >
+                      <div style={{ padding: 10, borderRadius: 8, background: "var(--primary-soft)", color: "var(--primary-ink)" }}>
+                        <strong>{calibrationSummary.mastered}</strong> · Thành thạo (Chắc chắn + Đúng)
+                      </div>
+                      <div style={{ padding: 10, borderRadius: 8, background: "var(--danger-soft)", color: "var(--danger-ink)" }}>
+                        <strong>{calibrationSummary.misconception}</strong> · Ngộ nhận (Chắc chắn + Sai)
+                      </div>
+                      <div style={{ padding: 10, borderRadius: 8, background: "var(--warning-soft)", color: "var(--warning-ink)" }}>
+                        <strong>{calibrationSummary.fragile}</strong> · Đoán trúng (Chưa chắc + Đúng)
+                      </div>
+                      <div style={{ padding: 10, borderRadius: 8, background: "var(--info-soft)", color: "var(--info-ink)" }}>
+                        <strong>{calibrationSummary.gap}</strong> · Hổng kiến thức (Chưa chắc + Sai)
+                      </div>
+                    </div>
+                    <p className={styles.meta} style={{ margin: 0 }}>{calibrationSummary.advice}</p>
+                  </section>
+                )}
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                  {remediationCards.length > 0 && (
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      disabled={savingCards}
+                      onClick={() => void saveRemediationCards()}
+                    >
+                      {savingCards
+                        ? "Đang lưu thẻ FSRS…"
+                        : `Lưu ${remediationCards.length} thẻ FSRS (câu sai & đoán trúng)`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    onClick={askTutorFromResult}
+                  >
+                    Hỏi trợ giảng sửa chỗ nhầm
+                  </button>
+                </div>
+                {cardsSavedMsg && (
+                  <p className={styles.meta} role="status" style={{ margin: 0 }}>
+                    {cardsSavedMsg}
+                  </p>
+                )}
+              </div>
             )}
             {session.questions.map((item, index) => {
               const graded = result?.results[index];
@@ -729,10 +998,10 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                     {isChosen && !isAnswer && <span className={styles.optionTag} data-tone="wrong">Bạn chọn</span>}
                   </label>;
                 })}
-                {!result && chosenIndex !== null && (
+                {!result && chosenIndex !== null && personalizationActive && (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }} role="group" aria-label={`Mức tự tin câu ${index + 1}`}>
-                    <span className={styles.meta}>Tự tin:</span>
-                    {CONFIDENCE_LEVELS.map(level => (
+                    <span className={styles.meta}>Độ tự tin:</span>
+                    {BINARY_CONFIDENCE_LEVELS.map(level => (
                       <button
                         key={level}
                         type="button"
@@ -741,7 +1010,7 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                           current.map((value, i) => (i === index ? (value === level ? null : level) : value)),
                         )}
                         style={{
-                          padding: "3px 9px",
+                          padding: "3px 10px",
                           fontSize: 12,
                           borderRadius: 999,
                           border: "1px solid var(--line-strong)",
@@ -755,28 +1024,31 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                     ))}
                   </div>
                 )}
-                {graded && (
-                  <div className={styles.answerBox} data-correct={graded.correct}>
-                    <p className={styles.answerStatus}>
-                      {graded.correct
-                        ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`
-                        : `Chưa đúng · Bạn chọn ${chosenIndex !== null ? String.fromCharCode(65 + chosenIndex) : "—"} · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`}
-                      {graded.confidence ? ` · Tự tin: ${confidenceLabels[graded.confidence]}` : ""}
-                      {!graded.correct && graded.confidence === "high" ? " · Lỗi tự tin cao" : ""}
-                    </p>
-                    {typeof item.options[graded.answer] === "string" && (
-                      <div className={styles.answerOptionText}>
-                        <strong>{String.fromCharCode(65 + graded.answer)}.</strong>{" "}
-                        <Markdown content={item.options[graded.answer]} chatMath />
-                      </div>
-                    )}
-                    {graded.explanation && (
-                      <div className={styles.feedback}>
-                        <Markdown content={graded.explanation} chatMath />
-                      </div>
-                    )}
-                  </div>
-                )}
+                {graded && (() => {
+                  const quad = classifyCalibrationQuadrant(graded.correct, graded.confidence);
+                  return (
+                    <div className={styles.answerBox} data-correct={graded.correct}>
+                      <p className={styles.answerStatus}>
+                        {graded.correct
+                          ? `Đúng · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`
+                          : `Chưa đúng · Bạn chọn ${chosenIndex !== null ? String.fromCharCode(65 + chosenIndex) : "Bỏ trống"} · Đáp án đúng: ${String.fromCharCode(65 + graded.answer)}.`}
+                        {graded.confidence ? ` · Độ tự tin: ${confidenceLabels[graded.confidence]}` : ""}
+                        {quad ? ` · ${CALIBRATION_QUADRANT_LABELS[quad]}` : ""}
+                      </p>
+                      {typeof item.options[graded.answer] === "string" && (
+                        <div className={styles.answerOptionText}>
+                          <strong>{String.fromCharCode(65 + graded.answer)}.</strong>{" "}
+                          <Markdown content={item.options[graded.answer]} chatMath />
+                        </div>
+                      )}
+                      {graded.explanation && (
+                        <div className={styles.feedback}>
+                          <Markdown content={graded.explanation} chatMath />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </fieldset>;
             })}
           </form>

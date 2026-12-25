@@ -23,6 +23,7 @@ FEATURE_FLAG_KEYS = (
     "feature.support_center",
     "feature.ai_message_feedback",
     "feature.system_announcements",
+    "feature.learning_personalization",
 )
 
 DEFAULT_FEATURE_FLAGS = {key: True for key in FEATURE_FLAG_KEYS}

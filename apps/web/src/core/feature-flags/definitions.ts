@@ -17,6 +17,7 @@ export const FEATURE_FLAG_KEYS = [
   "feature.support_center",
   "feature.ai_message_feedback",
   "feature.system_announcements",
+  "feature.learning_personalization",
 ] as const;
 
 export type FeatureFlagKey = (typeof FEATURE_FLAG_KEYS)[number];
@@ -116,6 +117,7 @@ export const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagKey, boolean> = {
   "feature.support_center": true,
   "feature.ai_message_feedback": true,
   "feature.system_announcements": true,
+  "feature.learning_personalization": true,
 };
 
 export const FEATURE_FLAG_META: Record<
@@ -217,5 +219,11 @@ export const FEATURE_FLAG_META: Record<
     category: "release",
     disabledMessage:
       "Thông báo hệ thống đang tạm ẩn.",
+  },
+  "feature.learning_personalization": {
+    name: "Learning Personalization & 2x2 Calibration",
+    category: "release",
+    disabledMessage:
+      "Tính năng cá nhân hóa học tập và độ tự tin hiện đang tạm ngưng bảo trì.",
   },
 };

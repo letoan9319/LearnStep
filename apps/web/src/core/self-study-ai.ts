@@ -274,10 +274,12 @@ export function interleavedQuizPrompt(
 }
 
 export const CONFIDENCE_LEVELS = ["low", "medium", "high"] as const;
+export const BINARY_CONFIDENCE_LEVELS = ["low", "high"] as const;
 export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
+export type BinaryConfidenceLevel = (typeof BINARY_CONFIDENCE_LEVELS)[number];
 export const confidenceLabels: Record<ConfidenceLevel, string> = {
-  low: "Đoán",
-  medium: "Khá chắc",
+  low: "Chưa chắc",
+  medium: "Khá chắc (cũ)",
   high: "Chắc chắn",
 };
 

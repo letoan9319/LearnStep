@@ -10,6 +10,11 @@ import { shouldShowWelcomeGuide } from "@/core/study-guide";
 import { extractRoleNames, resolveUserPermissions } from "@/core/roles";
 import { featureFlags } from "@/core/feature-flags/server";
 import { FeatureFlagProvider } from "@/components/feature-flag-provider";
+import { LearningConsentProvider } from "@/components/learning-consent-provider";
+import {
+  DEFAULT_LEARNING_CONSENT,
+  type LearningConsentState,
+} from "@/core/learning-consent";
 import type { AvatarId } from "@/core/pixel-packs";
 
 export const viewport: Viewport = { interactiveWidget: "resizes-content" };
@@ -45,10 +50,17 @@ export default async function StudyPage({ searchParams }: {
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect("/auth");
-  const [profileResult, rolesResult] = await Promise.all([
+  const [profileResult, rolesResult, consentResult] = await Promise.all([
     db.from("profiles").select("username,avatar_id").eq("id", user.id).maybeSingle(),
     db.from("user_roles").select("role").eq("user_id", user.id),
+    db.rpc("app_get_learning_consent"),
   ]);
+  const initialConsent: LearningConsentState =
+    !consentResult?.error &&
+    consentResult?.data &&
+    typeof consentResult.data === "object"
+      ? (consentResult.data as LearningConsentState)
+      : DEFAULT_LEARNING_CONSENT;
   const profile = profileResult.error?.code === "42703"
     ? (await db.from("profiles").select("username").eq("id", user.id).maybeSingle()).data
     : profileResult.data;
@@ -76,16 +88,18 @@ export default async function StudyPage({ searchParams }: {
   const library = query.library === "personal" ? "documents" : query.library === "knowledge" ? "knowledge" : null;
   return (
     <FeatureFlagProvider initialFlags={initialFlags}>
-      <StudyWorkspace userId={user.id} username={profile.username} permissions={permissions}
-        initialAvatar={(profileResult.data?.avatar_id ?? null) as AvatarId | null}
-        initialWelcome={shouldShowWelcomeGuide(query.welcome, conversation.success, Boolean(library))}
-        initialConversationId={conversation.success ? conversation.data : null}
-        initialLibrary={library}
-        initialDocId={docParam.success ? docParam.data : null}
-        initialPrompt={promptParam || null}
-        initialSupportTab={initialSupportTab}
-        initialSupportCategory={initialSupportCategory}
-        initialSupportTrace={initialSupportTrace} />
+      <LearningConsentProvider initialConsent={initialConsent}>
+        <StudyWorkspace userId={user.id} username={profile.username} permissions={permissions}
+          initialAvatar={(profileResult.data?.avatar_id ?? null) as AvatarId | null}
+          initialWelcome={shouldShowWelcomeGuide(query.welcome, conversation.success, Boolean(library))}
+          initialConversationId={conversation.success ? conversation.data : null}
+          initialLibrary={library}
+          initialDocId={docParam.success ? docParam.data : null}
+          initialPrompt={promptParam || null}
+          initialSupportTab={initialSupportTab}
+          initialSupportCategory={initialSupportCategory}
+          initialSupportTrace={initialSupportTrace} />
+      </LearningConsentProvider>
     </FeatureFlagProvider>
   );
 }

@@ -11,7 +11,9 @@ import {
   pickCourseExamDistribution,
   quizSubmitSchema,
   type CourseExamItem,
+  type CourseRetakePersonalizationFocus,
 } from "@/core/course";
+import { uuid } from "@/core/validation";
 import {
   callDeployDirect,
   DeployDirectError,
@@ -38,6 +40,26 @@ const courseVideoUploadSchema = z
   .object({
     sizeBytes: z.number().int().min(1).max(100 * 1024 * 1024),
     contentType: z.literal("video/mp4"),
+  })
+  .strict();
+
+const courseRemediationCardsSchema = z
+  .object({
+    subject: subjectSchema,
+    topic: z.string().trim().min(1).max(120),
+    cards: z
+      .array(
+        z
+          .object({
+            id: uuid,
+            front: z.string().trim().min(1).max(500),
+            back: z.string().trim().min(1).max(1000),
+            misconception: z.boolean().optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20),
   })
   .strict();
 
@@ -87,6 +109,16 @@ export async function handleCourseApi(ctx: ApiContext): Promise<Response | null>
     });
     checkCourse(error, "Kiểm tra chẩn đoán");
     return json(data);
+  }
+  if (rawId === "remediation-cards" && parts.length === 2 && method === "POST") {
+    const value = courseRemediationCardsSchema.parse(await body());
+    const { data, error } = await db.rpc("app_save_course_remediation_cards", {
+      p_subject: value.subject,
+      p_topic: value.topic,
+      p_cards: value.cards,
+    });
+    checkCourse(error, "Lưu thẻ củng cố FSRS");
+    return json(data, 201);
   }
   if (rawId === "manage" && parts.length === 2 && method === "GET") {
     const { data, error } = await db.rpc("app_manage_course_lessons", { p_subject: subject() });
@@ -174,14 +206,20 @@ export async function handleCourseApi(ctx: ApiContext): Promise<Response | null>
         if (limited) return limited;
       }
       checkCourse(prepError);
-      const prep = (prepData ?? {}) as { lesson_body?: string; chunks?: DirectChatChunk[] };
+      const prep = (prepData ?? {}) as {
+        lesson_body?: string;
+        chunks?: DirectChatChunk[];
+        personalization_focus?: CourseRetakePersonalizationFocus | null;
+      };
       const chunks = Array.isArray(prep.chunks) ? prep.chunks : [];
       const lessonBody = typeof prep.lesson_body === "string" ? prep.lesson_body : "";
+      const personalizationFlagOn = await ctx.isFlagEnabled("feature.learning_personalization");
+      const retakeFocus = personalizationFlagOn ? (prep.personalization_focus ?? null) : null;
       const dist = pickCourseExamDistribution();
       const subjectKey = lesson.split(".")[0] as z.infer<typeof subjectSchema>;
 
       const firstGen = await callDeployExamTracked({
-        question: courseExamPrompt(lesson, dist, [], lessonBody),
+        question: courseExamPrompt(lesson, dist, [], lessonBody, retakeFocus),
         history: [],
         chunks,
         subject: subjectKey,
@@ -222,11 +260,12 @@ export async function handleCourseApi(ctx: ApiContext): Promise<Response | null>
       return json(sessionData, 201);
     }
     if (parts.length === 5 && parts[3] === "quiz" && parts[4] === "submit" && method === "POST") {
-      const { sessionId, answers, confidences } = courseQuizSessionSubmitSchema.parse(await body());
+      const { sessionId, answers, confidences, timedOut } = courseQuizSessionSubmitSchema.parse(await body());
       const { data, error } = await db.rpc("app_submit_course_quiz_session", {
         p_session: sessionId,
         p_answers: answers,
         ...(confidences !== undefined ? { p_confidences: confidences } : {}),
+        ...(timedOut ? { p_timed_out: true } : {}),
       });
       checkCourse(error);
       return json(data);

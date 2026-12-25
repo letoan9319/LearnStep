@@ -40,5 +40,22 @@ describe("ExamNavigator", () => {
     expect(gradedHtml).toContain("Đúng 1/2 câu");
     expect(gradedHtml).toContain('data-state="correct"');
     expect(gradedHtml).toContain('data-state="wrong"');
+
+    const fixedHtml = renderToStaticMarkup(
+      <ExamNavigator
+        total={20}
+        answers={Array.from({ length: 20 }, (_, i) => (i < 5 ? 0 : null))}
+        flagged={[]}
+        fixedTimerMinutes={25}
+        autoSubmitOnExpire
+        remainingSeconds={1500}
+        onJump={noop}
+      />,
+    );
+    expect(fixedHtml).toContain("Thời gian cố định:");
+    expect(fixedHtml).toContain("25 phút");
+    expect(fixedHtml).toContain("25:00");
+    expect(fixedHtml).not.toContain("<select");
+    expect(fixedHtml).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 });

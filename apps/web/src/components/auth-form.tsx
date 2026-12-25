@@ -489,6 +489,9 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
         <Link className="text-link" href="/status" prefetch={false}>
           Trạng thái hệ thống
         </Link>
+        <Link className="text-link" href="/terms" prefetch={false}>
+          Điều khoản dữ liệu
+        </Link>
       </div>
     </main>
   );

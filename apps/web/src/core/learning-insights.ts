@@ -1,4 +1,5 @@
 import { course, type CourseQuizDifficulty, type LessonProgress } from "./course";
+import type { LearningConsentState } from "./learning-consent";
 import { cleanGenerated, sanitizeCardMath, type ConfidenceLevel } from "./self-study-ai";
 import type { ForecastDay } from "./study-cards";
 import { subjects, type Subject } from "./validation";
@@ -8,7 +9,21 @@ export type CalibrationStats = {
   high_conf_total: number;
   high_conf_right: number;
   high_conf_wrong: number;
+  low_conf_total?: number;
   low_conf_right: number;
+  low_conf_wrong?: number;
+};
+
+export type CourseDifficultyStats = Record<
+  CourseQuizDifficulty,
+  { total: number; correct: number }
+>;
+
+export type CourseTimingStats = {
+  completed_exams: number;
+  timed_out_exams: number;
+  avg_duration_seconds: number;
+  time_limit_seconds: number;
 };
 
 export type MistakeEntry = {
@@ -44,7 +59,11 @@ export type WeakCardEntry = {
 
 export type LearningInsights = {
   today: string;
+  consent?: LearningConsentState;
   calibration?: CalibrationStats;
+  difficulty_stats?: CourseDifficultyStats;
+  timing_stats?: CourseTimingStats;
+  fragile_items?: MistakeEntry[];
   progress: LessonProgress[];
   practice_mistakes: MistakeEntry[];
   course_mistakes: MistakeEntry[];

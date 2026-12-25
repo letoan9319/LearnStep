@@ -204,6 +204,9 @@ export default function Home() {
             <Link className="text-link" href="/status" prefetch={false}>
               Trạng thái hệ thống
             </Link>
+            <Link className="text-link" href="/terms" prefetch={false}>
+              Điều khoản dữ liệu
+            </Link>
             <a className="text-link" href="#dau-trang">
               Về đầu trang
             </a>

@@ -100,7 +100,7 @@ export function LearningPlans({
 }: {
   documents: PlanDocument[];
   onAsk: (ids: string[], topic: string, subject: Subject, customQuestion?: string) => void;
-  onAskLesson: (subject: Subject, lessonId: string) => void;
+  onAskLesson: (subject: Subject, lessonId: string, customPrompt?: string) => void;
   /** Incremented by the workspace to open self study and review every due card. */
   reviewRequest?: number;
   onCardsChanged?: () => void;
@@ -1072,7 +1072,7 @@ export function LearningPlans({
       <button disabled={busy} aria-pressed={mode === "self"} onClick={() => update("self")}>Tự học</button>
     </nav>
     {mode === "guided" && !legacy && <>
-      <CoursePath onAsk={onAskLesson} onQuotaChanged={onQuotaChanged} />
+      <CoursePath onAsk={onAskLesson} onQuotaChanged={onQuotaChanged} onCardsChanged={onCardsChanged} />
       {allModePlans.length > 0 && <p className={styles.legacy}>
         <button type="button" onClick={() => setLegacy(true)}>Xem {allModePlans.length} kế hoạch theo tiến trình đã tạo trước đây</button>
       </p>}

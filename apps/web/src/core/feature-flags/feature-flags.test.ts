@@ -44,8 +44,8 @@ function makeRule(overrides: Partial<FeatureFlagRule> = {}): FeatureFlagRule {
 }
 
 describe("feature flag definitions & evaluator", () => {
-  it("recognizes all 16 seeded keys", () => {
-    expect(FEATURE_FLAG_KEYS).toHaveLength(16);
+  it("recognizes all 17 seeded keys", () => {
+    expect(FEATURE_FLAG_KEYS).toHaveLength(17);
     for (const key of FEATURE_FLAG_KEYS) {
       expect(isFeatureFlagKey(key)).toBe(true);
       expect(DEFAULT_FEATURE_FLAGS[key]).toBe(true);

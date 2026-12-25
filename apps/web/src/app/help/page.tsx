@@ -24,6 +24,9 @@ export default function HelpPage() {
             <Link className={styles.navLink} href="/status" prefetch={false}>
               Trạng thái hệ thống
             </Link>
+            <Link className={styles.navLink} href="/terms" prefetch={false}>
+              Điều khoản
+            </Link>
             <Link className="button small" href="/study" prefetch={false}>
               Vào góc học tập
             </Link>

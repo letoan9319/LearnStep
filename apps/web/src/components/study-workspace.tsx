@@ -1479,11 +1479,11 @@ export function StudyWorkspace({
             onCardsChanged={() => setDueReload(value => value + 1)}
             onQuotaChanged={() => void refreshQuota()}
             onStreakChanged={() => void refresh()}
-            onAskLesson={(subject, lessonId) => {
+            onAskLesson={(subject, lessonId, customPrompt) => {
               openConversation(null);
               setSelected([]);
               setChatSubject(subject);
-              setQuestion(tutorPrompt(lessonId));
+              setQuestion(customPrompt || tutorPrompt(lessonId));
             }} />
         </div>}
         <div

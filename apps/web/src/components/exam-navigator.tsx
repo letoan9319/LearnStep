@@ -23,6 +23,8 @@ export type ExamNavigatorProps = {
   flagged: number[];
   results?: boolean[] | null;
   timerMinutes?: number;
+  fixedTimerMinutes?: number;
+  autoSubmitOnExpire?: boolean;
   remainingSeconds?: number | null;
   onChangeTimerMinutes?: (minutes: number) => void;
   onJump: (index: number) => void;
@@ -35,6 +37,8 @@ export function ExamNavigator({
   flagged,
   results = null,
   timerMinutes = 0,
+  fixedTimerMinutes,
+  autoSubmitOnExpire = false,
   remainingSeconds = null,
   onChangeTimerMinutes,
   onJump,
@@ -42,8 +46,13 @@ export function ExamNavigator({
 }: ExamNavigatorProps) {
   const flaggedSet = new Set(flagged);
   const answeredCount = answers.filter(item => item !== null).length;
-  const expired = remainingSeconds !== null && timerMinutes > 0 && remainingSeconds <= 0;
-  const urgent = remainingSeconds !== null && timerMinutes > 0 && remainingSeconds > 0 && remainingSeconds <= 180;
+  const effectiveMinutes =
+    typeof fixedTimerMinutes === "number" && fixedTimerMinutes > 0
+      ? fixedTimerMinutes
+      : timerMinutes;
+  const isFixed = typeof fixedTimerMinutes === "number" && fixedTimerMinutes > 0;
+  const expired = remainingSeconds !== null && effectiveMinutes > 0 && remainingSeconds <= 0;
+  const urgent = remainingSeconds !== null && effectiveMinutes > 0 && remainingSeconds > 0 && remainingSeconds <= 180;
 
   return (
     <div className={styles.wrap} aria-label="Điều hướng câu hỏi và thời gian">
@@ -61,7 +70,26 @@ export function ExamNavigator({
           )}
         </div>
 
-        {!readOnly && onChangeTimerMinutes && (
+        {!readOnly && isFixed && (
+          <div className={styles.timerBox}>
+            <span className={styles.timerLabel}>
+              Thời gian cố định: <strong>{fixedTimerMinutes} phút</strong>
+            </span>
+            {remainingSeconds !== null && (
+              <span
+                className={styles.timerValue}
+                data-urgent={urgent || undefined}
+                data-expired={expired || undefined}
+                role="timer"
+                aria-live="off"
+              >
+                {expired ? "Hết giờ (00:00)" : formatTimerSeconds(remainingSeconds)}
+              </span>
+            )}
+          </div>
+        )}
+
+        {!readOnly && !isFixed && onChangeTimerMinutes && (
           <div className={styles.timerBox}>
             <label className={styles.timerLabel}>
               Thời gian
@@ -132,7 +160,9 @@ export function ExamNavigator({
 
       {expired && !readOnly && (
         <p className={styles.expiredNote} role="status">
-          Đã hết thời gian làm bài. Bạn vẫn có thể kiểm tra lại các câu rồi bấm Nộp bài.
+          {autoSubmitOnExpire
+            ? "Đã hết thời gian làm bài. Hệ thống đang tự động nộp các câu bạn đã chọn."
+            : "Đã hết thời gian làm bài. Bạn vẫn có thể kiểm tra lại các câu rồi bấm Nộp bài."}
         </p>
       )}
     </div>

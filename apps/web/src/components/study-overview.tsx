@@ -160,7 +160,7 @@ export function StudyOverview({ username, documents, conversations, streak, stre
                       </div>}
             </section>
           </div>
-          <LearningInsightsPanel onOpenPlans={onPlans} onAskMistake={onAskMistake} onDataLoaded={setInsights} />
+          <LearningInsightsPanel onOpenPlans={onPlans} onReview={onReview} onAskMistake={onAskMistake} onDataLoaded={setInsights} />
         </div>
 
         <aside className={styles.sideColumn} aria-label="Tiến độ và kế hoạch">

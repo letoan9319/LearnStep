@@ -12,8 +12,10 @@ import {
   type MistakeEntry,
   type MistakePattern,
 } from "@/core/learning-insights";
+import { buildNextBestActions } from "@/core/learning-personalization";
 import { confidenceLabels } from "@/core/self-study-ai";
 import { subjects, type Subject } from "@/core/validation";
+import { useLearningConsent } from "./learning-consent-provider";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
@@ -29,25 +31,39 @@ const formatTime = new Intl.DateTimeFormat("vi-VN", {
 
 export function LearningInsightsPanel({
   onOpenPlans,
+  onReview,
   onAskMistake,
   onDataLoaded,
 }: {
   onOpenPlans: () => void;
+  onReview?: () => void;
   onAskMistake?: (prompt: string, subject: Subject) => void;
   onDataLoaded?: (data: LearningInsights) => void;
 }) {
+  const {
+    personalizationFeatureEnabled,
+    personalizationActive,
+    openConsentModal,
+  } = useLearningConsent();
   const [data, setData] = useState<LearningInsights | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const [activeSubject, setActiveSubject] = useState<Subject>("calculus");
   const [modalOpen, setModalOpen] = useState(false);
   const [filterSubject, setFilterSubject] = useState<Subject | "all">("all");
-  const [filterSource, setFilterSource] = useState<"all" | "practice" | "course" | "cards" | "high_conf">("all");
+  const [filterSource, setFilterSource] = useState<"all" | "practice" | "course" | "cards" | "high_conf" | "fragile">("all");
   const [patterns, setPatterns] = useState<MistakePattern[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
   const [aiJobId, setAiJobId] = useState<string | null>(null);
   const aiCancelled = useRef(false);
+
+  useEffect(() => {
+    const onConsentChanged = () => setReloadTick((n) => n + 1);
+    window.addEventListener("learnstep:consent-changed", onConsentChanged);
+    return () => window.removeEventListener("learnstep:consent-changed", onConsentChanged);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -73,7 +89,7 @@ export function LearningInsightsPanel({
       active = false;
       aiCancelled.current = true;
     };
-  }, []);
+  }, [reloadTick]);
 
   const allMistakes = useMemo<MistakeEntry[]>(() => {
     if (!data) return [];
@@ -96,13 +112,23 @@ export function LearningInsightsPanel({
 
   const filteredMistakes = useMemo(() => {
     if (filterSource === "cards") return [];
+    if (filterSource === "fragile") {
+      return (data?.fragile_items ?? []).filter(
+        item => filterSubject === "all" || item.subject === filterSubject,
+      );
+    }
     return allMistakes.filter(item => {
       if (filterSubject !== "all" && item.subject !== filterSubject) return false;
       if (filterSource === "high_conf") return item.confidence === "high";
       if (filterSource !== "all" && item.source !== filterSource) return false;
       return true;
     });
-  }, [allMistakes, filterSource, filterSubject]);
+  }, [allMistakes, data?.fragile_items, filterSource, filterSubject]);
+
+  const nextBestActions = useMemo(
+    () => (personalizationActive ? buildNextBestActions(data, 3) : []),
+    [data, personalizationActive],
+  );
 
   const filteredWeakCards = useMemo(() => {
     if (!data) return [];
@@ -179,6 +205,95 @@ export function LearningInsightsPanel({
 
       {data && (
         <>
+          {personalizationFeatureEnabled && !personalizationActive && (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                padding: "12px 16px",
+                borderRadius: 12,
+                border: "1px solid var(--info-line)",
+                background: "var(--info-soft)",
+                color: "var(--info-ink)",
+                fontSize: 14,
+              }}
+            >
+              <div>
+                <strong>Cá nhân hóa lộ trình từ quá trình học đang tắt</strong>
+                <p className={styles.meta} style={{ margin: "4px 0 0", color: "inherit" }}>
+                  Bật đánh giá độ tự tin 2 mốc để nhận gợi ý bước học ưu tiên (Ngộ nhận, Đoán trúng, FSRS). Dữ liệu chỉ dùng tối ưu hiệu quả học của riêng bạn.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="button secondary small"
+                onClick={openConsentModal}
+              >
+                Xem điều khoản &amp; Bật
+              </button>
+            </div>
+          )}
+
+          {personalizationActive && nextBestActions.length > 0 && (
+            <div
+              aria-label="Bước học tối ưu tiếp theo"
+              style={{
+                display: "grid",
+                gap: 10,
+                padding: 16,
+                borderRadius: 12,
+                border: "1px solid var(--green-line)",
+                background: "var(--surface-alt)",
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
+                <strong>Bước học tối ưu tiếp theo (cá nhân hóa cho bạn)</strong>
+                <span className={styles.meta}>Ưu tiên theo ngộ nhận, câu đoán trúng và lịch FSRS</span>
+              </div>
+              <div style={{ display: "grid", gap: 8 }}>
+                {nextBestActions.map((act) => (
+                  <div
+                    key={act.id}
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      border: "1px solid var(--line)",
+                      background: "var(--surface)",
+                    }}
+                  >
+                    <div style={{ display: "grid", gap: 2, maxWidth: "66ch" }}>
+                      <strong>{act.title}</strong>
+                      <span className={styles.meta}>{act.reason}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => {
+                        if ((act.kind === "fix_misconception" || act.kind === "reinforce_fragile") && act.prompt && act.subject && onAskMistake) {
+                          onAskMistake(act.prompt, act.subject);
+                        } else if (act.kind === "review_cards" && onReview) {
+                          onReview();
+                        } else {
+                          onOpenPlans();
+                        }
+                      }}
+                    >
+                      {act.ctaLabel}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className={styles.subjectTabs} role="tablist" aria-label="Chọn môn xem độ thuần thục">
             {subjectIds.map(id => (
               <button
@@ -236,12 +351,8 @@ export function LearningInsightsPanel({
                 <strong>Dự báo ôn thẻ 7 ngày tới (FSRS)</strong>
                 <span className={styles.meta}>
                   {data.card_totals.total} thẻ · Độ bền TB {data.card_totals.avg_stability} ngày
-                  {data.calibration && data.calibration.total_rated > 0
-                    ? ` · Tự tin chuẩn: ${
-                        data.calibration.high_conf_total > 0
-                          ? `${Math.round((100 * data.calibration.high_conf_right) / data.calibration.high_conf_total)}% (${data.calibration.high_conf_wrong} lỗi tự tin cao)`
-                          : `${data.calibration.total_rated} câu đã đánh giá`
-                      }`
+                  {personalizationActive && data.calibration && data.calibration.total_rated > 0
+                    ? ` · 2x2: ${data.calibration.high_conf_right} thành thạo · ${data.calibration.high_conf_wrong} ngộ nhận · ${data.calibration.low_conf_right} đoán trúng`
                     : ""}
                 </span>
               </div>
@@ -312,10 +423,15 @@ export function LearningInsightsPanel({
               Nguồn lỗi
               <select
                 value={filterSource}
-                onChange={event => setFilterSource(event.target.value as "all" | "practice" | "course" | "cards" | "high_conf")}
+                onChange={event => setFilterSource(event.target.value as "all" | "practice" | "course" | "cards" | "high_conf" | "fragile")}
               >
-                <option value="all">Tất cả nguồn</option>
-                <option value="high_conf">Lỗi tự tin cao (ưu tiên)</option>
+                <option value="all">Tất cả nguồn lỗi</option>
+                <option value="high_conf">Ngộ nhận — Lỗi tự tin cao (ưu tiên)</option>
+                {personalizationActive && (
+                  <option value="fragile">
+                    Đoán trúng — Chưa chắc nhưng đúng ({data?.fragile_items?.length ?? 0})
+                  </option>
+                )}
                 <option value="practice">Luyện tập tự học</option>
                 <option value="course">Thi 20 câu tiến trình</option>
                 <option value="cards">Thẻ ghi nhớ hay quên</option>

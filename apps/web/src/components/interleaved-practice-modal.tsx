@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { course, type QuizItem } from "@/core/course";
 import {
+  BINARY_CONFIDENCE_LEVELS,
   cardsFromMistakes,
-  CONFIDENCE_LEVELS,
   confidenceLabels,
   interleavedQuizPrompt,
   parseQuiz,
@@ -18,6 +18,7 @@ import {
 } from "@/core/self-study-ai";
 import type { Subject } from "@/core/validation";
 import { ExamNavigator } from "./exam-navigator";
+import { useLearningConsent } from "./learning-consent-provider";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
@@ -42,6 +43,11 @@ export function InterleavedPracticeModal({
   onCardsAdded: () => void;
   onQuotaChanged?: () => void;
 }) {
+  const {
+    personalizationFeatureEnabled,
+    personalizationActive,
+    openConsentModal,
+  } = useLearningConsent();
   const chapters = course[subject];
   const [selectedIds, setSelectedIds] = useState<string[]>(() => chapters.slice(0, 3).map((ch) => ch.id));
   const [count, setCount] = useState(12);
@@ -143,7 +149,7 @@ export function InterleavedPracticeModal({
       const payloadItems: PracticeItem[] = items.map((entry, idx) => ({
         ...entry,
         answer: answers[idx],
-        confidence: confidences[idx] ?? null,
+        confidence: personalizationActive ? (confidences[idx] ?? null) : null,
       }));
       const response = await fetch("/api/practice", {
         method: "POST",
@@ -304,6 +310,14 @@ export function InterleavedPracticeModal({
               }}
               onJump={(idx) => document.getElementById(`interleave-q-${idx}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
             />
+            {personalizationFeatureEnabled && !personalizationActive && (
+              <p className={styles.meta}>
+                Chế độ tự học cho phép tự chọn thời gian.{" "}
+                <button type="button" className="text-link" onClick={openConsentModal}>
+                  Bật chọn độ tự tin (2 mốc) theo điều khoản dữ liệu
+                </button>
+              </p>
+            )}
             {items.map((item, idx) => (
               <div id={`interleave-q-${idx}`} key={idx} className={styles.question}>
                 <div className={styles.qHead}>
@@ -322,10 +336,10 @@ export function InterleavedPracticeModal({
                     <Markdown content={opt} chatMath />
                   </label>
                 ))}
-                {answers[idx] !== null && (
+                {answers[idx] !== null && personalizationActive && (
                   <div className={styles.confRow} role="group" aria-label={`Mức tự tin câu ${idx + 1}`}>
-                    <span className={styles.meta}>Mức tự tin:</span>
-                    {CONFIDENCE_LEVELS.map((level) => (
+                    <span className={styles.meta}>Độ tự tin:</span>
+                    {BINARY_CONFIDENCE_LEVELS.map((level) => (
                       <button
                         key={level}
                         type="button"

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { QuizItem } from "@/core/course";
 import {
+  BINARY_CONFIDENCE_LEVELS,
   cardsFromMistakes,
-  CONFIDENCE_LEVELS,
   confidenceLabels,
   parseQuiz,
   practiceScore,
@@ -19,6 +19,7 @@ import {
 import { subjects, type Subject } from "@/core/validation";
 import { ExamNavigator } from "./exam-navigator";
 import { InterleavedPracticeModal } from "./interleaved-practice-modal";
+import { useLearningConsent } from "./learning-consent-provider";
 import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
@@ -49,6 +50,11 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
   onCardsAdded: () => void;
   onQuotaChanged?: () => void;
 }) {
+  const {
+    personalizationFeatureEnabled,
+    personalizationActive,
+    openConsentModal,
+  } = useLearningConsent();
   const [scope, setScope] = useState(defaultScope);
   const [count, setCount] = useState(5);
   const [difficulty, setDifficulty] = useState<StudyDifficulty>("medium");
@@ -183,7 +189,7 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
       const items: PracticeItem[] = quiz.items.map((item, index) => ({
         ...item,
         answer: answers[index],
-        ...(confidences[index] ? { confidence: confidences[index] } : {}),
+        ...(personalizationActive && confidences[index] ? { confidence: confidences[index] } : {}),
       }));
       const attempt = await call<PracticeAttempt>("practice", "POST", {
         id: crypto.randomUUID(),
@@ -406,7 +412,17 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
             onChangeTimerMinutes={changeTimerMinutes}
             onJump={idx => jumpToQuestion("practice-q", idx)}
           />
-          <p className={styles.meta}>Câu nào sai đề hoặc chưa rõ, bạn có thể bấm "Bỏ câu này" trước khi nộp.</p>
+          <p className={styles.meta}>
+            Chế độ tự học cho phép tự chọn thời gian linh hoạt. Câu nào sai đề hoặc chưa rõ, bạn có thể bấm &quot;Bỏ câu này&quot; trước khi nộp.
+            {personalizationFeatureEnabled && !personalizationActive && (
+              <>
+                {" "}
+                <button type="button" className="text-link" onClick={openConsentModal}>
+                  Bật chọn độ tự tin (2 mốc) theo điều khoản dữ liệu
+                </button>
+              </>
+            )}
+          </p>
           {quiz.items.map((item, index) => (
             <div id={`practice-q-${index}`} key={index} className={styles.question} role="radiogroup" aria-label={`Câu ${index + 1}`}>
               <div className={styles.questionText}><strong>Câu {index + 1}.</strong> <Markdown content={item.question} chatMath /></div>
@@ -421,10 +437,10 @@ export function PlanPractice({ planId, saved, subject, documentIds, defaultScope
                   <span>{letter(optionIndex)}.</span> <Markdown content={option} chatMath />
                 </label>
               ))}
-              {answers[index] !== null && (
+              {answers[index] !== null && personalizationActive && (
                 <div className={styles.actions} role="group" aria-label={`Mức tự tin câu ${index + 1}`}>
-                  <span className={styles.meta}>Tự tin:</span>
-                  {CONFIDENCE_LEVELS.map(level => (
+                  <span className={styles.meta}>Độ tự tin:</span>
+                  {BINARY_CONFIDENCE_LEVELS.map(level => (
                     <button
                       key={level}
                       type="button"

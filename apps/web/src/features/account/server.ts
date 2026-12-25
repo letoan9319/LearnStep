@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { isDirectDeployConfigured } from "@/core/deploy-direct";
 import { featureFlags } from "@/core/feature-flags/server";
+import {
+  DEFAULT_LEARNING_CONSENT,
+  learningConsentUpdateSchema,
+  LEARNING_CONSENT_VERSION,
+} from "@/core/learning-consent";
 import { avatarIds } from "@/core/pixel-packs";
 import { profileSchema, USERNAME_HELP } from "@/core/profile";
 import {
@@ -22,6 +27,31 @@ export async function handleAccountApi(ctx: ApiContext): Promise<Response | null
     const roles = featureFlags.requiresRoles() ? await ctx.getRoles() : [];
     const evaluated = await featureFlags.evaluateAll({ userId: user.id, roles });
     return json(evaluated);
+  }
+
+  if (resource === "consent") {
+    if (method === "GET" && parts.length === 1) {
+      const { data, error } = await db.rpc("app_get_learning_consent");
+      if (error && ["PGRST202", "PGRST205", "42P01", "42883"].includes(error.code || "")) {
+        return json(DEFAULT_LEARNING_CONSENT);
+      }
+      check(error);
+      return json(data ?? DEFAULT_LEARNING_CONSENT);
+    }
+    if (method === "POST" && parts.length === 1) {
+      const value = learningConsentUpdateSchema.parse(await body());
+      const { data, error } = await db.rpc("app_set_learning_consent", {
+        p_enabled: value.enabled,
+        p_version: value.version ?? LEARNING_CONSENT_VERSION,
+      });
+      checkCourse(error, "Điều khoản dữ liệu học tập");
+      return json(data);
+    }
+    if (method === "DELETE" && parts.length === 2 && rawId === "data") {
+      const { data, error } = await db.rpc("app_clear_learning_confidence_data");
+      checkCourse(error, "Xóa dữ liệu độ tự tin");
+      return json(data);
+    }
   }
 
   if (resource === "profile" && method === "POST" && parts.length === 2 && rawId === "avatar") {

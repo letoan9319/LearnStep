@@ -310,11 +310,24 @@ export type PublicCourseExamQuestion = {
   options: string[];
   difficulty: CourseQuizDifficulty;
 };
+export const COURSE_EXAM_TIME_LIMIT_SECONDS = 25 * 60;
+export const COURSE_DIAGNOSTIC_TIME_LIMIT_SECONDS = 10 * 60;
+
 export type CourseExamSession = {
   session_id: string;
   lesson_id: string;
   created_at: string;
+  time_limit_seconds?: number;
+  expires_at?: string;
+  server_now?: string;
   questions: PublicCourseExamQuestion[];
+};
+
+export type CourseRetakePersonalizationFocus = {
+  last_score?: number | null;
+  high_conf_wrong_count?: number;
+  weakest_difficulty?: CourseQuizDifficulty | null;
+  weak_stems?: string[];
 };
 
 const EXAM_DISTRIBUTIONS: ReadonlyArray<CourseExamDistribution> = [
@@ -340,8 +353,9 @@ export function pickCourseExamDistribution(rng: () => number = secureRandomUnit)
 
 export const courseQuizSessionSubmitSchema = z.object({
   sessionId: uuid,
-  answers: z.array(z.number().int().min(0).max(3)).length(COURSE_EXAM_COUNT),
+  answers: z.array(z.number().int().min(0).max(3).nullable()).length(COURSE_EXAM_COUNT),
   confidences: z.array(z.enum(["low", "medium", "high"]).nullable()).length(COURSE_EXAM_COUNT).optional(),
+  timedOut: z.boolean().optional(),
 }).strict();
 
 export function courseExamPrompt(
@@ -349,6 +363,7 @@ export function courseExamPrompt(
   dist: CourseExamDistribution,
   excludeStems: readonly string[] = [],
   lessonBody = "",
+  personalizationFocus?: CourseRetakePersonalizationFocus | null,
 ): string {
   const found = findLesson(lessonId);
   if (!found) throw new Error("Bài học không tồn tại.");
@@ -365,6 +380,20 @@ export function courseExamPrompt(
   const trimmedBody = lessonBody.trim().replace(/\s+/g, " ").slice(0, 1200);
   if (trimmedBody) {
     lines.push(`Tóm tắt nội dung bài học để bám sát: ${trimmedBody}`);
+  }
+  if (personalizationFocus && Array.isArray(personalizationFocus.weak_stems) && personalizationFocus.weak_stems.length > 0) {
+    const hints = personalizationFocus.weak_stems
+      .map(stem => stem.replace(/\s+/g, " ").trim().slice(0, 80))
+      .filter(Boolean)
+      .slice(0, 4);
+    if (hints.length > 0) {
+      const diffNote = personalizationFocus.weakest_difficulty
+        ? ` (đặc biệt củng cố mức ${courseQuizDifficultyLabels[personalizationFocus.weakest_difficulty]})`
+        : "";
+      lines.push(
+        `Cá nhân hóa cho người học (đã đồng ý): ưu tiên ra câu hỏi mới cùng khái niệm/dạng bài với các ý còn yếu hoặc hay nhầm gần đây${diffNote}, nhưng thay đổi số liệu và tình huống (không chép lại nguyên văn): ${hints.join("; ")}.`,
+      );
+    }
   }
   if (excludeStems.length > 0) {
     const blocked = excludeStems.map(stem => stem.replace(/\s+/g, " ").trim().slice(0, 80)).filter(Boolean).slice(0, 20);
