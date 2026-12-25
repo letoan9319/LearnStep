@@ -168,9 +168,14 @@ def test_serve_runs_multiple_fast_jobs_concurrently(monkeypatch):
         {"id": "chat-2", "kind": "chat", "exhausted": False, "queue_id": 2, "payload": {}},
     ]
 
+    observed_capacities = []
+
     def fake_claim_batch(_conn, capacity, **_kw):
-        assert capacity == {"fast": 2, "ingest": 1, "video": 1} or capacity["fast"] >= 1
+        assert 0 <= capacity["fast"] <= 2
+        assert capacity["ingest"] == 1
+        assert capacity["video"] == 1
         with lock:
+            observed_capacities.append(dict(capacity))
             batch = list(queued)
             queued.clear()
             return batch
@@ -236,6 +241,7 @@ def test_serve_runs_multiple_fast_jobs_concurrently(monkeypatch):
     settings = _deploy_settings(worker_fast_concurrency=2, worker_ingest_concurrency=1, worker_video_concurrency=1)
     worker_main.serve(settings, stopped=stopped, idle_seconds=0.1)
 
+    assert observed_capacities[0] == {"fast": 2, "ingest": 1, "video": 1}
     assert sorted(finished) == ["chat-1", "chat-2"]
     assert len(set(started_threads)) == 2
 

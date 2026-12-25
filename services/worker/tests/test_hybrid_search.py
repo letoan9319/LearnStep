@@ -1,5 +1,6 @@
 import threading
 from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -59,7 +60,10 @@ def test_openalex_fallback_and_url_safety(monkeypatch):
     client = httpx.Client(transport=httpx.MockTransport(respond))
     monkeypatch.setattr(web_search.httpx, "Client", lambda **_: client)
     sources, notices = web_search.search_web("Derivative", "research")
-    assert any(item["provider"] == "Wikipedia" and "en.wikipedia.org" in item["url"] for item in sources)
+    assert any(
+        item["provider"] == "Wikipedia" and urlparse(item["url"]).hostname == "en.wikipedia.org"
+        for item in sources
+    )
     assert [item for item in sources if item.get("provider") == "OpenAlex"][0]["url"] == "https://doi.org/10.1000/calc"
     assert all(item["url"].startswith("https://") for item in sources)
     assert "Nguồn web dự phòng từ Wikipedia." in notices

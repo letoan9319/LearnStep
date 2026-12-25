@@ -24,13 +24,14 @@ describe("study-export", () => {
         summary: "Công thức cốt lõi $f'(x)$.",
         notes: [{ text: "Chú ý hàm hợp", source: "/study/documents/1" }],
       },
-      [{ front: "$\\sin x$", back: "$\\cos x$" }],
+      [{ front: "$\\sin x$", back: "$\\cos x$" }, { front: "$|x|$", back: "Trị tuyệt đối |x|" }],
     );
 
     expect(md).toContain("# Đạo hàm");
     expect(md).toContain("## Tóm tắt trọng tâm");
     expect(md).toContain("1. Chú ý hàm hợp");
     expect(md).toContain("| $\\sin x$ | $\\cos x$ |");
+    expect(md).toContain("| $&#124;x&#124;$ | Trị tuyệt đối &#124;x&#124; |");
   });
 
   it("builds safe printable A4 HTML with KaTeX rendering and escaped text", () => {

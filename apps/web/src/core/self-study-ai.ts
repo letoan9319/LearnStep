@@ -101,7 +101,7 @@ function unwrapBacktickMath(text: string): string {
 
 function unescapeDollarPairs(text: string): string {
   return text
-    .replace(/\\\$((?:[^\r\n$]|\\[^\r\n$])+?)\\\$/g, (match, inner: string) => {
+    .replace(/\\\$((?:[^\r\n$\\]|\\[^\r\n$])+?)\\\$/g, (match, inner: string) => {
       const trimmed = inner.trim();
       if (!trimmed || /^\d+(?:[.,]\d+)?$/.test(trimmed)) return match;
       return "$" + trimmed + "$";

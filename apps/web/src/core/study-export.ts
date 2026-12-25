@@ -72,8 +72,8 @@ export function exportPlanToMarkdown(plan: ExportPlanData, cards: ExportCardData
     lines.push("| Câu hỏi | Đáp án |");
     lines.push("| --- | --- |");
     for (const card of cards) {
-      const front = card.front.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
-      const back = card.back.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
+      const front = card.front.replace(/\|/g, "&#124;").replace(/\r?\n/g, " ").trim();
+      const back = card.back.replace(/\|/g, "&#124;").replace(/\r?\n/g, " ").trim();
       if (!front || !back) continue;
       lines.push(`| ${front} | ${back} |`);
     }

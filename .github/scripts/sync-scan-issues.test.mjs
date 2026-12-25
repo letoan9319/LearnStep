@@ -142,7 +142,11 @@ test("creates missing labels and opens a new issue when a scanner reports findin
   assert.equal(npmOutcome.issueNumber, 1);
   assert.equal(extractScannerIdFromBody(calls.createdIssues[0].body), "npm-audit");
   assert.ok(extractFingerprintFromBody(calls.createdIssues[0].body));
-  assert.match(calls.createdIssues[0].body, /https:\/\/github\.com\/owner\/learnstep\/actions\/runs\/987654321/);
+  assert.ok(
+    calls.createdIssues[0].body.includes(
+      "- **Workflow run:** https://github.com/owner/learnstep/actions/runs/987654321",
+    ),
+  );
 });
 
 test("deduplicates when open issue already has the same fingerprint", async () => {

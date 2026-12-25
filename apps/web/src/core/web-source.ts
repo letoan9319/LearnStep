@@ -9,16 +9,20 @@ export function safeExternalUrl(url: string): string | null {
   }
 }
 
+function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 export function resolveWebProvider(source: Pick<WebSource, "url" | "provider" | "kind">): string {
   const explicit = source.provider?.trim();
   if (explicit) return explicit;
   try {
     const host = new URL(source.url).hostname.replace(/^www\./, "").toLowerCase();
-    if (host.endsWith("wikibooks.org")) return "Wikibooks";
-    if (host.endsWith("openalex.org")) return "OpenAlex";
+    if (matchesDomain(host, "wikibooks.org")) return "Wikibooks";
+    if (matchesDomain(host, "openalex.org")) return "OpenAlex";
     if (host === "doi.org") return source.kind === "article" ? "Bài báo" : "DOI";
-    if (host.endsWith("arxiv.org")) return "arXiv";
-    if (host.endsWith("wikipedia.org")) return "Wikipedia";
+    if (matchesDomain(host, "arxiv.org")) return "arXiv";
+    if (matchesDomain(host, "wikipedia.org")) return "Wikipedia";
     return source.kind === "article" ? "Bài báo" : (host || "Nguồn web");
   } catch {
     return source.kind === "article" ? "Bài báo" : "Nguồn web";

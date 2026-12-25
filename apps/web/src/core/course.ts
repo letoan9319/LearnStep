@@ -323,8 +323,14 @@ const EXAM_DISTRIBUTIONS: ReadonlyArray<CourseExamDistribution> = [
   { easy: 12, medium: 7, hard: 1 },
 ];
 
+function secureRandomUnit(): number {
+  const buf = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(buf);
+  return buf[0] / 0x100000000;
+}
+
 /** Always guarantees total 20, hard in 1..2, and easy > medium > hard. */
-export function pickCourseExamDistribution(rng: () => number = Math.random): CourseExamDistribution {
+export function pickCourseExamDistribution(rng: () => number = secureRandomUnit): CourseExamDistribution {
   const index = Math.min(
     EXAM_DISTRIBUTIONS.length - 1,
     Math.max(0, Math.floor(rng() * EXAM_DISTRIBUTIONS.length)),
@@ -454,7 +460,7 @@ function shuffleInPlace<T>(array: T[], rng: () => number): T[] {
 export function assembleCourseExam(
   candidates: readonly CourseExamItem[],
   dist: CourseExamDistribution,
-  rng: () => number = Math.random,
+  rng: () => number = secureRandomUnit,
 ): { items: CourseExamItem[]; missing: CourseExamDistribution } {
   const seen = new Set<string>();
   const buckets: Record<CourseQuizDifficulty, CourseExamItem[]> = { easy: [], medium: [], hard: [] };

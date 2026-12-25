@@ -111,6 +111,10 @@ describe("parsing generated content", () => {
     expect(parseCards("Thẻ 1:\n- **Hỏi:** Cho `\\varepsilon > 0`?\n- **Đáp:** Tồn tại \\$\\delta > 0\\$")).toEqual([
       { front: "Cho $\\varepsilon > 0$?", back: "Tồn tại $\\delta > 0$" },
     ]);
+    // Regression check for linear-time escaped-dollar parsing (CodeQL js/redos).
+    const startMs = Date.now();
+    cleanGenerated(`\\$${"\\#".repeat(200)} chưa đóng`);
+    expect(Date.now() - startMs).toBeLessThan(200);
     expect(parseCards("Không có thẻ nào")).toEqual([]);
   });
 
