@@ -6,16 +6,45 @@ import NotFound from "@/app/not-found";
 import { StatusClient } from "@/app/status/status-client";
 import type { PublicSystemStatus } from "@/core/support-types";
 import { AiMessageFeedbackBar } from "./ai-message-feedback";
+import { SupportDialog } from "./support-dialog";
 
 describe("Support, Help, Status, Error pages, and AI feedback UI", () => {
-  it("renders searchable Help Center FAQ without emojis", () => {
+  it("renders searchable Help Center in plain language without developer jargon or emojis", () => {
     const html = renderToStaticMarkup(<HelpCenterClient />);
     expect(html).toContain("TRUNG TÂM TRỢ GIÚP");
     expect(html).toContain("Bạn đang cần hỗ trợ điều gì?");
-    expect(html).toContain("Tài liệu &amp; OCR");
-    expect(html).toContain("Thang gợi ý Socratic");
+    expect(html).toContain("Tài liệu học tập");
+    expect(html).toContain("Vì sao trợ giảng thường gợi ý từng bước");
     expect(html).toContain('href="/study?support=bug"');
     expect(html).toContain('href="/status"');
+    expect(html).not.toContain("trace_id");
+    expect(html).not.toContain("Row-Level Security");
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("renders SupportDialog with plain-language options, progressive disclosure, and no exposed hex trace IDs", () => {
+    const html = renderToStaticMarkup(
+      <SupportDialog
+        open
+        initialTab="report"
+        initialCategory="bug"
+        initialTraceId="3dcca2268c6e3d09ad8e8aab1d86ee6a"
+        onClose={() => undefined}
+      />,
+    );
+    expect(html).toContain("Hỗ trợ &amp; Góp ý");
+    expect(html).toContain("Gặp sự cố");
+    expect(html).toContain("Sai nội dung bài học");
+    expect(html).toContain("Góp ý giao diện");
+    expect(html).toContain("Đề xuất tính năng");
+    expect(html).toContain("Chuyện gì đã xảy ra?");
+    expect(html).toContain("Thêm chi tiết để chúng tôi xử lý nhanh hơn (không bắt buộc)");
+    expect(html).toContain("Gửi phản hồi");
+    expect(html).not.toContain("3dcca2268c6e3d09ad8e8aab1d86ee6a");
+    expect(html).not.toContain("trace_id");
+    expect(html).not.toContain("Hiện tượng thực tế");
+    expect(html).not.toContain("Các bước tái hiện");
+    expect(html).not.toContain("\\n");
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 

@@ -199,7 +199,7 @@ export default function Home() {
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center" }}>
             <Link className="text-link" href="/help" prefetch={false}>
-              Trợ giúp &amp; FAQ
+              Trung tâm trợ giúp
             </Link>
             <Link className="text-link" href="/status" prefetch={false}>
               Trạng thái hệ thống

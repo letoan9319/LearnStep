@@ -6,9 +6,9 @@ import { HelpCenterClient } from "./help-center-client";
 import styles from "./help.module.css";
 
 export const metadata: Metadata = {
-  title: "Trung tâm trợ giúp & FAQ",
+  title: "Trung tâm trợ giúp",
   description:
-    "Câu hỏi thường gặp về tải tài liệu, trợ giảng AI Socratic, thẻ ghi nhớ FSRS, hạn mức và cách báo lỗi trên LearnStep.",
+    "Câu hỏi thường gặp về tải tài liệu, trợ giảng AI, thẻ ghi nhớ, số lượt hỏi mỗi ngày và cách gửi phản hồi trên LearnStep.",
 };
 
 export default function HelpPage() {

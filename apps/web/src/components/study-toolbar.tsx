@@ -164,11 +164,11 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
             setPanel(null);
             onOpenSupport("report");
           }}>
-            Báo lỗi &amp; Góp ý
+            Hỗ trợ &amp; Góp ý
           </button>
         )}
         <Link className={styles.menuAction} href="/help" prefetch={false}>
-          Trung tâm trợ giúp (FAQ)
+          Trung tâm trợ giúp
         </Link>
         <Link className={styles.menuAction} href="/status" prefetch={false}>
           Trạng thái hệ thống

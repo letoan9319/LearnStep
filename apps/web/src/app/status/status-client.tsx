@@ -146,11 +146,11 @@ export function StatusClient({ initialStatus }: { initialStatus: PublicSystemSta
       <section className={styles.card} aria-labelledby="status-help-heading">
         <h2 id="status-help-heading">Bạn vẫn gặp lỗi không có trong danh sách?</h2>
         <p className={styles.empty}>
-          Xem câu hỏi thường gặp hoặc gửi báo lỗi từ góc học tập để tự động đính kèm mã truy vết kỹ thuật (trace_id).
+          Xem câu hỏi thường gặp hoặc gửi phản hồi trực tiếp từ góc học tập để đội ngũ hỗ trợ kiểm tra giúp bạn.
         </p>
         <div className={styles.actionsRow}>
           <Link className="button small" href="/study?support=bug" prefetch={false}>
-            Gửi báo lỗi kỹ thuật
+            Gửi báo sự cố
           </Link>
           <Link className="button secondary small" href="/help" prefetch={false}>
             Mở Trung tâm trợ giúp

@@ -7,12 +7,10 @@ import { collectOptInDiagnostics, getLatestTraceId } from "@/core/recent-traces"
 import {
   SUPPORT_TICKET_CATEGORIES,
   SUPPORT_TICKET_SEVERITIES,
-  TICKET_CATEGORY_LABELS,
-  TICKET_SEVERITY_LABELS,
-  TICKET_STATUS_LABELS,
   type SupportTicket,
   type SupportTicketCategory,
   type SupportTicketSeverity,
+  type SupportTicketStatus,
 } from "@/core/support-types";
 import { workspaceApi, WorkspaceApiError } from "@/core/workspace-api";
 import { useFeatureFlags } from "./feature-flag-provider";
@@ -20,6 +18,64 @@ import { StudyModal } from "./study-modal";
 import styles from "./support-dialog.module.css";
 
 export type SupportDialogTab = "report" | "history" | "faq";
+
+const USER_CATEGORY_META: Record<
+  SupportTicketCategory,
+  {
+    label: string;
+    hint: string;
+    titlePlaceholder: string;
+    descriptionLabel: string;
+    descriptionPlaceholder: string;
+  }
+> = {
+  bug: {
+    label: "Gặp sự cố",
+    hint: "Trang lỗi, không tải được hoặc hoạt động sai",
+    titlePlaceholder: "Ví dụ: Không mở được trang giáo trình khi bấm vào trích dẫn",
+    descriptionLabel: "Chuyện gì đã xảy ra?",
+    descriptionPlaceholder:
+      "Kể ngắn gọn điều bạn đang làm và lỗi hiển thị trên màn hình (nếu có)...",
+  },
+  content_issue: {
+    label: "Sai nội dung bài học",
+    hint: "Nhầm đáp án, sai công thức hoặc tài liệu",
+    titlePlaceholder: "Ví dụ: Câu 4 bài đạo hàm bị nhầm đáp án đúng",
+    descriptionLabel: "Nội dung nào chưa chính xác?",
+    descriptionPlaceholder:
+      "Cho biết tên môn, tên bài hoặc câu hỏi và chỗ bạn thấy chưa đúng...",
+  },
+  ux_feedback: {
+    label: "Góp ý giao diện",
+    hint: "Chỗ khó dùng, bố cục lệch hoặc bất tiện",
+    titlePlaceholder: "Ví dụ: Nút nộp bài trên điện thoại hơi khó bấm",
+    descriptionLabel: "Bạn muốn cải thiện điểm nào?",
+    descriptionPlaceholder: "Chia sẻ điều khiến bạn thấy bất tiện khi sử dụng...",
+  },
+  feature_request: {
+    label: "Đề xuất tính năng",
+    hint: "Ý tưởng giúp việc học hiệu quả hơn",
+    titlePlaceholder: "Ví dụ: Thêm phím tắt chuyển nhanh giữa các thẻ ghi nhớ",
+    descriptionLabel: "Bạn muốn tính năng này giúp gì?",
+    descriptionPlaceholder:
+      "Mô tả ý tưởng hoặc tình huống học tập bạn muốn LearnStep hỗ trợ thêm...",
+  },
+};
+
+const USER_IMPACT_LABELS: Record<SupportTicketSeverity, string> = {
+  low: "Không gấp",
+  medium: "Hơi bất tiện",
+  high: "Cản trở việc học",
+  critical: "Không thể học tiếp",
+};
+
+const USER_STATUS_LABELS: Record<SupportTicketStatus, string> = {
+  open: "Đã nhận",
+  triaged: "Đang xem xét",
+  in_progress: "Đang xử lý",
+  resolved: "Đã xong",
+  wont_fix: "Đã đóng",
+};
 
 const dateTimeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
@@ -67,7 +123,9 @@ export function SupportDialog({
   const [description, setDescription] = useState("");
   const [expectedBehavior, setExpectedBehavior] = useState("");
   const [stepsToReproduce, setStepsToReproduce] = useState("");
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(initialCategory === "bug");
+  const [includeDiagnostics, setIncludeDiagnostics] = useState(
+    initialCategory === "bug" || initialCategory === "content_issue",
+  );
   const [detectedTraceId, setDetectedTraceId] = useState<string | null>(initialTraceId);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
@@ -81,11 +139,13 @@ export function SupportDialog({
   const [faqQuery, setFaqQuery] = useState("");
   const faqResults = useMemo(() => searchFaqItems(faqQuery, "all"), [faqQuery]);
 
+  const activeCategoryMeta = USER_CATEGORY_META[category];
+
   useEffect(() => {
     if (!open) return;
     setTab(supportCenterEnabled ? initialTab : "faq");
     setCategory(initialCategory);
-    setIncludeDiagnostics(initialCategory === "bug");
+    setIncludeDiagnostics(initialCategory === "bug" || initialCategory === "content_issue");
     setDetectedTraceId(initialTraceId || getLatestTraceId());
     setFeedback(null);
   }, [open, initialTab, initialCategory, initialTraceId, supportCenterEnabled]);
@@ -102,7 +162,7 @@ export function SupportDialog({
       setTicketsError(
         reason instanceof WorkspaceApiError
           ? reason.message
-          : "Chưa tải được danh sách phiếu hỗ trợ.",
+          : "Chưa tải được lịch sử phản hồi của bạn.",
       );
     } finally {
       setTicketsLoading(false);
@@ -121,11 +181,14 @@ export function SupportDialog({
     const cleanTitle = title.trim();
     const cleanDesc = description.trim();
     if (cleanTitle.length < 3) {
-      setFeedback({ error: true, message: "Tiêu đề cần ít nhất 3 ký tự." });
+      setFeedback({ error: true, message: "Hãy nhập tóm tắt ngắn từ 3 ký tự trở lên." });
       return;
     }
     if (cleanDesc.length < 10) {
-      setFeedback({ error: true, message: "Mô tả chi tiết cần ít nhất 10 ký tự." });
+      setFeedback({
+        error: true,
+        message: "Hãy mô tả rõ hơn một chút (ít nhất 10 ký tự) để chúng tôi hiểu vấn đề.",
+      });
       return;
     }
 
@@ -158,7 +221,8 @@ export function SupportDialog({
       idempKeyRef.current = createIdempotencyKey();
       setFeedback({
         error: false,
-        message: "Đã tiếp nhận phiếu hỗ trợ của bạn. Bạn có thể theo dõi trạng thái ở mục Phiếu đã gửi.",
+        message:
+          "Cảm ơn bạn đã gửi phản hồi. Bạn có thể xem tiến độ và lời nhắn từ đội ngũ trong mục Lịch sử gửi.",
       });
     } catch (reason) {
       setFeedback({
@@ -166,7 +230,7 @@ export function SupportDialog({
         message:
           reason instanceof WorkspaceApiError
             ? reason.message
-            : "Chưa gửi được phiếu hỗ trợ. Vui lòng thử lại.",
+            : "Chưa gửi được phản hồi lúc này. Bạn vui lòng thử lại sau ít phút.",
       });
     } finally {
       setSubmitting(false);
@@ -177,8 +241,8 @@ export function SupportDialog({
     <StudyModal
       open={open}
       onClose={onClose}
-      title="Trung tâm hỗ trợ & Phản hồi"
-      subtitle="Tra cứu nhanh FAQ, gửi báo lỗi kèm mã truy vết hoặc theo dõi phiếu đã gửi."
+      title="Hỗ trợ & Góp ý"
+      subtitle="Gửi góp ý, báo sự cố hoặc xem nhanh các câu hỏi thường gặp."
       size="lg"
     >
       <div className={styles.tabs} role="tablist" aria-label="Mục hỗ trợ">
@@ -192,7 +256,7 @@ export function SupportDialog({
               data-active={tab === "report"}
               onClick={() => setTab("report")}
             >
-              Gửi báo lỗi / Góp ý
+              Gửi phản hồi
             </button>
             <button
               type="button"
@@ -202,7 +266,7 @@ export function SupportDialog({
               data-active={tab === "history"}
               onClick={() => setTab("history")}
             >
-              Phiếu đã gửi {tickets.length > 0 ? `(${tickets.length})` : ""}
+              Lịch sử gửi {tickets.length > 0 ? `(${tickets.length})` : ""}
             </button>
           </>
         )}
@@ -214,7 +278,7 @@ export function SupportDialog({
           data-active={tab === "faq"}
           onClick={() => setTab("faq")}
         >
-          FAQ nhanh
+          Câu hỏi thường gặp
         </button>
       </div>
 
@@ -230,108 +294,131 @@ export function SupportDialog({
             </p>
           )}
 
-          <div className={styles.row2}>
-            <div className={styles.field}>
-              <label htmlFor="support-category">Loại phản hồi</label>
-              <select
-                id="support-category"
-                value={category}
-                onChange={(event) => {
-                  const next = event.target.value as SupportTicketCategory;
-                  setCategory(next);
-                  setIncludeDiagnostics(next === "bug");
-                }}
-              >
-                {SUPPORT_TICKET_CATEGORIES.map((item) => (
-                  <option key={item} value={item}>
-                    {TICKET_CATEGORY_LABELS[item]}
-                  </option>
-                ))}
-              </select>
+          <div className={styles.field}>
+            <span className={styles.fieldHeading} id="support-category-label">
+              Bạn đang cần hỗ trợ điều gì?
+            </span>
+            <div
+              className={styles.categoryGrid}
+              role="group"
+              aria-labelledby="support-category-label"
+            >
+              {SUPPORT_TICKET_CATEGORIES.map((item) => {
+                const meta = USER_CATEGORY_META[item];
+                const selected = category === item;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    className={styles.categoryCard}
+                    aria-pressed={selected}
+                    data-active={selected}
+                    onClick={() => {
+                      setCategory(item);
+                      setIncludeDiagnostics(item === "bug" || item === "content_issue");
+                    }}
+                  >
+                    <strong>{meta.label}</strong>
+                    <span>{meta.hint}</span>
+                  </button>
+                );
+              })}
             </div>
-            {(category === "bug" || category === "content_issue") && (
-              <div className={styles.field}>
-                <label htmlFor="support-severity">Mức độ ảnh hưởng</label>
-                <select
-                  id="support-severity"
-                  value={severity}
-                  onChange={(event) =>
-                    setSeverity(event.target.value as SupportTicketSeverity)
-                  }
-                >
-                  {SUPPORT_TICKET_SEVERITIES.map((item) => (
-                    <option key={item} value={item}>
-                      {TICKET_SEVERITY_LABELS[item]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="support-title">Tiêu đề ngắn gọn</label>
+            <label htmlFor="support-title">Tóm tắt ngắn</label>
             <input
               id="support-title"
               type="text"
               required
               minLength={3}
               maxLength={160}
-              placeholder={
-                category === "bug"
-                  ? "Ví dụ: Không mở được trích dẫn trang PDF trên Giải tích 1"
-                  : "Ví dụ: Gợi ý thêm phím tắt chuyển nhanh giữa các thẻ ghi nhớ"
-              }
+              placeholder={activeCategoryMeta.titlePlaceholder}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
             />
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="support-description">
-              {category === "bug" ? "Hiện tượng thực tế bạn gặp phải" : "Mô tả chi tiết"}
-            </label>
+            <label htmlFor="support-description">{activeCategoryMeta.descriptionLabel}</label>
             <textarea
               id="support-description"
               required
               rows={4}
               minLength={10}
               maxLength={4000}
-              placeholder={
-                category === "bug"
-                  ? "Mô tả chuyện gì đã xảy ra, thông báo lỗi hiển thị (nếu có)..."
-                  : "Chia sẻ bối cảnh sử dụng và điều bạn mong muốn cải thiện..."
-              }
+              placeholder={activeCategoryMeta.descriptionPlaceholder}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />
           </div>
 
-          {category === "bug" && (
-            <div className={styles.row2}>
-              <div className={styles.field}>
-                <label htmlFor="support-expected">Kết quả mong đợi (tùy chọn)</label>
-                <textarea
-                  id="support-expected"
-                  rows={2}
-                  maxLength={1500}
-                  placeholder="Hệ thống nên phản hồi như thế nào?"
-                  value={expectedBehavior}
-                  onChange={(event) => setExpectedBehavior(event.target.value)}
-                />
+          {(category === "bug" || category === "content_issue") && (
+            <details className={styles.moreDetails}>
+              <summary className={styles.moreSummary}>
+                Thêm chi tiết để chúng tôi xử lý nhanh hơn (không bắt buộc)
+              </summary>
+              <div className={styles.moreBody}>
+                <div className={styles.field}>
+                  <span className={styles.fieldHeading} id="support-impact-label">
+                    Mức độ ảnh hưởng đến việc học của bạn
+                  </span>
+                  <div
+                    className={styles.impactRow}
+                    role="group"
+                    aria-labelledby="support-impact-label"
+                  >
+                    {SUPPORT_TICKET_SEVERITIES.map((item) => {
+                      const active = severity === item;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          className={styles.impactPill}
+                          aria-pressed={active}
+                          data-active={active}
+                          onClick={() => setSeverity(item)}
+                        >
+                          {USER_IMPACT_LABELS[item]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {category === "bug" && (
+                  <div className={styles.row2}>
+                    <div className={styles.field}>
+                      <label htmlFor="support-steps">
+                        Bạn đã bấm vào đâu trước khi gặp lỗi?
+                      </label>
+                      <textarea
+                        id="support-steps"
+                        rows={3}
+                        maxLength={2000}
+                        placeholder={"Ví dụ:\n1. Mở bài học hoặc tài liệu...\n2. Bấm vào nút..."}
+                        value={stepsToReproduce}
+                        onChange={(event) => setStepsToReproduce(event.target.value)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="support-expected">
+                        Bạn mong đợi màn hình sẽ hiện gì?
+                      </label>
+                      <textarea
+                        id="support-expected"
+                        rows={3}
+                        maxLength={1500}
+                        placeholder="Ví dụ: Mở đúng trang giáo trình ở phần trích dẫn"
+                        value={expectedBehavior}
+                        onChange={(event) => setExpectedBehavior(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className={styles.field}>
-                <label htmlFor="support-steps">Các bước tái hiện (tùy chọn)</label>
-                <textarea
-                  id="support-steps"
-                  rows={2}
-                  maxLength={2000}
-                  placeholder="1. Mở tài liệu...\n2. Bấm vào..."
-                  value={stepsToReproduce}
-                  onChange={(event) => setStepsToReproduce(event.target.value)}
-                />
-              </div>
-            </div>
+            </details>
           )}
 
           <div className={styles.diagBox}>
@@ -341,37 +428,29 @@ export function SupportDialog({
                 checked={includeDiagnostics}
                 onChange={(event) => setIncludeDiagnostics(event.target.checked)}
               />
-              <span>
-                Đính kèm ngữ cảnh chẩn đoán kỹ thuật (mã truy vết trace_id, đường dẫn trang, kích thước màn hình và phiên bản cấu hình — không gửi nội dung chat hay tài liệu riêng)
+              <span className={styles.checkCopy}>
+                <strong>
+                  Tự động gửi kèm thông tin trang hiện tại để đội ngũ tìm lỗi nhanh hơn
+                </strong>
+                <span className={styles.hint}>
+                  Chỉ gửi địa chỉ trang đang mở, cỡ màn hình và mã lỗi hệ thống. Không gửi nội dung hội thoại hay tài liệu cá nhân của bạn.
+                </span>
               </span>
             </label>
-            {includeDiagnostics && (
-              <div className={styles.traceMeta}>
-                <span>Mã truy vết gần nhất:</span>
-                <span className={styles.traceCode}>
-                  {detectedTraceId || "Chưa có mã truy vết lỗi nào"}
-                </span>
-              </div>
-            )}
           </div>
 
           <div className={styles.actions}>
             <div className={styles.actionGroup}>
               <Link className="text-link" href="/help" prefetch={false}>
-                Mở trang FAQ đầy đủ
+                Trung tâm trợ giúp
               </Link>
               <Link className="text-link" href="/status" prefetch={false}>
                 Trạng thái hệ thống
               </Link>
             </div>
-            <div className={styles.actionGroup}>
-              <button type="button" className="button secondary small" onClick={onClose}>
-                Đóng
-              </button>
-              <button type="submit" className="button small" disabled={submitting}>
-                {submitting ? "Đang gửi..." : "Gửi phiếu hỗ trợ"}
-              </button>
-            </div>
+            <button type="submit" className="button small" disabled={submitting}>
+              {submitting ? "Đang gửi..." : "Gửi phản hồi"}
+            </button>
           </div>
         </form>
       )}
@@ -380,7 +459,7 @@ export function SupportDialog({
         <div className={styles.form}>
           <div className={styles.actions}>
             <p className={styles.hint}>
-              Chỉ bạn và quản trị viên có thể xem danh sách phiếu hỗ trợ của tài khoản này.
+              Chỉ bạn và đội ngũ hỗ trợ LearnStep mới xem được các phản hồi này.
             </p>
             <button
               type="button"
@@ -397,7 +476,7 @@ export function SupportDialog({
             </p>
           )}
           {!ticketsLoading && tickets.length === 0 ? (
-            <p className={styles.empty}>Bạn chưa gửi phiếu báo lỗi hoặc góp ý nào.</p>
+            <p className={styles.empty}>Bạn chưa gửi góp ý hoặc báo sự cố nào.</p>
           ) : (
             <ul className={styles.ticketList}>
               {tickets.map((ticket) => (
@@ -406,7 +485,7 @@ export function SupportDialog({
                     <strong>{ticket.title}</strong>
                     <div className={styles.badges}>
                       <span className={styles.badge}>
-                        {TICKET_CATEGORY_LABELS[ticket.category]}
+                        {USER_CATEGORY_META[ticket.category]?.label ?? ticket.category}
                       </span>
                       <span
                         className={styles.badge}
@@ -418,30 +497,22 @@ export function SupportDialog({
                               : undefined
                         }
                       >
-                        {TICKET_STATUS_LABELS[ticket.status]}
+                        {USER_STATUS_LABELS[ticket.status] ?? ticket.status}
                       </span>
-                      {ticket.category === "bug" && (
-                        <span
-                          className={styles.badge}
-                          data-tone={
-                            ticket.severity === "critical"
-                              ? "critical"
-                              : ticket.severity === "high"
-                                ? "high"
-                                : undefined
-                          }
-                        >
-                          {TICKET_SEVERITY_LABELS[ticket.severity]}
-                        </span>
-                      )}
+                      {ticket.category === "bug" &&
+                        (ticket.severity === "high" || ticket.severity === "critical") && (
+                          <span
+                            className={styles.badge}
+                            data-tone={ticket.severity === "critical" ? "critical" : "high"}
+                          >
+                            {USER_IMPACT_LABELS[ticket.severity]}
+                          </span>
+                        )}
                     </div>
                   </div>
                   <p className={styles.hint}>{ticket.description}</p>
                   <div className={styles.traceMeta}>
                     <span>Gửi lúc {formatDate(ticket.created_at)}</span>
-                    {ticket.trace_id && (
-                      <span className={styles.traceCode}>trace: {ticket.trace_id}</span>
-                    )}
                   </div>
                   {ticket.admin_note && (
                     <div className={styles.adminReply}>
@@ -460,15 +531,15 @@ export function SupportDialog({
         <div className={styles.form}>
           <input
             type="search"
-            placeholder="Tìm nhanh trong câu hỏi thường gặp..."
-            aria-label="Tìm nhanh trong FAQ"
+            placeholder="Tìm nhanh câu hỏi (ví dụ: tải tài liệu, lượt hỏi AI, thẻ ghi nhớ)..."
+            aria-label="Tìm nhanh câu hỏi thường gặp"
             value={faqQuery}
             onChange={(event) => setFaqQuery(event.target.value)}
           />
           <div className={styles.faqList}>
             {faqResults.length === 0 ? (
               <p className={styles.empty}>
-                Không có câu hỏi khớp với “{faqQuery}”. Hãy chuyển sang mục Gửi báo lỗi / Góp ý.
+                Không có câu hỏi khớp với “{faqQuery}”. Bạn hãy chuyển sang mục Gửi phản hồi để hỏi trực tiếp đội ngũ nhé.
               </p>
             ) : (
               faqResults.map((item) => (
@@ -482,10 +553,10 @@ export function SupportDialog({
           <div className={styles.actions}>
             <div className={styles.actionGroup}>
               <Link className="text-link" href="/help" prefetch={false}>
-                Mở trang Trung tâm trợ giúp đầy đủ
+                Mở Trung tâm trợ giúp
               </Link>
               <Link className="text-link" href="/status" prefetch={false}>
-                Xem trạng thái hệ thống
+                Trạng thái hệ thống
               </Link>
             </div>
             {supportCenterEnabled && (
@@ -494,7 +565,7 @@ export function SupportDialog({
                 className="button small"
                 onClick={() => setTab("report")}
               >
-                Chuyển sang gửi báo lỗi / góp ý
+                Gửi phản hồi cho chúng tôi
               </button>
             )}
           </div>

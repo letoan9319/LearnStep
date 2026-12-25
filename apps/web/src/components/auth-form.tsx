@@ -484,7 +484,7 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center", justifyContent: "center" }}>
         <p className="muted" style={{ margin: 0 }}>Một câu hỏi tốt là khởi đầu của sự thấu hiểu.</p>
         <Link className="text-link" href="/help" prefetch={false}>
-          Trợ giúp &amp; FAQ
+          Trung tâm trợ giúp
         </Link>
         <Link className="text-link" href="/status" prefetch={false}>
           Trạng thái hệ thống

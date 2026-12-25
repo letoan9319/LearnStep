@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Trạng thái hệ thống",
   description:
-    "Theo dõi tình trạng hoạt động của Trợ giảng AI, xử lý tài liệu OCR, lưu trữ và các thông báo bảo trì của LearnStep.",
+    "Theo dõi tình trạng hoạt động của Trợ giảng AI, xử lý tài liệu, lưu trữ và các thông báo bảo trì của LearnStep.",
 };
 
 export default async function StatusPage() {
@@ -27,7 +27,7 @@ export default async function StatusPage() {
               Trang chủ
             </Link>
             <Link className={styles.navLink} href="/help" prefetch={false}>
-              Trợ giúp &amp; FAQ
+              Trung tâm trợ giúp
             </Link>
             <Link className="button small" href="/study" prefetch={false}>
               Vào góc học tập

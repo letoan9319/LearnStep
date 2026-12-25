@@ -15,6 +15,11 @@
   font-size: 14px;
 }
 
+.tabBtn:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
 .tabBtn[data-active="true"] {
   background: var(--primary-soft);
   border-color: var(--green-strong-line);
@@ -28,7 +33,7 @@
 
 .row2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
@@ -37,52 +42,159 @@
   gap: 6px;
 }
 
-.field label {
+.field label,
+.fieldHeading {
   font-size: 14px;
   font-weight: 700;
+  color: var(--text);
+}
+
+.categoryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.categoryCard {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.categoryCard:hover {
+  border-color: var(--green-strong-line);
+  background: var(--neutral-hover);
+}
+
+.categoryCard[data-active="true"] {
+  border-color: var(--green-strong-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.categoryCard strong {
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.categoryCard span {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.categoryCard[data-active="true"] span {
+  color: var(--primary-ink);
+  opacity: 0.88;
+}
+
+.moreDetails {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  padding: 10px 14px;
+}
+
+.moreSummary {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.moreBody {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.impactRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.impactPill {
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.impactPill:hover {
+  border-color: var(--green-strong-line);
+  background: var(--neutral-hover);
+}
+
+.impactPill[data-active="true"] {
+  border-color: var(--green-strong-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-weight: 750;
 }
 
 .hint {
   font-size: 13px;
+  font-weight: 450;
   color: var(--muted);
   margin: 0;
+  line-height: 1.45;
 }
 
 .diagBox {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-alt);
-  padding: 12px 14px;
-  display: grid;
-  gap: 8px;
+  padding: 11px 14px;
 }
 
 .checkLabel {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: 14px;
-  font-weight: 700;
   cursor: pointer;
 }
 
+.checkLabel input[type="checkbox"] {
+  margin-top: 2px;
+}
+
+.checkCopy {
+  display: grid;
+  gap: 3px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.checkCopy strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
 .traceMeta {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.traceCode {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--text);
 }
 
 .feedback {
@@ -114,7 +226,7 @@
 .actionGroup {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 14px;
 }
 
 .ticketList {
@@ -199,7 +311,7 @@
 .faqList {
   display: grid;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 4px;
   max-height: 46vh;
   overflow-y: auto;
   padding-right: 4px;
@@ -225,4 +337,10 @@
 .empty {
   color: var(--muted);
   margin: 0;
+}
+
+@media (max-width: 560px) {
+  .categoryGrid {
+    grid-template-columns: 1fr;
+  }
 }

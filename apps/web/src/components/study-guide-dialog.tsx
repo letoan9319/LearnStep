@@ -111,11 +111,11 @@ export function StudyGuideDialog({ mode, onClose, onOpenFullGuide, onNavigate, o
               <button type="button" className={styles.primary} onClick={() => onNavigate(topic)}>{detail.action}</button>
               {onOpenSupport && (
                 <button type="button" className={styles.secondary} onClick={() => { onClose(); onOpenSupport(); }}>
-                  Báo lỗi / Góp ý
+                  Hỗ trợ &amp; Góp ý
                 </button>
               )}
               <Link className={styles.secondary} href="/help" prefetch={false} onClick={onClose}>
-                Xem FAQ đầy đủ
+                Trung tâm trợ giúp
               </Link>
             </div>
           </article>

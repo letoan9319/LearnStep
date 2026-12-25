@@ -26,10 +26,10 @@ export function HelpCenterClient() {
   return (
     <>
       <section className={styles.hero} aria-labelledby="help-center-title">
-        <span className="eyebrow">TRUNG TÂM TRỢ GIÚP &amp; CÂU HỎI THƯỜNG GẶP</span>
+        <span className="eyebrow">TRUNG TÂM TRỢ GIÚP</span>
         <h1 id="help-center-title">Bạn đang cần hỗ trợ điều gì?</h1>
         <p>
-          Tìm nhanh hướng dẫn sử dụng tài liệu, chế độ Socratic, hạn mức AI, quyền riêng tư và cách xử lý khi gặp lỗi trên LearnStep.
+          Tìm nhanh hướng dẫn dùng tài liệu, trợ giảng AI, thẻ ghi nhớ, số lượt hỏi mỗi ngày và cách xử lý khi gặp sự cố trên LearnStep.
         </p>
         <div className={styles.searchRow}>
           <label className="sr-only" htmlFor="faq-search-input">
@@ -39,7 +39,7 @@ export function HelpCenterClient() {
             id="faq-search-input"
             type="search"
             className={styles.searchInput}
-            placeholder="Nhập từ khóa (ví dụ: hạn mức, OCR, Socratic, FSRS, báo lỗi)..."
+            placeholder="Tìm câu hỏi (ví dụ: tải tài liệu, lượt hỏi AI, thẻ ghi nhớ, báo lỗi)..."
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             maxLength={120}
@@ -87,10 +87,10 @@ export function HelpCenterClient() {
                   setCategory("all");
                 }}
               >
-                Xem toàn bộ FAQ
+                Xem tất cả câu hỏi
               </button>
               <Link className="button small" href="/study?support=bug" prefetch={false}>
-                Gửi báo lỗi / Góp ý
+                Gửi phản hồi
               </Link>
             </div>
           </div>
@@ -138,7 +138,7 @@ export function HelpCenterClient() {
                         {vote === "yes" && <span>Cảm ơn phản hồi của bạn.</span>}
                         {vote === "no" && (
                           <Link className="text-link" href="/study?support=bug" prefetch={false}>
-                            Gửi báo lỗi chi tiết
+                            Gửi báo sự cố
                           </Link>
                         )}
                       </div>
@@ -162,14 +162,14 @@ export function HelpCenterClient() {
 
       <section className={styles.ctaCard} aria-labelledby="help-escalation-heading">
         <div>
-          <h2 id="help-escalation-heading">Vẫn gặp sự cố hoặc muốn góp ý tính năng mới?</h2>
+          <h2 id="help-escalation-heading">Vẫn gặp sự cố hoặc muốn góp ý thêm?</h2>
           <p>
-            Đăng nhập vào góc học tập để gửi Báo lỗi kèm mã truy vết tự động (trace_id), theo dõi tiến độ xử lý phiếu hỗ trợ, hoặc kiểm tra tình trạng hoạt động của hệ thống.
+            Vào góc học tập để gửi góp ý hoặc báo sự cố trực tiếp, theo dõi phản hồi từ đội ngũ hỗ trợ, hoặc xem tình trạng hoạt động của LearnStep.
           </p>
         </div>
         <div className={styles.ctaActions}>
           <Link className="button small" href="/study?support=bug" prefetch={false}>
-            Gửi báo lỗi / Góp ý
+            Gửi phản hồi
           </Link>
           <Link className="button secondary small" href="/status" prefetch={false}>
             Xem trạng thái hệ thống
