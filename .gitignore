@@ -285,3 +285,6 @@ models/finetuned/tokenizer.json
 
 # Local-only product intro video (not pushed to GitHub)
 /video-intro/
+
+# Local-only project context notes (not pushed to GitHub)
+/PROJECT_CONTEXT.md

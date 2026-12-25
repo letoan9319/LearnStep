@@ -1,42 +1,150 @@
 # LearnStep
 
-LearnStep là trợ giảng AI tiếng Việt cho các môn **Giải tích**, **Đại số tuyến tính** và **Vật lý đại cương**. Bạn có thể hỏi khái niệm hoặc gợi ý bài tập từng bước theo phương pháp Socratic, gửi ảnh đề bài định dạng gốc, tra giáo trình bản đầy đủ, mở đồ thị trực quan và ôn luyện bằng bộ thẻ ghi nhớ lật mặt trên [LearnStep](https://learnstep-gamma.vercel.app).
+LearnStep is a Vietnamese-first, multi-discipline AI Socratic tutoring and self-study platform designed for university and high-school learners across Mathematics, Physics, Computer Science, AI, Engineering, Economics, Languages, and custom uploaded course materials.
 
-![Minh họa pixel một người học cùng robot trợ giảng LearnStep](docs/images/learnstep-tutor.webp)
+Instead of handing out direct homework answers, LearnStep guides learners step by step through structured Socratic scaffolding, grounded in curriculum textbooks and personal documents with exact page citations, interactive Manim-style math/physics visualizations, GPU-accelerated explainer videos, spaced-repetition flashcards, and collaborative course sections.
 
-## Tính năng chính
+Live deployment: [LearnStep Production](https://learnstep-gamma.vercel.app)
 
-- **Hỏi đáp trợ giảng (RAG & Web):** Trả lời dựa trên kho tài liệu chung, tài liệu cá nhân hoặc kết hợp tìm kiếm web có trích dẫn nguồn mở tới đúng trang gốc; hỗ trợ nhận dạng ảnh câu hỏi giữ nguyên định dạng gốc (PNG/JPEG/WebP tối đa 3 MB), minh họa hình tách từ giáo trình (`document_figures`), khối đồ thị/sơ đồ tương tác (`learnstep-visual`), dừng/mở lại phiên học và **Chat tạm thời**.
-- **Kho tài liệu và bản gốc nguyên cuốn:** Phân tách giữa kho tài liệu chung và kho cá nhân (PDF/DOCX tối đa 20 MB, 20 tệp mỗi tài khoản, chọn tối đa 5 tài liệu cho mỗi câu hỏi). Các giáo trình nhiều phần được phục vụ qua một tệp PDF gốc duy nhất (`document_originals`) với số trang trích dẫn và mở PDF tuyệt đối; quyền đọc toàn văn OCR tách riêng cho quản trị viên.
-- **Kế hoạch học tập & Tự học:** Hỗ trợ hai chế độ **Học theo tiến trình** (lộ trình từng chương kèm câu hỏi tự kiểm tra chấm trên server) và **Tự học** gồm 4 tab (*Tổng quan*, *Thẻ ghi nhớ*, *Luyện tập*, *Ghi chú*). Phần **Thẻ ghi nhớ** dùng một **board flashcard lật mặt 3D duy nhất** hỗ trợ KaTeX, điều hướng Câu trước / Câu tiếp theo, duyệt bản nháp AI trực tiếp trên board trước khi lưu, và chấm mức nhớ **Quên / Khó / Nhớ** theo lịch lặp lại ngắt quãng Leitner.
-- **Cộng đồng, chuỗi học và phân quyền (RBAC):** Hỗ trợ nhóm học tập (tin nhắn, ảnh, sticker, cảm xúc), thông báo thời gian thực, chuỗi ngày học (`streak`), cùng 3 nhóm quyền: `learner` (học tập), `content_manager` (kiểm duyệt công bố/thu hồi tài liệu kho chung tại `/admin/knowledge`) và `admin` (quản trị hệ thống, phân quyền và quản lý hạn mức R2 tại `/admin`, soạn lộ trình học tại `/admin/course`).
-- **Hướng dẫn trong ứng dụng:** Gồm 3 thẻ giới thiệu cho tài khoản mới và 7 chủ đề minh họa (mở nút **Hướng dẫn** cạnh chuông **Thông báo**).
+![Pixel illustration of a learner studying with the LearnStep AI tutor](docs/images/learnstep-tutor.webp)
 
-![Minh họa pixel nhóm bạn học cùng nhau và trao đổi tài liệu](docs/images/learnstep-study-group.webp)
+---
 
-## Kiến trúc hệ thống
+## Key Features
 
-| Thành phần | Vai trò |
-| --- | --- |
-| [`apps/web`](apps/web) | Giao diện và API Routes Next.js 16 (React 19, KaTeX, Tailwind CSS) triển khai trên Vercel |
-| [`supabase`](supabase) | Xác thực người dùng (Auth), PostgreSQL với RLS + RPC (35 migrations) và hàng đợi PGMQ |
-| Cloudflare R2 | Lưu trữ tệp tài liệu, ảnh minh họa và bản PDF gốc với chốt chặn an toàn cứng 90% hạn mức miễn phí (9 GB, 900k Class A, 9M Class B; Supabase Storage dùng cho local/legacy) |
-| [`services/worker`](services/worker) | Worker Python chạy trên máy cá nhân xử lý hàng đợi OCR/MinerU, tách hình minh họa PDF, sinh câu trả lời RAG và giữ heartbeat `autocommit` + keepalive |
-| Qdrant | Lưu trữ và truy vấn vector BGE-M3 (chạy bằng Docker khi local hoặc Qdrant Cloud trên production) |
-| Ollama local | Mô hình ngôn ngữ `Qwen 3.5 4B` sinh câu trả lời (tự động hạ ngữ cảnh/fallback khi thiếu VRAM) và `BGE-M3` tạo embedding |
+### 1. Socratic AI Tutor, Hybrid Routing & Prompt Hardening
+- **Multi-stage Socratic Scaffolding (L1–L4):** Explains concepts concisely while enforcing step-by-step hints for exercises, homework, proofs, and multiple-choice questions — stopping before the decisive final computation and offering analogous worked examples with different numbers when a learner is stuck.
+- **Direct Serverless Chat + Local Worker Fallback:** Text and direct image questions (PNG/JPEG/WebP up to 3 MB, sent natively alongside the prompt) run serverless via the Deploy.com API (`deepseek-ai/deepseek-v4.1-flash-1214`, configurable reasoning effort) without requiring a local worker online. When the local worker is active, it handles full hybrid RAG (Qdrant + PostgreSQL + SearXNG/Wikipedia), document ingestion, and video rendering with automatic circuit-breaker fallback to local Ollama (`qwen3.5:4b-q4_K_M`).
+- **Hybrid Cascade Chat Router:** Zero-latency deterministic Tier-0 rules handle greetings, out-of-scope rejections, direct prompt-exfiltration/jailbreak blocks, and RAG skipping with 0 LLM calls and no quota charge; ambiguous queries escalate to a low-cost Tier-1 System-1 JSON classifier.
+- **Anti-Answer-Leakage & Anti-Prompt-Injection Defense:** Implements Instruction Hierarchy, XML Spotlighting (`<student_input>`, `<reference_documents trust="untrusted_data">`, `<image_ocr>`), reserved-tag sanitization, bare-guess anti-oracle enforcement (requiring reasoning steps before confirming a naked option/number guess), strict structured-template boundary gating, and a two-tier Anti-Spoiler Gate v2 detecting `\boxed{...}`, option elimination, and same-number analogous spoofing.
+- **Chat Quotas & Session Controls:** Multi-window chat rate limits (1 req/5s burst, 50 req/5h, 100 req/day; exempt for structured study tools and Tier-0 instant replies) with a compact 5h/daily quota bar, live server status indicator, stop/resume streaming, pinned/renamed conversations, and expiring Temporary Chat.
 
-Trình duyệt tải tệp trực tiếp lên Cloudflare R2 (hoặc Supabase Storage ở chế độ local) bằng URL ký tạm thời SigV4 (kiểm tra dung lượng và quota thao tác qua `service_role` ở server). Worker lấy tác vụ từ hàng đợi Supabase, xử lý và đẩy tiến độ streaming về cơ sở dữ liệu. Xem chi tiết tại [Kiến trúc và API](docs/architecture.md) · [Bộ sơ đồ hệ thống](docs/diagrams/README.md).
+### 2. Study Studio, Interactive Visuals & Explainer Video Pipeline
+- **Resizable Studio Panel:** Docked beside chat with collapsible left/right sidebars to generate:
+  - **Explainer Videos (MP4):** Automated script-to-video pipeline ([`services/video_pipeline`](services/video_pipeline)) using LLM scene generation, Manim animations, VieNeu-TTS on CUDA (with Edge-TTS and gTTS fallbacks), FFmpeg NVENC hardware encoding, Light/Dark video themes, synchronized seek/fullscreen player, and closing outro.
+  - **Flashcards:** Single-batch generation up to 50 cards with Easy/Medium/Hard difficulty effort scaling, KaTeX math normalization, Cloze deletions, 3D flip board, and Leitner/FSRS review with confidence tracking.
+  - **Quizzes & Tree Mind Maps:** Difficulty-calibrated multiple-choice tests (revealing answers after submission) and hierarchical tree-layout mind maps available both in Chat and directly inside the Document Library.
+- **Manim-Style Interactive Visual Stage:** Renders validated `learnstep-visual` and `study-card` blocks inline for 1D function plots (`plot` with interactive parameter sliders), 2D/3D contour & gradient fields (`contour`), 2x2 linear transformations (`transform2d`), parametric trajectories (`parametric`), force/coordinate vectors (`vector`), and concept diagrams (`concept`).
 
-## Khởi động nhanh toàn hệ thống
+### 3. Document Repository & Page-Anchored Reading
+- **Three-Tier Material Scope:** Separates Shared University Library, Course Section Materials (uploaded by lecturers, organized by study week and tags), and Personal Uploads (PDF/DOCX up to 20 MB, 20 files/account, up to 5 documents per query).
+- **Whole-Book Originals & Citations:** Multi-part textbooks are served as unified original PDFs (`document_originals`) with absolute page citations (`[S1]`–`[S5]`), extracted textbook figures (`document_figures`), page-anchored collaborative annotations (`document_annotations`), and pending-ingest queuing when the local worker is offline.
 
-Chạy từ thư mục gốc repository trong PowerShell:
+### 4. Guided Courses, Self-Study & Metacognitive Tools
+- **Guided Course Paths:** Structured chapter/lesson progression featuring entrance diagnostic placement exams, AI-generated 20-question mastery exams (weighted Easy/Medium/Hard, 70% passing threshold, server-graded), and lecturer-uploaded MP4 lecture videos streamed via Cloudflare R2.
+- **Self-Study Workspace:** Modular modal-driven tools including AI-assisted Notes (extract, polish, summarize), Interleaved Practice across chapters, Feynman Technique explanation grading, Focus (Pomodoro) sessions, Exam Target planning, Streak Freeze/Recover, mistake analytics, and exports to Anki CSV, Markdown, and printable A4 KaTeX cheat-sheets.
 
-| Nhu cầu | Lệnh | Địa chỉ truy cập |
+### 5. Course Sections, Study Groups, Direct Messages & RBAC
+- **Four-Role RBAC:** `learner`, `lecturer` (course section management, lesson videos, weekly materials, assignments & grading), `content_manager` (shared library curation at `/admin/knowledge`), and `admin` (user/role administration, R2 storage governance at `/admin`, course management at `/admin/course`).
+- **Classroom & Community Collaboration:** Course Sections with join codes, class roles (monitor, vice monitor), announcements, assignments/submissions/grading, and anonymized class insights; Study Groups and 1-on-1 Direct Messages supporting replies, edits, soft-deletes, any-member pinning, reactions, image sharing, custom **Steppy** mascot & sticker packs, shared learning plans/flashcard decks, and message-only grouped notifications showing exact source provenance.
+
+![Pixel illustration of learners collaborating in a LearnStep study group](docs/images/learnstep-study-group.webp)
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser Client (Next.js App Router, KaTeX, Visual Stage)"]
+  WebAPI["Vercel / Next.js 16 API (apps/web/src/features/*)"]
+  DeployAPI["Deploy.com LLM API (DeepSeek v4.1 Flash)"]
+  Supabase["Supabase (Auth, PostgreSQL + RLS/RPC, PGMQ)"]
+  R2["Cloudflare R2 (PDFs, Figures, Videos — 90% Free-Tier Cap)"]
+  Worker["Local Python Worker (services/worker — Multi-Lane)"]
+  Qdrant["Qdrant Vector Store (BGE-M3 1024-dim)"]
+  LocalAI["Local Models (Ollama Qwen 3.5 4B / BGE-M3 + MinerU OCR)"]
+  VideoPipe["GPU Video Pipeline (Manim + VieNeu-TTS CUDA + FFmpeg NVENC)"]
+
+  Browser -->|"HTTPS + SSR Cookies"| WebAPI
+  Browser -->|"Presigned SigV4 Upload/Stream"| R2
+  WebAPI -->|"Tier-0/1 Router + Direct Chat + Anti-Spoiler"| DeployAPI
+  WebAPI -->|"Authenticated RPC + RLS"| Supabase
+  WebAPI -->|"SigV4 Signing + Quota Check"| R2
+  Worker -->|"PGMQ Lease + Heartbeat"| Supabase
+  Worker -->|"Hybrid Vector Search"| Qdrant
+  Worker -->|"Primary Chat"| DeployAPI
+  Worker -->|"Circuit-Breaker Fallback + Embeddings + OCR"| LocalAI
+  Worker -->|"Download/Upload Assets"| R2
+  Worker -->|"Video Jobs"| VideoPipe
+```
+
+### Component Breakdown
+
+| Component | Path | Responsibility |
 | --- | --- | --- |
-| Bật worker cục bộ kết nối Production (Vercel + Supabase/Qdrant Cloud + R2 + Ollama) | `.\scripts\start-learnstep.ps1 -Mode Production` | [LearnStep production](https://learnstep-gamma.vercel.app/study) |
-| Bật toàn bộ hệ thống Local (Docker Supabase + Qdrant + Ollama + Worker + Web) | `.\scripts\start-learnstep.ps1 -Mode Local` | [LearnStep local](http://127.0.0.1:3000/study) |
+| **Web & API** | [`apps/web`](apps/web) | Next.js 16.5 (React 19.3, TypeScript 7.1, Tailwind CSS 4.3, KaTeX 0.19) with modular domain handlers under `src/features/` (`account`, `admin`, `classroom`, `community`, `course`, `documents`, `studio`, `study-tools`, `tutor-chat`), deployed on Vercel |
+| **Database & Queue** | [`supabase`](supabase) | Supabase Auth, PostgreSQL schema with **55 migrations**, strict Row-Level Security (RLS), `SECURITY DEFINER` RPCs with ownership checks, and PGMQ durable job queue |
+| **Object Storage** | Cloudflare R2 / Supabase Storage | Presigned SigV4 uploads/downloads for PDFs, figures, and MP4 videos with server-enforced 90% free-tier caps (9 GB storage, 900k Class A, 9M Class B ops) |
+| **RAG & Job Worker** | [`services/worker`](services/worker) | Python 3.12 (`uv`) multi-lane consumer (`fast`, `ingest`, `video` with GPU slot semaphore), PyMuPDF 2.3 + MinerU OCR, Qdrant hybrid retrieval, Deploy.com primary + Ollama local fallback, feature flags, and OTLP telemetry |
+| **Video Pipeline** | [`services/video_pipeline`](services/video_pipeline) | Standalone and worker-integrated GPU explainer video engine using Manim, PyTorch 2.14 (`cu130`), VieNeu-TTS 3.9, Transformers 5.27, Edge-TTS/gTTS fallbacks, and FFmpeg (`h264_nvenc`) |
 
-Nếu tiến trình worker cũ bị treo khiến web báo **AI tạm dừng**, tắt worker cũ rồi khởi động lại:
+For deep dives, see [Architecture & API](docs/architecture.md) and [System Diagrams (`docs/diagrams/`)](docs/diagrams/README.md).
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| --- | --- |
+| **Frontend & API** | Next.js 16.5, React 19.3, TypeScript 7.1, Tailwind CSS 4.3, KaTeX 0.19, `react-markdown`, `pdf-lib`, Zod 4.6 |
+| **Data & Storage** | Supabase (Auth, PostgreSQL, PGMQ), Qdrant (BGE-M3 vectors), Cloudflare R2 (S3-compatible SigV4) |
+| **AI & Media** | Deploy.com (`deepseek-ai/deepseek-v4.1-flash-1214`), Ollama (`qwen3.5:4b-q4_K_M`, `bge-m3`), OpenRouter (optional), MinerU OCR, PyMuPDF 2.3, Manim, PyTorch 2.14 (CUDA 13.0), VieNeu-TTS 3.9, FFmpeg NVENC |
+| **Testing & Quality** | Vitest 5.1, PGlite 0.6 (embedded PostgreSQL migration/RLS tests), Pytest 9, Ruff, GitHub Actions, CodeQL, Gitleaks, Bandit, pip-audit, npm audit, zizmor |
+
+---
+
+## Repository Structure
+
+```text
+LearnStep/
+├── apps/web/                     # Next.js 16 web app, UI components, core engines & modular API features
+│   └── src/
+│       ├── app/                  # App Router pages (/study, /auth, /admin, /api/[[...path]])
+│       ├── components/           # Chat, Studio, MindMap, Visual Stage, Study Groups, Course Sections
+│       ├── core/                 # Router, Socratic stage, Deploy client, FSRS/Leitner, exports, flags
+│       └── features/             # Domain API handlers (tutor-chat, studio, classroom, community, ...)
+├── services/
+│   ├── worker/                   # Python multi-lane RAG, OCR, figure extraction & job worker
+│   └── video_pipeline/           # Manim + VieNeu-TTS CUDA + FFmpeg explainer video generator
+├── supabase/migrations/          # 55 PostgreSQL migrations (schema, RLS, RPCs, PGMQ, quotas)
+├── tests/                        # Embedded PGlite database, community, security & feature-flag test suites
+├── scripts/                      # PowerShell local/production launcher & model registration utilities
+├── docs/                         # Architecture specs, 14 PlantUML/SVG diagrams, LaTeX report & runbooks
+└── .github/                      # CI, CodeQL, Gitleaks/Bandit/audit security checks & issue sync bot
+```
+
+---
+
+## Quick Start
+
+### Prerequisites
+- **Node.js >= 22** (npm workspaces)
+- **Python 3.12+** and **[`uv`](https://docs.astral.sh/uv/)** (for worker and video pipeline)
+- **Docker Desktop** and **Ollama** (required for full local mode or local worker embeddings/fallback)
+- Optional for GPU video rendering: NVIDIA GPU with CUDA driver, FFmpeg (`h264_nvenc`), and LaTeX/TinyTeX (`latex`, `dvisvgm`)
+
+### Environment Configuration
+Copy [`.env.example`](.env.example) to `.env` at the repository root (unified root `.env` is automatically read by `apps/web`, `services/worker`, and `services/video_pipeline` when service-specific `.env` overrides are absent). Never commit real `.env` files or credentials.
+
+- Web template: [`apps/web/.env.example`](apps/web/.env.example)
+- Worker template: [`services/worker/.env.example`](services/worker/.env.example)
+- Video pipeline guide: [`services/video_pipeline/README.md`](services/video_pipeline/README.md)
+
+### Launch Modes (Windows PowerShell)
+
+Run from the repository root:
+
+| Goal | Command | URL |
+| --- | --- | --- |
+| Start full Local stack (Docker Supabase + Qdrant + Ollama + Worker + Web) | `.\scripts\start-learnstep.ps1 -Mode Local` | [http://127.0.0.1:3000/study](http://127.0.0.1:3000/study) |
+| Connect local Worker + GPU Video Pipeline to Production Cloud | `.\scripts\start-learnstep.ps1 -Mode Production` | [https://learnstep-gamma.vercel.app/study](https://learnstep-gamma.vercel.app/study) |
+
+- Local mode boots Docker Supabase (applying all 55 migrations), Qdrant, Ollama, the Python worker, and the Next.js dev server (`-Port 3001` to change web port; `-RestartLocalDatabase` to reset local DB ports). Supabase Studio runs on `http://127.0.0.1:54323` and Mailpit inbox on `http://127.0.0.1:54324`.
+- Production mode connects your local worker to Supabase Cloud (Session pooler port `5432`), Qdrant Cloud, and Cloudflare R2 for PDF/DOCX indexing, MinerU OCR, and GPU video rendering. Note that text and image chat continue working directly on Vercel via Deploy.com even when the local worker is offline.
+
+#### Troubleshooting a Stale Local Worker
+If an old worker process holds the PostgreSQL session advisory lock, stop it and relaunch:
 
 ```powershell
 Get-CimInstance Win32_Process |
@@ -46,63 +154,73 @@ Get-CimInstance Win32_Process |
 .\scripts\start-learnstep.ps1 -Mode Production
 ```
 
-## 1. Chạy toàn bộ trên máy cá nhân (Local)
-
-Cài Docker Desktop, Ollama, Node.js 22 trở lên và `uv`. Từ gốc repo, chạy lệnh trong PowerShell:
+### Worker & Video Pipeline Utilities
 
 ```powershell
-.\scripts\start-learnstep.ps1
+# Register unified original PDFs for multi-part textbooks (from services/worker)
+uv run --env-file .env python -m study_worker.register_originals "<originals-dir>" [--apply]
+
+# Backfill extracted figures for indexed PDFs (from services/worker)
+uv run --env-file .env python -m study_worker.backfill_figures
+
+# Verify FFmpeg, LaTeX, Manim, VieNeu CUDA and LLM configuration (from services/video_pipeline)
+uv run learnstep-video doctor
 ```
 
-Script tự khởi động Docker Desktop khi cần, chạy Supabase local và áp dụng đầy đủ migrations, chạy Qdrant, bật Ollama, tải model còn thiếu, rồi khởi động web và worker. Thông số kết nối local được lấy từ Supabase CLI; có thể chỉnh model hoặc tokenizer trong `.env` gốc.
+---
 
-Khi lệnh báo sẵn sàng, mở [LearnStep local](http://127.0.0.1:3000/study). Dùng `-Port 3001` nếu cần đổi cổng web; dùng `-RestartLocalDatabase` nếu cụm Supabase Docker cũ không mở cổng PostgreSQL. Log lưu trong `tmp/start-learnstep/local/`. Supabase Studio ở [cổng 54323](http://127.0.0.1:54323) và hộp thư xác nhận tài khoản local ở [cổng 54324](http://127.0.0.1:54324).
-
-## 2. Bật worker trên máy cá nhân cho Production
-
-Vercel, Supabase Cloud, Cloudflare R2 và Qdrant Cloud là các dịch vụ chạy trên cloud; máy cá nhân chạy Ollama và worker Python kết nối tới hàng đợi và kho vector bằng cấu hình `services/worker/.env` (hỗ trợ `-EnvFile` nếu đặt tệp khác).
+## Testing & Verification
 
 ```powershell
-.\scripts\start-learnstep.ps1 -Mode Production
-```
+# Install workspace dependencies
+npm ci
 
-Chuẩn bị cấu hình cloud từ [mẫu worker](services/worker/.env.example) nếu chạy lần đầu: điền Supabase Project URL, khóa máy chủ, chuỗi **Session pooler cổng 5432**, URL/khóa Qdrant và thông tin Cloudflare R2 (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`). Với MinerU, đặt `MINERU_PYTHON` và `MINERU_MODEL_PATH` theo bản cài trên máy. Log lưu tại `tmp/start-learnstep/production/`.
-
-Các tiện ích đồng bộ dữ liệu worker chạy khi cần (từ `services/worker`):
-- Đăng ký PDF gốc cho kho tài liệu nhiều phần: `uv run --env-file .env python -m study_worker.register_originals "<thu-muc-goc>" [--apply]`
-- Trích xuất bổ sung hình minh họa cho tài liệu đã index: `uv run --env-file .env python -m study_worker.backfill_figures`
-
-Xem thêm hướng dẫn tại [Triển khai Vercel, Supabase Cloud, Cloudflare R2 và migration](docs/deployment.md#vercel).
-
-### Xử lý sự cố AI tạm dừng
-
-- **Local online, production offline.** Kiểm tra `services/worker/.env` đã trỏ đúng cấu hình cloud thay vì `.env` local ở gốc repo.
-- **Chạy worker lần hai gặp `RuntimeError`.** Queue lock chỉ cho phép một phiên worker hoạt động tại một thời điểm; kiểm tra log mới nhất xem đã ghi `worker_ready` chưa, hoặc dừng tiến trình cũ trước khi bật lại.
-
-## Kiểm thử
-
-```powershell
+# Web unit tests (Vitest) + embedded PostgreSQL RLS/RPC tests (PGlite)
 npm test
 npm run typecheck
 npm run build
 
+# Python RAG worker tests and linting
 Set-Location services/worker
 uv sync --frozen --python 3.12
 uv run pytest
 uv run ruff check src tests
+
+# Explainer video pipeline tests
+Set-Location ..\video_pipeline
+uv sync --frozen
+uv run pytest
 ```
 
-`npm test` chạy toàn bộ unit test Vitest cho `apps/web` và các bài kiểm thử RLS/RPC PostgreSQL nhúng bằng PGlite trong `tests/`. Quy trình đo chất lượng RAG và benchmark chi tiết xem tại [Đánh giá RAG](docs/evaluation.md).
+Current verified test coverage across suites: **332** web Vitest tests, **66** embedded PostgreSQL RLS/RPC tests, **214** worker Pytest tests, **54** video pipeline Pytest tests, and **6** CI security-bot script tests.
 
-## Tài liệu
+---
 
-- [Kiến trúc hệ thống và API](docs/architecture.md) · [Quan hệ kỹ thuật trong pipeline RAG](docs/technique-relationships.md)
-- [Bộ sơ đồ hệ thống (`docs/diagrams/`)](docs/diagrams/README.md): 14 sơ đồ PlantUML/SVG (triển khai, thành phần, ERD 30 bảng, luồng upload/RAG/công bố, phân rã chức năng và chưng cất DeepSeek/QLoRA)
-- [Báo cáo LaTeX học phần dự án (`docs/report/`)](docs/report/README.md): mã nguồn LaTeX sẵn sàng biên dịch bằng XeLaTeX (`docs/report/build.ps1`) hoặc Overleaf, biểu đồ thực nghiệm và bản PDF [main.pdf](docs/report/main.pdf)
-- [Triển khai Vercel và vận hành worker](docs/deployment.md)
-- [Kho tài liệu, bản gốc, trích dẫn và phân quyền quản lý](docs/document-repository.md)
-- [Góc học tập](docs/workspace.md) · [Kế hoạch học tập](docs/learning-plans.md) · [Nhóm học và thông báo](docs/community.md) · [Chuỗi ngày học](docs/streaks.md)
-- [OpenRouter dự phòng cho câu trả lời](docs/chat-fallback.md) · [OpenRouter cho cả pipeline](docs/openrouter.md)
-- [Kiểm tra bảo mật, RLS và dependency](docs/security-checks.md) · [Rà soát bảo mật](docs/security-review.md)
+## Security & CI/CD
 
-[Giấy phép GNU GPL v3](LICENSE)
+Every push and pull request runs automated verification in `.github/workflows/`:
+- **Verify MVP (`ci.yml`):** Web unit/DB tests, TypeScript typecheck, production webpack build, worker Pytest, and Ruff lint.
+- **Security Checks (`security.yml`):** Gitleaks secret history scanning, `npm audit --audit-level=high`, `pip-audit --strict --require-hashes` on frozen worker locks, Bandit Python static security analysis, and `zizmor` GitHub Actions hardening checks.
+- **CodeQL (`codeql.yml`):** Static security analysis for JavaScript/TypeScript and Python.
+- **Automated Scan Issue Bot (`auto-issue-scanner.yml`):** Synchronizes scanner findings into deduplicated GitHub Issues and auto-closes them once resolved.
+- **Data Isolation:** All user tables enforce PostgreSQL RLS (`auth.uid()`), server-side RPC ownership checks, private storage buckets with SigV4 short-lived URLs, and server-side feature flags with optional OTLP/Sentry/PostHog observability hooks.
+
+---
+
+## Documentation
+
+- [System Architecture & API Reference](docs/architecture.md) · [RAG Pipeline Technique Relationships](docs/technique-relationships.md)
+- [System Diagrams (`docs/diagrams/`)](docs/diagrams/README.md): 14 PlantUML/SVG diagrams covering deployment, components, ERD, upload/RAG/publication flows, and model distillation
+- [Academic Project Report (`docs/report/`)](docs/report/README.md): XeLaTeX source (`docs/report/build.ps1`) and compiled report [`main.pdf`](docs/report/main.pdf)
+- [Vercel, Supabase Cloud, Cloudflare R2 & Worker Deployment](docs/deployment.md)
+- [Document Repository, Originals, Citations & RBAC](docs/document-repository.md)
+- [Study Workspace](docs/workspace.md) · [Learning Plans](docs/learning-plans.md) · [Community & Notifications](docs/community.md) · [Study Streaks](docs/streaks.md)
+- [RAG Evaluation & Benchmarks](docs/evaluation.md)
+- [Chat Fallback](docs/chat-fallback.md) · [OpenRouter Pipeline](docs/openrouter.md)
+- [Security Checks](docs/security-checks.md) · [Security Review](docs/security-review.md)
+
+---
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
