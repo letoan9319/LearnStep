@@ -111,13 +111,46 @@
 
 .option {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 7px 9px;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--surface);
+  font-weight: 500;
   cursor: pointer;
+}
+
+.option input[type="radio"] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--primary-edge);
+}
+
+.option > span:first-of-type {
+  flex: 0 0 auto;
+  min-width: 1.35rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.option :global(.markdown) {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.option :global(.markdown) :global(.katex-display) {
+  margin: 2px 0;
+  text-align: left;
+}
+
+.option p {
+  margin: 0;
 }
 
 .confRow {

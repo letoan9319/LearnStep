@@ -648,11 +648,12 @@
 
 .quizOption {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 7px 9px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
   border: 1px solid transparent;
   border-radius: 8px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -670,11 +671,36 @@
   background: var(--danger-soft);
 }
 
-.quizOption input {
+.quizOption input[type="radio"] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
   accent-color: var(--primary-edge);
 }
 
+.quizOption > span:first-of-type {
+  flex: 0 0 auto;
+  min-width: 1.35rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.quizOption :global(.markdown) {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.quizOption :global(.markdown) :global(.katex-display) {
+  margin: 2px 0;
+  text-align: left;
+}
+
 .quizOptionBadge {
+  flex: 0 0 auto;
   margin-left: auto;
   padding: 2px 8px;
   border-radius: 999px;

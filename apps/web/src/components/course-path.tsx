@@ -397,7 +397,8 @@ function SubjectPath({ subject, overview, onBack, onOpen, onProgress, onQuotaCha
                     checked={chosen}
                     onChange={() => setDiagAnswers(curr => curr.map((val, i) => (i === idx ? optIdx : val)))}
                   />
-                  <span>{String.fromCharCode(65 + optIdx)}.</span> <Markdown content={opt} chatMath />
+                  <span className={styles.optionLetter}>{String.fromCharCode(65 + optIdx)}.</span>
+                  <Markdown content={opt} chatMath />
                 </label>
               );
             })}
@@ -993,7 +994,8 @@ function LessonView({ subject, lessonId, overview, onBack, onOpen, onAsk, onProg
                     data-wrong-choice={isWrongChoice ? "true" : undefined}>
                     <input type="radio" name={`q${index}`} checked={chosenIndex === optionIndex}
                       onChange={() => setAnswers(current => current.map((value, i) => i === index ? optionIndex : value))} />
-                    <span>{String.fromCharCode(65 + optionIndex)}.</span> <Markdown content={option} chatMath />
+                    <span className={styles.optionLetter}>{String.fromCharCode(65 + optionIndex)}.</span>
+                    <Markdown content={option} chatMath />
                     {isAnswer && <span className={styles.optionTag} data-tone="correct">Đáp án đúng</span>}
                     {isChosen && !isAnswer && <span className={styles.optionTag} data-tone="wrong">Bạn chọn</span>}
                   </label>;

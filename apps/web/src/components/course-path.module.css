@@ -123,7 +123,7 @@
 .quizHeadingRow { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 12px; }
 .quizHeadingRow p { margin: 4px 0 0; }
 .quiz h3 { margin: 0; font-size: 1.1rem; font-weight: 750; }
-.quiz fieldset, .modalQuizForm fieldset { display: grid; gap: 8px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.quiz fieldset, .modalQuizForm fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .quiz fieldset[data-result="correct"], .modalQuizForm fieldset[data-result="correct"] { border-color: var(--green-strong-line); }
 .quiz fieldset[data-result="wrong"], .modalQuizForm fieldset[data-result="wrong"] { border-color: var(--danger-line); }
 .quiz legend, .modalQuizForm legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-inline: 4px; font-weight: 700; }
@@ -185,18 +185,43 @@
 .videoFrameWrap iframe { width: 100%; height: 100%; border: 0; display: block; }
 .option {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 8px 10px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
   border: 1px solid transparent;
   border-radius: 9px;
+  font-weight: 500;
   cursor: pointer;
 }
 .option:hover { background: var(--neutral-hover); }
 .option[data-answer] { border-color: var(--green-strong-line); background: var(--primary-soft); }
 .option[data-wrong-choice="true"] { border-color: var(--danger-line); background: var(--danger-soft); }
-.option input { accent-color: var(--primary-edge); }
+.option input[type="radio"] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--primary-edge);
+}
+.optionLetter {
+  flex: 0 0 auto;
+  min-width: 1.35rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.option :global(.markdown) {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.5;
+}
+.option :global(.markdown) :global(.katex-display) {
+  margin: 2px 0;
+  text-align: left;
+}
 .optionTag {
+  flex: 0 0 auto;
   margin-left: auto;
   padding: 2px 8px;
   border-radius: 999px;
@@ -220,7 +245,9 @@
   background: var(--primary-soft);
 }
 .answerStatus { margin: 0; font-size: .88rem; font-weight: 700; }
-.answerOptionText { font-size: .9rem; }
+.answerOptionText { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+.answerOptionText p { margin: 0; }
+.answerOptionText :global(.markdown) { flex: 1 1 auto; min-width: 0; line-height: 1.5; }
 .feedback { margin: 0; color: var(--muted); }
 .score { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--warning-soft); color: var(--warning-ink); font-weight: 650; }
 .score[data-passed="true"] { background: var(--primary-soft); color: var(--primary-ink); }
