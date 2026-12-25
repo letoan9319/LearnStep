@@ -1,0 +1,240 @@
+.shell {
+  min-height: var(--app-dvh);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.header {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.headerInner {
+  width: min(980px, calc(100% - 48px));
+  margin-inline: auto;
+  padding: 16px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.navLink {
+  font-weight: 700;
+  color: var(--muted);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+}
+
+.navLink:hover {
+  background: var(--neutral-hover);
+  color: var(--text);
+}
+
+.content {
+  width: min(980px, calc(100% - 48px));
+  margin-inline: auto;
+  padding: 36px 0 64px;
+  display: grid;
+  gap: 24px;
+}
+
+.summaryBanner {
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.summaryBanner[data-state="operational"] {
+  border-color: var(--green-strong-line);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.summaryBanner[data-state="degraded"] {
+  border-color: var(--yellow-edge);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+}
+
+.summaryBanner[data-state="maintenance"] {
+  border-color: var(--info-line);
+  background: var(--info-soft);
+  color: var(--info-ink);
+}
+
+.summaryBanner h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+}
+
+.summaryMeta {
+  margin: 0;
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cardHeader h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.serviceList,
+.announcementList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.serviceRow {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.serviceRow strong {
+  display: block;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+
+.serviceRow p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.stateBadge {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+}
+
+.stateBadge[data-state="operational"] {
+  background: var(--primary-soft);
+  border-color: var(--green-strong-line);
+  color: var(--primary-ink);
+}
+
+.stateBadge[data-state="degraded"] {
+  background: var(--warning-soft);
+  border-color: var(--yellow-edge);
+  color: var(--warning-ink);
+}
+
+.stateBadge[data-state="maintenance"] {
+  background: var(--info-soft);
+  border-color: var(--info-line);
+  color: var(--info-ink);
+}
+
+.announcementItem {
+  border-radius: var(--radius-md);
+  padding: 16px;
+  border: 2px solid var(--line);
+  display: grid;
+  gap: 8px;
+}
+
+.announcementItem[data-severity="incident"] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.announcementItem[data-severity="warning"] {
+  border-color: var(--yellow-edge);
+  background: var(--warning-soft);
+}
+
+.announcementItem[data-severity="maintenance"],
+.announcementItem[data-severity="info"] {
+  border-color: var(--info-line);
+  background: var(--info-soft);
+}
+
+.announcementTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.announcementItem p {
+  margin: 0;
+}
+
+.announcementMeta {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.errorNote {
+  margin: 0;
+  color: var(--danger-ink);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .headerInner,
+  .content {
+    width: calc(100% - 32px);
+  }
+  .summaryBanner,
+  .card {
+    padding: 18px;
+  }
+}

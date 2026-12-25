@@ -260,4 +260,101 @@ describe("AdminConsole rendering", () => {
     expect(html).toContain("Tự động ngắt feature flag");
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
   });
+
+  it("renders support triage queue, AI feedback curation, and announcements cleanly", () => {
+    const html = renderToStaticMarkup(
+      <AdminConsole
+        currentUserId="admin-1"
+        search=""
+        overview={{
+          ...overview,
+          support: {
+            open_tickets: 1,
+            in_progress_tickets: 0,
+            pending_ai_feedback: 1,
+            active_announcements: 1,
+          },
+        }}
+        users={users}
+        groups={groups}
+        supportTickets={{
+          counts: { open: 1, triaged: 0, in_progress: 0, resolved: 0, wont_fix: 0, total: 1 },
+          items: [
+            {
+              id: "ticket-1",
+              user_id: "user-3",
+              reporter_username: "lan_learner",
+              category: "bug",
+              severity: "high",
+              status: "open",
+              title: "Lỗi mở trích dẫn PDF",
+              description: "Bấm vào trích dẫn [1] nhưng không cuộn đúng trang.",
+              expected_behavior: "Mở đúng trang 12 của giáo trình",
+              steps_to_reproduce: "1. Mở chat\n2. Bấm [1]",
+              page_path: "/study",
+              trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+              diagnostics: { viewport: "1440x900" },
+              admin_note: null,
+              resolved_by: null,
+              resolved_by_username: null,
+              resolved_at: null,
+              created_at: "2026-12-25T03:00:00.000Z",
+              updated_at: "2026-12-25T03:00:00.000Z",
+            },
+          ],
+        }}
+        aiFeedback={{
+          window_days: 14,
+          totals: {
+            total: 10,
+            helpful: 9,
+            unhelpful: 1,
+            pending_review: 1,
+            helpful_rate: 0.9,
+          },
+          reasons: [{ reason: "spoiled_socratic", count: 1 }],
+          items: [
+            {
+              id: "fb-1",
+              user_id: "user-3",
+              reporter_username: "lan_learner",
+              conversation_id: "conv-1",
+              message_id: "msg-1",
+              rating: "unhelpful",
+              reason: "spoiled_socratic",
+              comment: "Đưa thẳng đáp án ở bước đầu.",
+              generation_provider: "deploy",
+              trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+              review_status: "pending",
+              reviewed_at: null,
+              answer_preview: "Đáp án cuối cùng là 2x.",
+              created_at: "2026-12-25T03:05:00.000Z",
+              updated_at: "2026-12-25T03:05:00.000Z",
+            },
+          ],
+        }}
+        announcements={[
+          {
+            id: "ann-1",
+            title: "Bảo trì OCR tối nay",
+            body: "Hệ thống OCR tạm ngưng 15 phút.",
+            severity: "maintenance",
+            affected_services: ["document_ocr"],
+            is_active: true,
+            starts_at: "2026-12-25T03:00:00.000Z",
+            ends_at: null,
+            created_at: "2026-12-25T03:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("Hỗ trợ người dùng, Đánh giá AI");
+    expect(html).toContain("Lỗi mở trích dẫn PDF");
+    expect(html).toContain("Tra cứu trace: 4bf92f3577b3...");
+    expect(html).toContain("Lộ đáp án thay vì gợi ý Socratic");
+    expect(html).toContain("Bảo trì OCR tối nay");
+    expect(html).toContain("Phiếu hỗ trợ chờ xử lý");
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
 });

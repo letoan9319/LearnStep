@@ -15,7 +15,7 @@ import styles from "./study-workspace.module.css";
 
 type Panel = "streak" | "status" | "quota" | "account";
 
-export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch, onStreakAction }: {
+export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch, onOpenSupport, onStreakAction }: {
   username: string;
   avatar: AvatarId | null;
   permissions: UserPermissions;
@@ -39,6 +39,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
   onOpenSettings: () => void;
   onOpenGuide: (trigger: HTMLButtonElement) => void;
   onOpenSearch?: () => void;
+  onOpenSupport?: (tab?: "report" | "history" | "faq") => void;
   onStreakAction?: (action: "freeze" | "recover") => Promise<void> | void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -136,6 +137,9 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
             ? "Trợ giảng đang sẵn sàng. Tải tài liệu mới và tạo video tạm chờ xử lý."
             : online ? "Trợ giảng đang sẵn sàng."
               : "Hệ thống đang tạm gián đoạn. Bạn vẫn có thể xem lại hội thoại."}</p>
+        <Link className="text-link" href="/status" prefetch={false}>
+          Xem trang trạng thái hệ thống
+        </Link>
       </section>
       <section id="toolbar-quota-panel" className={styles.popover} hidden={panel !== "quota"} aria-label="Hạn mức yêu cầu AI">
         <AiQuotaBar variant="popover" quota={quota} loading={loading} error={quotaError} />
@@ -155,6 +159,20 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
           onOpenSettings();
           document.getElementById("toolbar-account")?.focus();
         }}><SidebarIcon name="settings" /> Hồ sơ và cài đặt</button>
+        {onOpenSupport && (
+          <button type="button" className={styles.menuAction} onClick={() => {
+            setPanel(null);
+            onOpenSupport("report");
+          }}>
+            Báo lỗi &amp; Góp ý
+          </button>
+        )}
+        <Link className={styles.menuAction} href="/help" prefetch={false}>
+          Trung tâm trợ giúp (FAQ)
+        </Link>
+        <Link className={styles.menuAction} href="/status" prefetch={false}>
+          Trạng thái hệ thống
+        </Link>
         {(permissions.isAdmin || permissions.canManageKnowledge || permissions.canManageCourse) && (
           <>
             <hr className={styles.menuDivider} />

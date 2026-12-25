@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { avatarIds, avatarLabels, type AvatarId } from "@/core/pixel-packs";
 import { DEFAULT_STUDY_PREFERENCES, type StudyPreferences } from "@/core/study-preferences";
@@ -10,7 +11,7 @@ import { useTheme } from "./theme-provider";
 import { PixelAvatar } from "./pixel-avatar";
 import styles from "./study-settings.module.css";
 
-export function StudySettings({ preferences, onChange, storageAvailable, avatar, username, permissions, onAvatarChange }: {
+export function StudySettings({ preferences, onChange, storageAvailable, avatar, username, permissions, onAvatarChange, onOpenSupport }: {
   preferences: StudyPreferences;
   onChange: (patch: Partial<StudyPreferences>) => void;
   storageAvailable: boolean;
@@ -18,6 +19,7 @@ export function StudySettings({ preferences, onChange, storageAvailable, avatar,
   username: string;
   permissions?: UserPermissions;
   onAvatarChange: (avatar: AvatarId | null) => void;
+  onOpenSupport?: (tab?: "report" | "history" | "faq") => void;
 }) {
   const { preference, setPreference } = useTheme();
   const [selectedAvatar, setSelectedAvatar] = useState(avatar);
@@ -116,6 +118,41 @@ export function StudySettings({ preferences, onChange, storageAvailable, avatar,
             <input id="setting-scroll" className={styles.switch} type="checkbox" role="switch"
               checked={preferences.autoScroll} aria-describedby="setting-scroll-description"
               onChange={(event) => onChange({ autoScroll: event.target.checked })} />
+          </div>
+        </section>
+        <section className={styles.group} aria-labelledby="settings-support">
+          <h2 id="settings-support">Hỗ trợ, FAQ &amp; Trạng thái hệ thống</h2>
+          <div className={styles.settingRow}>
+            <div>
+              <label>Báo lỗi và góp ý</label>
+              <p>Gửi báo lỗi kỹ thuật kèm mã truy vết (trace_id) tùy chọn hoặc theo dõi phiếu đã gửi.</p>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {onOpenSupport && (
+                <>
+                  <button
+                    type="button"
+                    className="button small"
+                    onClick={() => onOpenSupport("report")}
+                  >
+                    Gửi báo lỗi / Góp ý
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    onClick={() => onOpenSupport("history")}
+                  >
+                    Phiếu đã gửi
+                  </button>
+                </>
+              )}
+              <Link className="button secondary small" href="/help" prefetch={false}>
+                Trung tâm trợ giúp (FAQ)
+              </Link>
+              <Link className="button secondary small" href="/status" prefetch={false}>
+                Trạng thái hệ thống
+              </Link>
+            </div>
           </div>
         </section>
         <div className={styles.settingsFooter}>

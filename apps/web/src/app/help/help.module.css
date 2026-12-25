@@ -1,0 +1,254 @@
+.shell {
+  min-height: var(--app-dvh);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.header {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.headerInner {
+  width: min(1040px, calc(100% - 48px));
+  margin-inline: auto;
+  padding: 16px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.navLink {
+  font-weight: 700;
+  color: var(--muted);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+
+.navLink:hover {
+  background: var(--neutral-hover);
+  color: var(--text);
+}
+
+.content {
+  width: min(1040px, calc(100% - 48px));
+  margin-inline: auto;
+  padding: 36px 0 64px;
+  display: grid;
+  gap: 28px;
+}
+
+.hero {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  display: grid;
+  gap: 14px;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: 32px;
+}
+
+.hero p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 68ch;
+}
+
+.searchRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.searchInput {
+  flex: 1 1 320px;
+}
+
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.categoryTab {
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.categoryTab:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.categoryTab[data-active="true"] {
+  background: var(--primary-soft);
+  border-color: var(--green-strong-line);
+  color: var(--primary-ink);
+}
+
+.faqList {
+  display: grid;
+  gap: 12px;
+}
+
+.faqItem {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+
+.faqItem[open] {
+  border-color: var(--green-line);
+}
+
+.faqSummary {
+  font-weight: 800;
+  font-size: 17px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.faqSummary::-webkit-details-marker {
+  display: none;
+}
+
+.faqCategoryBadge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  flex-shrink: 0;
+}
+
+.faqBody {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 12px;
+}
+
+.faqBody p {
+  margin: 0;
+  color: var(--text);
+}
+
+.faqFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.helpfulRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.helpfulBtn {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-alt);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.helpfulBtn[data-selected="true"] {
+  background: var(--primary-soft);
+  border-color: var(--green-strong-line);
+  color: var(--primary-ink);
+}
+
+.emptyCard {
+  background: var(--surface);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.emptyCard p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ctaCard {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ctaCard h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+.ctaCard p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 60ch;
+}
+
+.ctaActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .headerInner,
+  .content {
+    width: calc(100% - 32px);
+  }
+  .hero,
+  .ctaCard {
+    padding: 20px;
+  }
+  .faqSummary {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

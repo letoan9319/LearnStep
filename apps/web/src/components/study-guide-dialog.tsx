@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { guideTopicIds, guideTopics, welcomeCards, type GuideTopic } from "@/core/study-guide";
 import styles from "./study-guide-dialog.module.css";
@@ -12,11 +13,12 @@ function Illustration({ topic }: { topic: GuideTopic }) {
     width={480} height={320} alt="" unoptimized />;
 }
 
-export function StudyGuideDialog({ mode, onClose, onOpenFullGuide, onNavigate }: {
+export function StudyGuideDialog({ mode, onClose, onOpenFullGuide, onNavigate, onOpenSupport }: {
   mode: StudyGuideMode;
   onClose: () => void;
   onOpenFullGuide: () => void;
   onNavigate: (topic: GuideTopic) => void;
+  onOpenSupport?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -105,7 +107,17 @@ export function StudyGuideDialog({ mode, onClose, onOpenFullGuide, onNavigate }:
               <a href="https://support.microsoft.com/en-gb/accessibility/windows/make-it-easier-to-focus-on-tasks"
                 target="_blank" rel="noreferrer">Xem hướng dẫn của Microsoft (mở tab mới)</a>
             </section>}
-            <button type="button" className={styles.primary} onClick={() => onNavigate(topic)}>{detail.action}</button>
+            <div className={styles.actions}>
+              <button type="button" className={styles.primary} onClick={() => onNavigate(topic)}>{detail.action}</button>
+              {onOpenSupport && (
+                <button type="button" className={styles.secondary} onClick={() => { onClose(); onOpenSupport(); }}>
+                  Báo lỗi / Góp ý
+                </button>
+              )}
+              <Link className={styles.secondary} href="/help" prefetch={false} onClick={onClose}>
+                Xem FAQ đầy đủ
+              </Link>
+            </div>
           </article>
         </div>}
       </div>

@@ -47,6 +47,10 @@ import { selfStudyTutorPrompt } from "@/core/learning-plan";
 import { course, tutorPrompt } from "@/core/course";
 import type { CardSummary } from "@/core/study-cards";
 import { CommandPalette, type CommandPaletteItem } from "./command-palette";
+import { AiMessageFeedbackBar } from "./ai-message-feedback";
+import { SupportDialog, type SupportDialogTab } from "./support-dialog";
+import { SystemAnnouncementBanner } from "./system-announcement-banner";
+import type { ConversationAiFeedbackItem, SupportTicketCategory } from "@/core/support-types";
 import { StudyGroups } from "./study-groups";
 import { useStudyPreferences } from "./use-study-preferences";
 import { shouldSendQuestion } from "@/core/study-preferences";
@@ -188,6 +192,9 @@ export function StudyWorkspace({
   initialWelcome = false,
   initialDocId = null,
   initialPrompt = null,
+  initialSupportTab = null,
+  initialSupportCategory = "bug",
+  initialSupportTrace = null,
 }: {
   userId: string;
   username: string;
@@ -198,6 +205,9 @@ export function StudyWorkspace({
   initialWelcome?: boolean;
   initialDocId?: string | null;
   initialPrompt?: string | null;
+  initialSupportTab?: SupportDialogTab | null;
+  initialSupportCategory?: SupportTicketCategory;
+  initialSupportTrace?: string | null;
 }) {
   useSessionKeeper();
   const studioEnabled = useFeatureFlag("feature.study_studio");
@@ -205,7 +215,23 @@ export function StudyWorkspace({
   const directEnabled = useFeatureFlag("feature.direct_messages");
   const sectionsEnabled = useFeatureFlag("feature.course_sections");
   const ocrEnabled = useFeatureFlag("ops.question_image_ocr");
+  const supportCenterEnabled = useFeatureFlag("feature.support_center");
+  const aiFeedbackEnabled = useFeatureFlag("feature.ai_message_feedback");
   const communityAvailable = groupsEnabled || directEnabled || sectionsEnabled;
+  const [supportModal, setSupportModal] = useState<{
+    open: boolean;
+    tab: SupportDialogTab;
+    category: SupportTicketCategory;
+    traceId: string | null;
+  }>(() => ({
+    open: Boolean(initialSupportTab),
+    tab: initialSupportTab ?? "report",
+    category: initialSupportCategory,
+    traceId: initialSupportTrace,
+  }));
+  const [aiFeedbackMap, setAiFeedbackMap] = useState<
+    Record<string, ConversationAiFeedbackItem>
+  >({});
   const [guide, setGuide] = useState<StudyGuideMode | null>(initialWelcome ? "welcome" : null);
   const guideReturnFocus = useRef<HTMLElement | null>(null);
   const [avatar, setAvatar] = useState(initialAvatar);
@@ -541,6 +567,31 @@ export function StudyWorkspace({
     }, 1000);
     return () => window.clearInterval(tick);
   }, [quota, refreshQuota]);
+
+  useEffect(() => {
+    if (!conversationId || !aiFeedbackEnabled) {
+      setAiFeedbackMap({});
+      return;
+    }
+    let cancelled = false;
+    void api<ConversationAiFeedbackItem[]>(
+      `support/ai-feedback?conversationId=${encodeURIComponent(conversationId)}`,
+    )
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const map: Record<string, ConversationAiFeedbackItem> = {};
+        for (const row of rows) {
+          map[row.message_id] = row;
+        }
+        setAiFeedbackMap(map);
+      })
+      .catch(() => {
+        // Ignore non-critical AI feedback fetch failures.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, aiFeedbackEnabled]);
 
   useEffect(() => {
     void refresh();
@@ -1333,6 +1384,7 @@ export function StudyWorkspace({
           quota={liveQuota} quotaError={quotaError}
           streak={streak} streakError={streakError} onSignOut={signOut} onStreakAction={handleStreakAction}
           onOpenConversation={openConversation} onOpenGroup={openGroup} onOpenDirectThread={openDirectThread} onOpenSettings={() => setView("settings")} onOpenGuide={openGuide} onOpenSearch={() => setPaletteOpen(true)}
+          onOpenSupport={(tab = "report") => setSupportModal({ open: true, tab, category: "bug", traceId: null })}
           showStreak={view !== "overview"}
           leadingAction={leftCollapsed ? (
             <button
@@ -1350,6 +1402,7 @@ export function StudyWorkspace({
           ) : undefined}
           title={view === "plans" ? "Kế hoạch học tập" : view === "groups" ? "Nhóm học tập" : view === "settings" ? "Cài đặt" : view === "overview" ? "Tổng quan" : view === "study" ? "Trợ giảng LearnStep" : "Kho tài liệu"}
           subtitle={view === "plans" ? "Đặt mục tiêu, chọn tài liệu và theo dõi tiến độ của bạn." : view === "groups" ? "Thảo luận cùng người học cùng môn." : view === "settings" ? "Tùy chỉnh góc học tập theo cách của bạn." : view === "overview" ? "" : view === "study" ? "Đặt câu hỏi, đọc lời giải và đối chiếu với nguồn." : "Tài liệu học tập được lưu cho bạn."} />
+        <SystemAnnouncementBanner mode="study" />
         {notice && (
           <div className={styles.notice} role="status">
             <span>{notice}</span>
@@ -1369,7 +1422,8 @@ export function StudyWorkspace({
             setQuestion(prompt);
           }} />}
         {view === "settings" && <StudySettings preferences={preferences} onChange={updatePreferences} storageAvailable={storageAvailable}
-          username={username} avatar={avatar} permissions={permissions} onAvatarChange={setAvatar} />}
+          username={username} avatar={avatar} permissions={permissions} onAvatarChange={setAvatar}
+          onOpenSupport={(tab = "report") => setSupportModal({ open: true, tab, category: "bug", traceId: null })} />}
         {view === "groups" && (
           communityAvailable ? (
             <StudyGroups
@@ -1881,6 +1935,28 @@ export function StudyWorkspace({
                           )}
                         </div>
                       )}
+                      {aiFeedbackEnabled &&
+                        message.role === "assistant" &&
+                        message.status === "completed" &&
+                        Boolean(message.content) && (
+                          <AiMessageFeedbackBar
+                            messageId={message.id}
+                            value={aiFeedbackMap[message.id] ?? null}
+                            onSaved={(item) =>
+                              setAiFeedbackMap((prev) => ({
+                                ...prev,
+                                [item.message_id]: item,
+                              }))
+                            }
+                            onRemoved={(msgId) =>
+                              setAiFeedbackMap((prev) => {
+                                const next = { ...prev };
+                                delete next[msgId];
+                                return next;
+                              })
+                            }
+                          />
+                        )}
                       {message.role === "assistant" &&
                         message.status === "completed" &&
                         index === messages.length - 1 &&
@@ -2251,7 +2327,17 @@ export function StudyWorkspace({
         </div>
       </div>
       {guide && <StudyGuideDialog mode={guide} onClose={() => closeGuide()}
-        onOpenFullGuide={() => finishWelcome("guide")} onNavigate={navigateFromGuide} />}
+        onOpenFullGuide={() => finishWelcome("guide")} onNavigate={navigateFromGuide}
+        onOpenSupport={() => setSupportModal({ open: true, tab: "report", category: "bug", traceId: null })} />}
+      <SupportDialog
+        open={supportModal.open}
+        initialTab={supportModal.tab}
+        initialCategory={supportModal.category}
+        initialTraceId={supportModal.traceId}
+        activeView={view}
+        supportCenterEnabled={supportCenterEnabled}
+        onClose={() => setSupportModal((prev) => ({ ...prev, open: false }))}
+      />
       {paletteOpen && (
         <CommandPalette
           open={paletteOpen}
@@ -2308,6 +2394,34 @@ export function StudyWorkspace({
               subtitle: "Tùy chỉnh giao diện và tài khoản",
               badge: "Mục",
               onSelect: () => setView("settings"),
+            },
+            {
+              id: "act-support-bug",
+              group: "Hỗ trợ & Trạng thái",
+              label: "Báo lỗi kỹ thuật / Góp ý",
+              subtitle: "Gửi phản hồi kèm mã truy vết tự động (trace_id)",
+              badge: "Hỗ trợ",
+              onSelect: () =>
+                setSupportModal({ open: true, tab: "report", category: "bug", traceId: null }),
+            },
+            {
+              id: "act-support-faq",
+              group: "Hỗ trợ & Trạng thái",
+              label: "Câu hỏi thường gặp (FAQ nhanh)",
+              subtitle: "Tìm hướng dẫn về tài liệu, Socratic, FSRS và hạn mức",
+              badge: "FAQ",
+              onSelect: () =>
+                setSupportModal({ open: true, tab: "faq", category: "bug", traceId: null }),
+            },
+            {
+              id: "act-system-status",
+              group: "Hỗ trợ & Trạng thái",
+              label: "Mở trang Trạng thái hệ thống",
+              subtitle: "Kiểm tra tình trạng Trợ giảng AI, OCR, Lưu trữ và bảo trì",
+              badge: "Trạng thái",
+              onSelect: () => {
+                window.location.assign("/status");
+              },
             },
             ...conversations.slice(0, 12).map((conv) => ({
               id: `conv-${conv.id}`,

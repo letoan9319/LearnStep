@@ -5,11 +5,14 @@ import { extractRoleNames, resolveUserPermissions } from "@/core/roles";
 import { sessionClient } from "@/core/supabase-server";
 import { AdminConsole } from "./admin-console";
 import type {
+  AdminAiFeedbackSummary,
   AdminGroupRow,
   AdminOverview,
+  AdminSupportTicketsResponse,
   AdminUserRow,
   FeatureFlagAdminItem,
   ObservabilityOverview,
+  SystemAnnouncement,
 } from "./types";
 import styles from "./admin.module.css";
 
@@ -78,15 +81,30 @@ export default async function AdminPage({
   let groups: AdminGroupRow[] = [];
   let featureFlags: FeatureFlagAdminItem[] = [];
   let observability: ObservabilityOverview | null = null;
+  let supportTickets: AdminSupportTicketsResponse | null = null;
+  let aiFeedback: AdminAiFeedbackSummary | null = null;
+  let announcements: SystemAnnouncement[] = [];
   let loadFailed = Boolean(roleError);
 
   if (permissions.isAdmin) {
-    const [overviewResult, usersResult, groupsResult, flagsResult, obsResult] = await Promise.all([
+    const [
+      overviewResult,
+      usersResult,
+      groupsResult,
+      flagsResult,
+      obsResult,
+      ticketsResult,
+      aiFeedbackResult,
+      announcementsResult,
+    ] = await Promise.all([
       db.rpc("app_admin_overview"),
       db.rpc("app_admin_list_users", { p_search: search, p_limit: 50 }),
       db.rpc("app_admin_list_groups", { p_limit: 50 }),
       db.rpc("app_admin_list_feature_flags"),
       db.rpc("app_admin_observability_overview", { p_hours: 24 }),
+      db.rpc("app_admin_list_support_tickets", { p_status: null, p_category: null, p_limit: 40 }),
+      db.rpc("app_admin_ai_feedback_summary", { p_days: 14, p_review_status: null, p_limit: 30 }),
+      db.rpc("app_admin_list_announcements", { p_limit: 30 }),
     ]);
 
     const errors = [overviewResult.error, usersResult.error, groupsResult.error].filter(Boolean);
@@ -107,6 +125,24 @@ export default async function AdminPage({
         !obsResult?.error && isObservabilityOverview(obsResult?.data)
           ? obsResult.data
           : null;
+      supportTickets =
+        !ticketsResult?.error &&
+        ticketsResult?.data &&
+        typeof ticketsResult.data === "object" &&
+        "counts" in (ticketsResult.data as Record<string, unknown>)
+          ? (ticketsResult.data as AdminSupportTicketsResponse)
+          : null;
+      aiFeedback =
+        !aiFeedbackResult?.error &&
+        aiFeedbackResult?.data &&
+        typeof aiFeedbackResult.data === "object" &&
+        "totals" in (aiFeedbackResult.data as Record<string, unknown>)
+          ? (aiFeedbackResult.data as AdminAiFeedbackSummary)
+          : null;
+      announcements =
+        !announcementsResult?.error && Array.isArray(announcementsResult?.data)
+          ? (announcementsResult.data as SystemAnnouncement[])
+          : [];
     }
   }
 
@@ -153,6 +189,9 @@ export default async function AdminPage({
             groups={groups}
             featureFlags={featureFlags}
             observability={observability}
+            supportTickets={supportTickets}
+            aiFeedback={aiFeedback}
+            announcements={announcements}
           />
         )}
       </div>

@@ -20,6 +20,9 @@ FEATURE_FLAG_KEYS = (
     "feature.course_sections",
     "feature.study_groups",
     "feature.direct_messages",
+    "feature.support_center",
+    "feature.ai_message_feedback",
+    "feature.system_announcements",
 )
 
 DEFAULT_FEATURE_FLAGS = {key: True for key in FEATURE_FLAG_KEYS}

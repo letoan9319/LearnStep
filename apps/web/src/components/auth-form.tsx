@@ -18,6 +18,7 @@ import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-provider";
 import { PasswordField } from "./password-field";
 import { GuestSessionRedirect } from "./guest-session-redirect";
+import { SystemAnnouncementBanner } from "./system-announcement-banner";
 
 export type AuthMode = "login" | "signup" | "forgot" | "reset";
 
@@ -294,6 +295,9 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
         <Brand />
         <ThemeToggle />
       </header>
+      <div style={{ width: "min(960px, 100%)" }}>
+        <SystemAnnouncementBanner mode="public" />
+      </div>
       <div className="auth-layout">
         <aside className="auth-aside" aria-label="Đồng hành cùng bạn học">
           <p className="eyebrow">MANG THEO MỘT CHÚT TÒ MÒ</p>
@@ -477,7 +481,15 @@ export function AuthForm({ initialMode }: { initialMode?: AuthMode }) {
           </div>
         </section>
       </div>
-      <p className="muted">Một câu hỏi tốt là khởi đầu của sự thấu hiểu.</p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center", justifyContent: "center" }}>
+        <p className="muted" style={{ margin: 0 }}>Một câu hỏi tốt là khởi đầu của sự thấu hiểu.</p>
+        <Link className="text-link" href="/help" prefetch={false}>
+          Trợ giúp &amp; FAQ
+        </Link>
+        <Link className="text-link" href="/status" prefetch={false}>
+          Trạng thái hệ thống
+        </Link>
+      </div>
     </main>
   );
 }

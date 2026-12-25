@@ -14,6 +14,9 @@ export const FEATURE_FLAG_KEYS = [
   "feature.course_sections",
   "feature.study_groups",
   "feature.direct_messages",
+  "feature.support_center",
+  "feature.ai_message_feedback",
+  "feature.system_announcements",
 ] as const;
 
 export type FeatureFlagKey = (typeof FEATURE_FLAG_KEYS)[number];
@@ -110,6 +113,9 @@ export const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagKey, boolean> = {
   "feature.course_sections": true,
   "feature.study_groups": true,
   "feature.direct_messages": true,
+  "feature.support_center": true,
+  "feature.ai_message_feedback": true,
+  "feature.system_announcements": true,
 };
 
 export const FEATURE_FLAG_META: Record<
@@ -193,5 +199,23 @@ export const FEATURE_FLAG_META: Record<
     category: "release",
     disabledMessage:
       "Tính năng nhắn tin trực tiếp đang tạm ngưng bảo trì.",
+  },
+  "feature.support_center": {
+    name: "Support Center & Tickets",
+    category: "release",
+    disabledMessage:
+      "Chức năng gửi báo lỗi và góp ý hiện đang tạm ngưng bảo trì. Vui lòng thử lại sau.",
+  },
+  "feature.ai_message_feedback": {
+    name: "AI Answer Quality Feedback",
+    category: "release",
+    disabledMessage:
+      "Chức năng đánh giá câu trả lời AI hiện đang tạm ngưng bảo trì.",
+  },
+  "feature.system_announcements": {
+    name: "System Announcements Banner",
+    category: "release",
+    disabledMessage:
+      "Thông báo hệ thống đang tạm ẩn.",
   },
 };

@@ -16,7 +16,7 @@ export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 export const dynamic = "force-dynamic";
 export default async function StudyPage({ searchParams }: {
-  searchParams: Promise<{ conversation?: string; library?: string; welcome?: string | string[]; doc?: string; prompt?: string }>;
+  searchParams: Promise<{ conversation?: string; library?: string; welcome?: string | string[]; doc?: string; prompt?: string; support?: string; trace?: string }>;
 }) {
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -60,6 +60,19 @@ export default async function StudyPage({ searchParams }: {
   const conversation = uuid.safeParse(query.conversation);
   const docParam = uuid.safeParse(query.doc);
   const promptParam = typeof query.prompt === "string" ? query.prompt.trim().slice(0, 600) : "";
+  const supportRaw = typeof query.support === "string" ? query.support.trim().toLowerCase() : "";
+  const initialSupportTab =
+    supportRaw === "faq"
+      ? "faq"
+      : supportRaw === "history"
+        ? "history"
+        : supportRaw === "bug" || supportRaw === "feedback" || supportRaw === "1"
+          ? "report"
+          : null;
+  const initialSupportCategory =
+    supportRaw === "feedback" ? "ux_feedback" : "bug";
+  const traceRaw = typeof query.trace === "string" ? query.trace.trim() : "";
+  const initialSupportTrace = /^[A-Za-z0-9_-]{8,64}$/.test(traceRaw) ? traceRaw : null;
   const library = query.library === "personal" ? "documents" : query.library === "knowledge" ? "knowledge" : null;
   return (
     <FeatureFlagProvider initialFlags={initialFlags}>
@@ -69,7 +82,10 @@ export default async function StudyPage({ searchParams }: {
         initialConversationId={conversation.success ? conversation.data : null}
         initialLibrary={library}
         initialDocId={docParam.success ? docParam.data : null}
-        initialPrompt={promptParam || null} />
+        initialPrompt={promptParam || null}
+        initialSupportTab={initialSupportTab}
+        initialSupportCategory={initialSupportCategory}
+        initialSupportTrace={initialSupportTrace} />
     </FeatureFlagProvider>
   );
 }

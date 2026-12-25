@@ -44,6 +44,8 @@ export default function Home() {
             <ThemeToggle />
             <a href="#cach-hoc">Cách học</a>
             <a href="#mon-hoc">Môn học</a>
+            <Link href="/help" prefetch={false}>Trợ giúp</Link>
+            <Link href="/status" prefetch={false}>Trạng thái</Link>
             <Link className="button secondary small" href="/auth" prefetch={false}>
               Đăng nhập
             </Link>
@@ -195,9 +197,17 @@ export default function Home() {
             <br />
             Luôn đối chiếu lời giải với tài liệu của bạn.
           </p>
-          <a className="text-link" href="#dau-trang">
-            Về đầu trang
-          </a>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center" }}>
+            <Link className="text-link" href="/help" prefetch={false}>
+              Trợ giúp &amp; FAQ
+            </Link>
+            <Link className="text-link" href="/status" prefetch={false}>
+              Trạng thái hệ thống
+            </Link>
+            <a className="text-link" href="#dau-trang">
+              Về đầu trang
+            </a>
+          </div>
         </footer>
       </main>
     </ScrollReveal>

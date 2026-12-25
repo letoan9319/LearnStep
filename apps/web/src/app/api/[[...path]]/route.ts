@@ -23,6 +23,7 @@ import {
 } from "@/features/shared/api-context";
 import { handleStudioApi } from "@/features/studio/server";
 import { handleStudyToolsApi } from "@/features/study-tools/server";
+import { handleSupportApi } from "@/features/support/server";
 import { handleTutorChatApi } from "@/features/tutor-chat/server";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,12 @@ function resolveBodyLimit(request: NextRequest): number | undefined {
   }
   if (request.method === "PATCH" && /^\/api\/admin\/flags\/[^/]+\/?$/.test(path)) {
     return 32_000;
+  }
+  if (
+    (request.method === "POST" || request.method === "PATCH") &&
+    /^\/api\/(?:support|admin\/support)\//.test(path)
+  ) {
+    return 24_000;
   }
   return undefined;
 }
@@ -89,6 +96,8 @@ async function dispatchFeature(ctx: ApiContext): Promise<Response | null> {
       return handleTutorChatApi(ctx);
     case "studio":
       return handleStudioApi(ctx);
+    case "support":
+      return handleSupportApi(ctx);
     default:
       return null;
   }

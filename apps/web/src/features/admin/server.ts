@@ -2,6 +2,14 @@ import { z } from "zod";
 import { isFeatureFlagKey } from "@/core/feature-flags";
 import { featureFlags } from "@/core/feature-flags/server";
 import { appRoles } from "@/core/roles";
+import {
+  AI_FEEDBACK_REVIEW_STATUSES,
+  ANNOUNCEMENT_SEVERITIES,
+  SUPPORT_TICKET_CATEGORIES,
+  SUPPORT_TICKET_SEVERITIES,
+  SUPPORT_TICKET_STATUSES,
+  SYSTEM_SERVICE_KEYS,
+} from "@/core/support-types";
 import { uuid } from "@/core/validation";
 import {
   ApiError,
@@ -32,6 +40,32 @@ const adminFlagUpdateSchema = z
     expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
     clearExpiresAt: z.boolean().optional(),
     resetTrip: z.boolean().optional(),
+  })
+  .strict();
+
+const adminSupportTicketUpdateSchema = z
+  .object({
+    status: z.enum(SUPPORT_TICKET_STATUSES),
+    severity: z.enum(SUPPORT_TICKET_SEVERITIES).optional(),
+    adminNote: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+
+const adminAiFeedbackReviewSchema = z
+  .object({
+    reviewStatus: z.enum(AI_FEEDBACK_REVIEW_STATUSES),
+  })
+  .strict();
+
+const adminAnnouncementSchema = z
+  .object({
+    title: z.string().trim().min(3).max(140),
+    body: z.string().trim().min(3).max(1000),
+    severity: z.enum(ANNOUNCEMENT_SEVERITIES).default("info"),
+    affectedServices: z.array(z.enum(SYSTEM_SERVICE_KEYS)).max(5).default([]),
+    isActive: z.boolean().default(true),
+    startsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    endsAt: z.iso.datetime({ offset: true }).nullable().optional(),
   })
   .strict();
 
@@ -130,6 +164,120 @@ export async function handleAdminApi(ctx: ApiContext): Promise<Response> {
     });
     checkAdminRpc(error);
     return json(data ?? []);
+  }
+
+  if (rawId === "support") {
+    const subId = parts[3];
+
+    if (action === "tickets" && method === "GET" && parts.length === 3) {
+      const rawStatus = (request.nextUrl.searchParams.get("status") ?? "").trim();
+      const rawCategory = (request.nextUrl.searchParams.get("category") ?? "").trim();
+      const rawLimit = request.nextUrl.searchParams.get("limit");
+      const status = rawStatus ? z.enum(SUPPORT_TICKET_STATUSES).parse(rawStatus) : null;
+      const category = rawCategory ? z.enum(SUPPORT_TICKET_CATEGORIES).parse(rawCategory) : null;
+      const limit = rawLimit === null ? 50 : z.coerce.number().int().min(1).max(100).parse(rawLimit);
+      const { data, error } = await db.rpc("app_admin_list_support_tickets", {
+        p_status: status,
+        p_category: category,
+        p_limit: limit,
+      });
+      checkAdminRpc(error);
+      return json(data);
+    }
+
+    if (action === "tickets" && subId && method === "PATCH" && parts.length === 4) {
+      const ticketId = uuid.parse(subId);
+      const value = adminSupportTicketUpdateSchema.parse(await body());
+      const { data, error } = await db.rpc("app_admin_update_support_ticket", {
+        p_ticket_id: ticketId,
+        p_status: value.status,
+        p_severity: value.severity ?? null,
+        p_admin_note: value.adminNote === undefined ? null : (value.adminNote ?? ""),
+      });
+      checkAdminRpc(error);
+      return json(data);
+    }
+
+    if (action === "ai-feedback" && method === "GET" && parts.length === 3) {
+      const rawDays = request.nextUrl.searchParams.get("days");
+      const rawReview = (request.nextUrl.searchParams.get("reviewStatus") ?? "").trim();
+      const rawLimit = request.nextUrl.searchParams.get("limit");
+      const days = rawDays === null ? 14 : z.coerce.number().int().min(1).max(90).parse(rawDays);
+      const reviewStatus = rawReview
+        ? z.enum(AI_FEEDBACK_REVIEW_STATUSES).parse(rawReview)
+        : null;
+      const limit = rawLimit === null ? 40 : z.coerce.number().int().min(1).max(100).parse(rawLimit);
+      const { data, error } = await db.rpc("app_admin_ai_feedback_summary", {
+        p_days: days,
+        p_review_status: reviewStatus,
+        p_limit: limit,
+      });
+      checkAdminRpc(error);
+      return json(data);
+    }
+
+    if (action === "ai-feedback" && subId && method === "PATCH" && parts.length === 4) {
+      const feedbackId = uuid.parse(subId);
+      const value = adminAiFeedbackReviewSchema.parse(await body());
+      const { data, error } = await db.rpc("app_admin_review_ai_feedback", {
+        p_feedback_id: feedbackId,
+        p_review_status: value.reviewStatus,
+      });
+      checkAdminRpc(error);
+      return json(data);
+    }
+
+    if (action === "announcements" && method === "GET" && parts.length === 3) {
+      const rawLimit = request.nextUrl.searchParams.get("limit");
+      const limit = rawLimit === null ? 30 : z.coerce.number().int().min(1).max(100).parse(rawLimit);
+      const { data, error } = await db.rpc("app_admin_list_announcements", {
+        p_limit: limit,
+      });
+      checkAdminRpc(error);
+      return json(data ?? []);
+    }
+
+    if (action === "announcements" && method === "POST" && parts.length === 3) {
+      const value = adminAnnouncementSchema.parse(await body());
+      const { data, error } = await db.rpc("app_admin_save_announcement", {
+        p_id: null,
+        p_title: value.title,
+        p_body: value.body,
+        p_severity: value.severity,
+        p_affected_services: value.affectedServices,
+        p_is_active: value.isActive,
+        p_starts_at: value.startsAt ?? null,
+        p_ends_at: value.endsAt ?? null,
+      });
+      checkAdminRpc(error);
+      return json(data, 201);
+    }
+
+    if (action === "announcements" && subId && method === "PATCH" && parts.length === 4) {
+      const annId = uuid.parse(subId);
+      const value = adminAnnouncementSchema.parse(await body());
+      const { data, error } = await db.rpc("app_admin_save_announcement", {
+        p_id: annId,
+        p_title: value.title,
+        p_body: value.body,
+        p_severity: value.severity,
+        p_affected_services: value.affectedServices,
+        p_is_active: value.isActive,
+        p_starts_at: value.startsAt ?? null,
+        p_ends_at: value.endsAt ?? null,
+      });
+      checkAdminRpc(error);
+      return json(data);
+    }
+
+    if (action === "announcements" && subId && method === "DELETE" && parts.length === 4) {
+      const annId = uuid.parse(subId);
+      const { data, error } = await db.rpc("app_admin_delete_announcement", {
+        p_id: annId,
+      });
+      checkAdminRpc(error);
+      return json({ deleted: Boolean(data) });
+    }
   }
 
   throw new ApiError(404, "Không tìm thấy API.");

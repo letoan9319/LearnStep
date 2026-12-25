@@ -1,0 +1,98 @@
+.wrapper {
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rateBtn {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.rateBtn:hover {
+  color: var(--text);
+  border-color: var(--control-line);
+}
+
+.rateBtn[data-selected="helpful"] {
+  background: var(--primary-soft);
+  border-color: var(--green-strong-line);
+  color: var(--primary-ink);
+}
+
+.rateBtn[data-selected="unhelpful"] {
+  background: var(--warning-soft);
+  border-color: var(--yellow-edge);
+  color: var(--warning-ink);
+}
+
+.statusText {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.errorText {
+  font-size: 12px;
+  color: var(--danger-ink);
+  font-weight: 700;
+}
+
+.drawer {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.drawerTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reasonChip {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.reasonChip[data-active="true"] {
+  background: var(--warning-soft);
+  border-color: var(--yellow-edge);
+  color: var(--warning-ink);
+}
+
+.noteInput {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.drawerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}

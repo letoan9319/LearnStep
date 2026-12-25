@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { ObservabilityOverview, TraceEventRow } from "@/core/observability";
 import styles from "./admin.module.css";
 
@@ -27,8 +27,10 @@ function severityTone(severity: string): string | undefined {
 
 export function ObservabilityPanel({
   initialData,
+  externalTraceRequest = null,
 }: {
   initialData: ObservabilityOverview | null;
+  externalTraceRequest?: { traceId: string; nonce: number } | null;
 }) {
   const [data, setData] = useState<ObservabilityOverview | null>(initialData);
   const [hours, setHours] = useState<number>(initialData?.window_hours ?? 24);
@@ -60,7 +62,7 @@ export function ObservabilityPanel({
     }
   }
 
-  async function lookupTrace(rawTraceId: string) {
+  const lookupTrace = useCallback(async (rawTraceId: string) => {
     const clean = rawTraceId.trim();
     setTraceQuery(clean);
     if (clean.length < 8) {
@@ -83,7 +85,17 @@ export function ObservabilityPanel({
     } finally {
       setTraceLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!externalTraceRequest?.traceId) return;
+    void lookupTrace(externalTraceRequest.traceId);
+    const input = document.getElementById("admin-trace-lookup");
+    if (input) {
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+      input.focus();
+    }
+  }, [externalTraceRequest, lookupTrace]);
 
   function handleTraceSubmit(event: FormEvent) {
     event.preventDefault();

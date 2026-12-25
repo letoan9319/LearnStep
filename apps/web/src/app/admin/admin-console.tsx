@@ -7,13 +7,17 @@ import { subjects } from "@/core/validation";
 import { deleteGroupAction, setUserRoleAction } from "./actions";
 import { FeatureFlagsPanel } from "./feature-flags-panel";
 import { ObservabilityPanel } from "./observability-panel";
+import { AdminSupportPanel } from "./support-panel";
 import type {
+  AdminAiFeedbackSummary,
   AdminAuditEntry,
   AdminGroupRow,
   AdminOverview,
+  AdminSupportTicketsResponse,
   AdminUserRow,
   FeatureFlagAdminItem,
   ObservabilityOverview,
+  SystemAnnouncement,
 } from "./types";
 import styles from "./admin.module.css";
 
@@ -49,6 +53,10 @@ function formatAuditAction(action: string): string {
   if (action === "update_feature_flag") return "Cập nhật feature flag";
   if (action === "trip_feature_flag") return "Tự động ngắt feature flag";
   if (action === "reset_feature_flag") return "Khôi phục feature flag";
+  if (action === "update_support_ticket") return "Cập nhật phiếu hỗ trợ";
+  if (action === "create_announcement") return "Đăng thông báo hệ thống";
+  if (action === "update_announcement") return "Cập nhật thông báo hệ thống";
+  if (action === "delete_announcement") return "Xóa thông báo hệ thống";
   return action;
 }
 
@@ -85,6 +93,12 @@ function formatAuditDetail(entry: AdminAuditEntry): string {
   }
   if (typeof detail.flag_key === "string") {
     parts.push(`Flag: ${detail.flag_key}`);
+  }
+  if (typeof detail.title === "string") {
+    parts.push(`Tiêu đề: ${detail.title}`);
+  }
+  if (typeof detail.status === "string") {
+    parts.push(`Trạng thái: ${detail.status}`);
   }
   if (parts.length === 0 && entry.target_id) {
     parts.push(`Mã đối tượng: ${shortId(entry.target_id)}`);
@@ -154,6 +168,9 @@ export function AdminConsole({
   groups,
   featureFlags = [],
   observability = null,
+  supportTickets = null,
+  aiFeedback = null,
+  announcements = [],
 }: {
   currentUserId: string;
   search: string;
@@ -162,9 +179,13 @@ export function AdminConsole({
   groups: AdminGroupRow[];
   featureFlags?: FeatureFlagAdminItem[];
   observability?: ObservabilityOverview | null;
+  supportTickets?: AdminSupportTicketsResponse | null;
+  aiFeedback?: AdminAiFeedbackSummary | null;
+  announcements?: SystemAnnouncement[];
 }) {
   const [roleFeedback, roleAction, rolePending] = useActionState(setUserRoleAction, null);
   const [groupFeedback, groupAction, groupPending] = useActionState(deleteGroupAction, null);
+  const [traceRequest, setTraceRequest] = useState<{ traceId: string; nonce: number } | null>(null);
 
   const metrics: Array<{ label: string; value: number }> = [
     { label: "Tài khoản", value: overview.counts.users },
@@ -180,6 +201,12 @@ export function AdminConsole({
       ? [
           { label: "Feature flags đang bật", value: overview.feature_flags.enabled },
           { label: "Flag đang bị ngắt", value: overview.feature_flags.tripped },
+        ]
+      : []),
+    ...(overview.support
+      ? [
+          { label: "Phiếu hỗ trợ chờ xử lý", value: overview.support.open_tickets },
+          { label: "Đánh giá AI chờ duyệt", value: overview.support.pending_ai_feedback },
         ]
       : []),
   ];
@@ -260,7 +287,13 @@ export function AdminConsole({
       })()}
 
       <FeatureFlagsPanel initialFlags={featureFlags} />
-      <ObservabilityPanel initialData={observability} />
+      <ObservabilityPanel initialData={observability} externalTraceRequest={traceRequest} />
+      <AdminSupportPanel
+        initialTickets={supportTickets}
+        initialAiFeedback={aiFeedback}
+        initialAnnouncements={announcements}
+        onInspectTrace={(traceId) => setTraceRequest({ traceId, nonce: Date.now() })}
+      />
 
       <section className={styles.section} aria-labelledby="admin-roles-heading">
         <div className={styles.sectionHeading}>

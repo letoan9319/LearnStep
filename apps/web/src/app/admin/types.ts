@@ -1,8 +1,20 @@
 import type { FeatureFlagAdminItem } from "@/core/feature-flags";
 import type { ObservabilityOverview, TraceEventRow } from "@/core/observability";
 import type { AppRole } from "@/core/roles";
+import type {
+  AdminAiFeedbackSummary,
+  AdminSupportTicketsResponse,
+  SystemAnnouncement,
+} from "@/core/support-types";
 
-export type { FeatureFlagAdminItem, ObservabilityOverview, TraceEventRow };
+export type {
+  AdminAiFeedbackSummary,
+  AdminSupportTicketsResponse,
+  FeatureFlagAdminItem,
+  ObservabilityOverview,
+  SystemAnnouncement,
+  TraceEventRow,
+};
 
 export type AdminCounts = {
   users: number;
@@ -24,7 +36,11 @@ export type AdminAuditAction =
   | "delete_document"
   | "update_feature_flag"
   | "trip_feature_flag"
-  | "reset_feature_flag";
+  | "reset_feature_flag"
+  | "update_support_ticket"
+  | "create_announcement"
+  | "update_announcement"
+  | "delete_announcement";
 
 export type AdminAuditEntry = {
   id: string;
@@ -58,6 +74,12 @@ export type AdminOverview = {
     total: number;
     enabled: number;
     tripped: number;
+  };
+  support?: {
+    open_tickets: number;
+    in_progress_tickets: number;
+    pending_ai_feedback: number;
+    active_announcements: number;
   };
   recent_audit: AdminAuditEntry[];
 };

@@ -1,3 +1,5 @@
+import { recordRecentTrace } from "./recent-traces";
+
 export class WorkspaceApiError extends Error {
   constructor(
     readonly status: number,
@@ -38,13 +40,20 @@ export async function workspaceApi<T>(
     }
     response = await fetchImpl(`/api/${url}`, options);
   }
+  const traceId = response.headers.get("X-Trace-Id");
+  recordRecentTrace({
+    traceId,
+    method,
+    url,
+    status: response.status,
+  });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new WorkspaceApiError(
       response.status,
       (result as { error?: string }).error || "Không thể kết nối. Vui lòng thử lại.",
       result,
-      response.headers.get("X-Trace-Id"),
+      traceId,
     );
   }
   return result as T;

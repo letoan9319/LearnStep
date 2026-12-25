@@ -91,14 +91,15 @@ after(async () => {
   await db?.close();
 });
 
-test("seeds 13 feature flags and denies direct access and unauthorized RPCs", async () => {
+test("seeds 16 feature flags and denies direct access and unauthorized RPCs", async () => {
   const admin = await createAccount("ff_admin", ["admin"]);
   const lecturer = await createAccount("ff_lecturer", ["lecturer"]);
   const learner = await createAccount("ff_learner");
 
   const rules = await serviceRpc("app_list_feature_flag_rules");
-  assert.equal(rules.length, 13);
+  assert.equal(rules.length, 16);
   const expectedKeys = [
+    "feature.ai_message_feedback",
     "feature.course_diagnostic",
     "feature.course_sections",
     "feature.direct_messages",
@@ -106,6 +107,8 @@ test("seeds 13 feature flags and denies direct access and unauthorized RPCs", as
     "feature.learning_insights",
     "feature.study_groups",
     "feature.study_studio",
+    "feature.support_center",
+    "feature.system_announcements",
     "ops.chat_web_search",
     "ops.course_ai_exam",
     "ops.direct_deploy_chat",
@@ -244,8 +247,8 @@ test("enforces evaluation precedence, never leaks targeting lists, and matches N
   });
 
   const overview = await rpc(admin, "app_admin_overview");
-  assert.equal(overview.feature_flags.total, 13);
-  assert.equal(overview.feature_flags.enabled, 13);
+  assert.equal(overview.feature_flags.total, 16);
+  assert.equal(overview.feature_flags.enabled, 16);
   assert.equal(overview.feature_flags.tripped, 0);
   assert.ok(overview.recent_audit.some((entry) => entry.action === "update_feature_flag"));
 });

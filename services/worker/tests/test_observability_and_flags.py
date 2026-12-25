@@ -47,7 +47,7 @@ def test_w3c_traceparent_parsing_and_job_extraction():
 
 
 def test_rollout_bucket_sha256_parity_and_env_overrides():
-    assert len(FEATURE_FLAG_KEYS) == 13
+    assert len(FEATURE_FLAG_KEYS) == 16
     for flag_key, uid in (
         ("feature.study_studio", "11111111-1111-1111-1111-111111111111"),
         ("ops.direct_deploy_chat", "22222222-2222-2222-2222-222222222222"),
