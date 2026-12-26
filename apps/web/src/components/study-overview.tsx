@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import type { AiQuota, Conversation, StudyDocument, StudyStreak } from "@/core/types";
 import type { LearningInsights } from "@/core/learning-insights";
-import { normalizeSearch } from "@/core/document-catalog";
 import { subjects, statuses } from "@/core/validation";
 import { AiQuotaBar } from "./ai-quota-bar";
 import { ExamCountdownPanel } from "./exam-countdown-panel";
@@ -46,16 +45,13 @@ export function StudyOverview({ username, documents, conversations, streak, stre
   onPlans: () => void;
   onConversation: (id: string) => void;
 }) {
-  const [query, setQuery] = useState("");
   const [subject, setSubject] = useState("all");
   const [insights, setInsights] = useState<LearningInsights | null>(null);
-  const term = normalizeSearch(query);
   const ready = documents.filter((document) => document.status === "ready").length;
   const subjectLabel = (key: string) => subjects[key as keyof typeof subjects] ?? key;
   const visibleDocuments = documents.filter((document) =>
-    (subject === "all" || document.subject === subject)
-    && normalizeSearch(`${document.name} ${subjectLabel(document.subject)}`).includes(term));
-  const visibleConversations = conversations.filter((conversation) => normalizeSearch(conversation.title).includes(term));
+    subject === "all" || document.subject === subject);
+  const visibleConversations = conversations;
   const count = (value: number) => loading ? "…" : unavailable ? "—" : formatNumber.format(value);
   const recentConversation = loading || unavailable ? undefined : conversations[0];
 
@@ -107,12 +103,6 @@ export function StudyOverview({ username, documents, conversations, streak, stre
           </div>
 
           <div className={styles.resources}>
-            <label className={styles.search}>
-              <span className="sr-only">Tìm tài liệu hoặc phiên học gần đây</span>
-              <input type="search" value={query} placeholder="Tìm tài liệu hoặc phiên học…"
-                onChange={(event) => setQuery(event.target.value)} />
-            </label>
-
             <section className={styles.panel} aria-labelledby="overview-sessions">
               <div className={styles.heading}>
                 <h2 id="overview-sessions">Phiên học gần đây</h2>
@@ -128,7 +118,7 @@ export function StudyOverview({ username, documents, conversations, streak, stre
                       </button>
                     </li>
                   ))}</ul>
-                    : <p className={styles.empty}>{term ? "Không tìm thấy phiên học phù hợp." : "Phiên học sẽ xuất hiện ở đây sau khi bạn bắt đầu trò chuyện."}</p>}
+                    : <p className={styles.empty}>Phiên học sẽ xuất hiện ở đây sau khi bạn bắt đầu trò chuyện.</p>}
             </section>
 
             <section className={styles.panel} aria-labelledby="overview-documents">
@@ -152,7 +142,7 @@ export function StudyOverview({ username, documents, conversations, streak, stre
                       </Link>
                     </li>
                   ))}</ul>
-                    : term || subject !== "all" ? <p className={styles.empty}>Không tìm thấy tài liệu phù hợp.</p>
+                    : subject !== "all" ? <p className={styles.empty}>Không tìm thấy tài liệu phù hợp.</p>
                       : <div className={`${styles.empty} ${styles.emptyLibrary}`}>
                         <Image className={`${styles.illustration} ${styles.books}`}
                           src="/illustrations/study-books.webp" alt="" width={192} height={129} unoptimized />

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { resolveUserPermissions } from "@/core/roles";
 import type { AiQuota } from "@/core/types";
+import { StudyOverview } from "./study-overview";
 import { StudyToolbar } from "./study-toolbar";
 
 const noop = () => {};
@@ -141,5 +142,55 @@ describe("StudyToolbar role gating", () => {
     expect(hybridServerless).toContain("Trợ giảng đang sẵn sàng. Tải tài liệu mới và tạo video tạm chờ xử lý.");
     expect(hybridServerless).not.toContain("API Deploy");
     expect(hybridServerless).not.toContain("Ollama");
+  });
+
+  it("renders unified search bar in StudyToolbar and omits duplicate search box in StudyOverview", () => {
+    const toolbarHtml = renderToStaticMarkup(
+      <StudyToolbar
+        username="minh_anh"
+        avatar={null}
+        permissions={resolveUserPermissions([])}
+        online
+        loading={false}
+        provider="deploy"
+        quota={null}
+        streak={null}
+        streakError=""
+        title="Tổng quan"
+        subtitle=""
+        onSignOut={noopAsync}
+        onOpenConversation={noop}
+        onOpenGroup={noop}
+        onOpenSettings={noop}
+        onOpenGuide={noop}
+        onOpenSearch={noop}
+      />,
+    );
+    expect(toolbarHtml).toContain("Tìm tài liệu hoặc phiên học…");
+    expect(toolbarHtml).toContain("Ctrl+K");
+    expect(toolbarHtml).not.toContain(">Tìm nhanh<");
+    expect(toolbarHtml).not.toMatch(/\p{Extended_Pictographic}/u);
+
+    const overviewHtml = renderToStaticMarkup(
+      <StudyOverview
+        username="minh_anh"
+        documents={[]}
+        conversations={[]}
+        streak={null}
+        streakError=""
+        loading={false}
+        unavailable={false}
+        onNewConversation={noop}
+        onLibrary={noop}
+        onPersonalLibrary={noop}
+        onHistory={noop}
+        onPlans={noop}
+        onConversation={noop}
+      />,
+    );
+    expect(overviewHtml).not.toContain("Tìm tài liệu hoặc phiên học");
+    expect(overviewHtml).toContain("Phiên học gần đây");
+    expect(overviewHtml).toContain("Tài liệu của tôi");
+    expect(overviewHtml).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 });

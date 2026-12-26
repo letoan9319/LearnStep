@@ -26,4 +26,26 @@ describe("CommandPalette", () => {
     const html = renderToStaticMarkup(<CommandPalette open onClose={() => {}} items={[]} />);
     expect(html).toContain("Không tìm thấy kết quả phù hợp.");
   });
+
+  it("balances initial preview across groups so documents stay visible alongside many sessions", () => {
+    const manySessions = Array.from({ length: 20 }, (_, i) => ({
+      id: `conv-${i}`,
+      group: "Hội thoại gần đây",
+      label: `Phiên học ${i + 1}`,
+      onSelect: () => {},
+    }));
+    const html = renderToStaticMarkup(
+      <CommandPalette
+        open
+        onClose={() => {}}
+        items={[
+          ...manySessions,
+          { id: "doc-1", group: "Tài liệu", label: "Giáo trình Vật lý 1.pdf", onSelect: () => {} },
+        ]}
+      />,
+    );
+    expect(html).toContain("Phiên học 1");
+    expect(html).toContain("Giáo trình Vật lý 1.pdf");
+    expect(html).not.toContain("Phiên học 15");
+  });
 });

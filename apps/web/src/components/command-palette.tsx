@@ -37,7 +37,18 @@ export function CommandPalette({
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query);
-    if (!q) return items.slice(0, 24);
+    if (!q) {
+      const perGroup = new Map<string, number>();
+      const balanced: CommandPaletteItem[] = [];
+      for (const item of items) {
+        const seen = perGroup.get(item.group) ?? 0;
+        if (seen >= 6) continue;
+        perGroup.set(item.group, seen + 1);
+        balanced.push(item);
+        if (balanced.length >= 24) break;
+      }
+      return balanced;
+    }
     return items.filter((item) => {
       const hay = normalizeSearch(`${item.label} ${item.subtitle ?? ""} ${item.group}`);
       return hay.includes(q);
@@ -91,7 +102,7 @@ export function CommandPalette({
           ref={inputRef}
           type="search"
           className={styles.searchInput}
-          placeholder="Gõ tên tài liệu, hội thoại, bài học hoặc lệnh..."
+          placeholder="Tìm tài liệu, phiên học, bài học hoặc thao tác..."
           aria-label="Tìm kiếm nhanh toàn hệ thống"
           value={query}
           onChange={(event) => {

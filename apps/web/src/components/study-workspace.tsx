@@ -2423,7 +2423,7 @@ export function StudyWorkspace({
                 window.location.assign("/status");
               },
             },
-            ...conversations.slice(0, 12).map((conv) => ({
+            ...conversations.map((conv) => ({
               id: `conv-${conv.id}`,
               group: "Hội thoại gần đây",
               label: conv.title,
@@ -2431,7 +2431,9 @@ export function StudyWorkspace({
               badge: "Chat",
               onSelect: () => openConversation(conv.id),
             })),
-            ...[...documents, ...knowledge].slice(0, 16).map((doc) => ({
+            ...Array.from(
+              new Map([...documents, ...knowledge].map((doc) => [doc.id, doc])).values(),
+            ).map((doc) => ({
               id: `doc-${doc.id}`,
               group: "Tài liệu",
               label: doc.name,

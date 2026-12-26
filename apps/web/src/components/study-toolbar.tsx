@@ -76,6 +76,22 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
       {leadingAction}
       <div className={styles.pageHeading}><h1 id="study-workspace-heading" tabIndex={-1}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
       <div className={styles.toolbarActions}>
+        {onOpenSearch && (
+          <button
+            type="button"
+            className={styles.topSearchTrigger}
+            aria-label="Tìm tài liệu hoặc phiên học (Ctrl+K)"
+            title="Tìm tài liệu hoặc phiên học (Ctrl+K)"
+            onClick={() => {
+              setPanel(null);
+              onOpenSearch();
+            }}
+          >
+            <span className={styles.topSearchPlaceholder}>Tìm tài liệu hoặc phiên học…</span>
+            <span className={styles.topSearchShort} aria-hidden="true">Tìm</span>
+            <kbd className={styles.topSearchShortcut} aria-hidden="true">Ctrl+K</kbd>
+          </button>
+        )}
         <button type="button" className={styles.statusButton} id="toolbar-status"
           title={status} aria-label={`Trạng thái trợ giảng: ${status}`} aria-expanded={panel === "status"}
           aria-controls="toolbar-status-panel" onClick={() => toggle("status")}>
@@ -100,20 +116,6 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
           <span className={styles.streakUnit}>ngày</span>
         </button>}
         <NotificationCenter onOpenConversation={onOpenConversation} onOpenGroup={onOpenGroup} onOpenDirectThread={onOpenDirectThread} />
-        {onOpenSearch && (
-          <button
-            type="button"
-            className={styles.guideButton}
-            aria-label="Tìm nhanh (Ctrl+K)"
-            title="Tìm nhanh (Ctrl+K)"
-            onClick={() => {
-              setPanel(null);
-              onOpenSearch();
-            }}
-          >
-            Tìm nhanh
-          </button>
-        )}
         <button type="button" className={styles.guideButton} aria-label="Hướng dẫn sử dụng" aria-haspopup="dialog"
           onClick={(event) => {
             setPanel(null);
