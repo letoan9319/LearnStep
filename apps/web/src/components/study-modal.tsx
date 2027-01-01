@@ -1,6 +1,8 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./study-modal.module.css";
 
 export type StudyModalSize = "sm" | "md" | "lg" | "xl";
@@ -44,6 +46,10 @@ export function StudyModal({
     onCloseRef.current = onClose;
     busyRef.current = busy;
   }, [onClose, busy]);
+
+  useBackLayer(open, BACK_LEVEL.dialog, () => {
+    if (!busyRef.current) onCloseRef.current();
+  });
 
   useEffect(() => {
     if (!open || typeof document === "undefined") return;

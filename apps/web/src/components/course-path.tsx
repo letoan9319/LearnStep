@@ -26,6 +26,8 @@ import { Markdown } from "./markdown";
 import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./course-path.module.css";
 
 type Overview = { published: { lesson_id: string; questions: number; has_video?: boolean }[]; progress: LessonProgress[] };
@@ -86,6 +88,8 @@ export function CoursePath({
   const [overviews, setOverviews] = useState<Partial<Record<Subject, Overview>>>({});
   const [subject, setSubject] = useState<Subject | null>(null);
   const [lessonId, setLessonId] = useState<string | null>(null);
+  useBackLayer(subject !== null, BACK_LEVEL.page, () => setSubject(null));
+  useBackLayer(subject !== null && lessonId !== null, BACK_LEVEL.subpage, () => setLessonId(null));
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
 

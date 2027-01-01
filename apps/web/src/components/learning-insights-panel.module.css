@@ -321,3 +321,7 @@
   background: var(--danger-soft);
   color: var(--danger-ink);
 }
+
+@media (max-width: 760px) {
+  .primary, .subjectTab { min-height: 40px; }
+}

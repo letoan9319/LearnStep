@@ -270,7 +270,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.topSearchShort { display: none; }
+.topSearchShort,
+.phoneLabel,
+.phoneMenu,
+.historyTrigger,
+.historyHeader,
+.historyBackdrop,
+.appNavigation nav .historyNew { display: none; }
 .topSearchShortcut {
   flex-shrink: 0;
   padding: 2px 6px;
@@ -826,29 +832,76 @@
   .appNavigation nav button { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; min-height: 50px; padding: 5px 2px; text-align: center; font-size: 11px; border-radius: 8px; }
   .appNavigation nav button span { white-space: nowrap; }
   .appNavigation nav [data-destination="documents"] { margin-top: 0; }
-  .appNavigation nav .newChatButton, .sidebarRecent { display: none; }
-  .topbar { align-items: center; min-height: 64px; padding: 10px 16px; gap: 8px; }
+  .appNavigation nav .newChatButton, .appNavigation nav .navigationSettings, .sidebarRecent { display: none; }
+  .historyTrigger {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .historyBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgb(0 0 0 / 42%);
+  }
+  .shell[data-history-open="true"] .sidebarRecent {
+    display: flex;
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: 61;
+    width: min(330px, 88vw);
+    margin: 0;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+    animation: wsPopoverIn 180ms var(--ease-out);
+  }
+  .historyHeader { display: flex; align-items: center; justify-content: space-between; flex: none; margin-bottom: 8px; padding-left: 8px; font-size: 18px; }
+  .appNavigation nav .historyHeader button { flex: none; min-height: 44px; padding-inline: 12px; font-size: 14px; }
+  .appNavigation nav .historyNew { display: flex; flex: none; flex-direction: row; gap: 8px; min-height: 46px; margin-bottom: 14px; border: 1px solid var(--green-line); background: var(--primary-soft); font-size: 15px; }
+  .sidebarRecent h2 { font-size: 13px; }
+  .sidebarRecent input { min-height: 44px; }
+  .sidebarSearch > .navigationIcon { top: 12px; }
+  .sidebarRecent p { font-size: 14px; }
+  .appNavigation nav .recentConversation { flex-direction: row; justify-content: flex-start; min-height: 46px; padding-left: 10px; font-size: 15px; text-align: left; }
+  .appNavigation nav .recentMoreButton { flex: none; width: 44px; height: 44px; }
+  .recentMenuItem, .recentMenuItemDanger { min-height: 44px; font-size: 15px; }
+  .topbar { align-items: center; min-height: calc(56px + env(safe-area-inset-top, 0px)); padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px; gap: 8px; }
+  .toolbarActions > .statusButton, .toolbarActions > .guideButton, .toolbarActions > :global(.theme-toggle), .toolbarActions > :global(#toolbar-quota) { display: none; }
+  .desktopLabel { display: none; }
+  .phoneLabel { display: inline; }
+  .phoneMenu { display: contents; }
+  .popover { right: 12px; }
+  .menuAction { min-height: 44px; font-size: 15px; }
   .pageHeading h1 { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mainColumn[data-view="plans"] .pageHeading h1 { font-size: 16px; white-space: normal; }
   .pageHeading p { display: none; }
   .toolbarActions { gap: 7px; }
   .topSearchTrigger {
     flex: 0 0 auto;
+    justify-content: center;
+    width: 40px;
     min-width: 0;
     max-width: none;
-    min-height: 34px;
+    min-height: 40px;
     margin-inline: 0;
-    padding: 4px 10px;
+    padding: 0;
     border-color: var(--line);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--surface);
     color: var(--text);
-    font-size: 12px;
-    font-weight: 700;
   }
+  .streakButton, .accountButton { min-height: 40px; }
+  .accountButton { padding: 2px; border-bottom-width: 1px; }
   .topSearchPlaceholder { display: none; }
-  .topSearchShort { display: inline; }
-  .guideButton { min-height: 34px; padding-inline: 7px; border-radius: 10px; }
+  .topSearchShort { display: block; }
   .streakUnit { display: none; }
   .contentGrid, .contentGrid[data-sources-open="true"], .contentGrid[data-studio-open="true"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px; }
   .contentGrid[data-panel] > .library, .contentGrid[data-panel] > .chatPanel, .contentGrid[data-panel] > .sourcePanel, .contentGrid[data-panel] > .studioPanel { display: none; grid-column: 1; }
@@ -880,14 +933,7 @@
   .streakPopover :global(.streak-week) { justify-content: space-between; }
 }
 @media (max-width: 480px) {
-  .topbar {
-    --notification-panel-top: 96px;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 12px;
-  }
-  .pageHeading { flex-basis: 100%; }
-  .toolbarActions { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .toolbarActions { gap: 4px; }
   .avatar { width: 30px; height: 30px; }
   .sessionTitle h2 { font-size: 15px; }
   .examples span { display: none; }
@@ -1468,4 +1514,43 @@
   .scrollBottomButton {
     transition: none;
   }
+}
+
+@media (max-width: 760px) {
+  .shell[data-view="study"] .topbar { min-height: calc(56px + env(safe-area-inset-top, 0px)); padding-block: calc(8px + env(safe-area-inset-top, 0px)) 8px; }
+  .shell[data-view="study"] .pageHeading h1 { font-size: 18px; }
+  .contentGrid[data-view="study"] > .sourcePanel,
+  .contentGrid[data-view="study"] > .studioPanel { border-left: 0; }
+  .chatHeadingActions { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .chatHeadingActions::-webkit-scrollbar { display: none; }
+  .chatHeadingActions > * { flex: none; }
+  .composerFooter { margin-top: 4px; font-size: 11px; }
+  .composerFooter > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .messageTools button { min-height: 38px; padding-inline: 14px; font-size: 13px; }
+  .citations :is(button, a, span) { min-height: 38px; font-size: 13px; }
+  .activeJob button { min-height: 40px; padding-inline: 8px; }
+  .quietButton { min-height: 40px; }
+  .panelHeading .sidebarCollapseButton, .sourceHeading .sidebarCollapseButton { width: 42px; height: 42px; }
+  .sourceList small, .sourceList button > span { font-size: 12px; }
+  .sourceList strong { font-size: 14px; }
+  .sessionTitle > button { min-height: 36px; font-size: 13px; }
+}
+
+/* While typing, the on-screen keyboard leaves little height: give it to the conversation. */
+@media (max-width: 760px) and (max-height: 560px) {
+  .shell:has([data-typing-area]:focus-within) { grid-template-rows: minmax(0, 1fr); }
+  .shell:has([data-typing-area]:focus-within) > .appNavigation,
+  .composer:focus-within > .composerFooter,
+  .composer:focus-within > .composerFooter ~ :not(:has([role="status"])) { display: none; }
+}
+
+/* Portrait tablets: the larger touch scale leaves no room for every toolbar button. */
+@media (min-width: 761px) and (max-width: 1100px) and (pointer: coarse) {
+  .toolbarActions { flex: 0 0 auto; }
+  .toolbarActions > .statusButton, .toolbarActions > .guideButton, .toolbarActions > :global(.theme-toggle), .toolbarActions > :global(#toolbar-quota) { display: none; }
+  .phoneMenu { display: contents; }
+  .menuAction { min-height: 44px; }
+  .topSearchTrigger { flex: 0 0 auto; justify-content: center; width: 44px; min-width: 0; min-height: 44px; margin-inline: 0; padding: 0; }
+  .topSearchPlaceholder, .topSearchShortcut { display: none; }
+  .topSearchShort { display: block; }
 }

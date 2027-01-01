@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { guideTopicIds, guideTopics, welcomeCards, type GuideTopic } from "@/core/study-guide";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./study-guide-dialog.module.css";
 
 export type StudyGuideMode = "welcome" | "guide";
@@ -41,6 +43,8 @@ export function StudyGuideDialog({ mode, onClose, onOpenFullGuide, onNavigate, o
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [mode, step]);
+
+  useBackLayer(true, BACK_LEVEL.dialog, onClose);
 
   function chooseTopic(next: GuideTopic) {
     setTopic(next);

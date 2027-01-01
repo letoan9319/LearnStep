@@ -5,6 +5,8 @@ import {
   cardStage, gradeLabels, intervalLabel, nextFsrsReview, type Grade, type StudyCard,
 } from "@/core/study-cards";
 import { FlashcardBoard, type FlashcardItem } from "./flashcard-board";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./card-review.module.css";
 
 const grades: Grade[] = ["again", "hard", "good"];
@@ -79,6 +81,8 @@ export function CardReview({ cards, title, onClose }: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, reviewed]);
+
+  useBackLayer(true, BACK_LEVEL.dialog, () => onClose(reviewed));
 
   const boardItems: FlashcardItem[] = queue.map(entry => ({
     id: `${entry.card.id}-${entry.repeats}`,

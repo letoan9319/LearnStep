@@ -880,3 +880,38 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+@media (max-width: 680px) {
+  .bubbleShell,
+  .message[data-own="true"] .bubbleShell { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .message[data-own="true"] .bubbleShell { align-items: flex-end; }
+  .messageActions { border-color: transparent; background: transparent; padding: 0; }
+  .messageActionBtn { width: 40px; height: 36px; }
+  .messageActionBtn svg { width: 17px; height: 17px; }
+  .bubble { font-size: 15px; line-height: 1.6; }
+  .composerBar { flex-wrap: wrap; }
+  .composerBar textarea { order: -1; flex: 1 0 100%; padding-inline: 8px; }
+  .composerBar .sendButton { min-height: 42px; margin-left: auto; padding-inline: 18px; font-size: 14px; }
+  .attachmentButton { width: 42px; height: 42px; }
+  .composerHint { justify-content: flex-end; margin-top: 4px; font-size: 11px; }
+  .composerHint > span:first-child { display: none; }
+  .modeTab { min-height: 42px; font-size: 13px; }
+  .backButton { min-height: 40px; padding-inline: 4px 10px; font-size: 14px; }
+  .leaveButton, .joinCodePill { min-height: 40px; font-size: 13px; }
+  .formActions button, .createToggle, .primaryButton, .secondaryButton { min-height: 42px; font-size: 14px; }
+  .joinCodeRow input, .joinCodeRow button { min-height: 42px; }
+  .dangerButton, .dmMemberButton { min-height: 40px; padding-inline: 12px; font-size: 13px; }
+  .welcomeSubjects button { min-height: 40px; font-size: 13px; }
+  .roomIdentity p, .roomDescription, .eyebrow, .membershipGate small { font-size: 12px; }
+}
+
+@media (max-width: 680px) {
+  .subjectTag, .joinedTag, .groupCardBottom, .messageMeta time, .unreadBadge, .dateDivider { font-size: 11px; }
+  .messageMeta strong, .authorButton { font-size: 13px; }
+  .authorButton { min-height: 28px; }
+  .messageMeta { align-items: center; margin-bottom: 2px; }
+  .listHeading button { min-height: 40px; padding-inline: 8px; font-size: 13px; }
+  .reactionChip { min-width: 40px; min-height: 36px; }
+  .roomHeading > .roomActions:has(> :nth-child(2)) { flex: 1 0 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .roomActions > * { flex: none; }
+}

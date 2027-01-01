@@ -805,3 +805,14 @@
     transition: none;
   }
 }
+
+@media (max-width: 760px) {
+  .collapseButton { width: 42px; height: 42px; }
+  .iconButton { min-width: 40px; min-height: 40px; font-size: 13px; }
+  .primaryButton, .secondaryButton, .dangerButton { min-height: 42px; padding-inline: 14px; font-size: 14px; }
+  .artifactRow { flex-wrap: wrap; }
+  .artifactOpen { flex-basis: 200px; min-height: 40px; }
+  .artifactControls { margin-left: auto; }
+  .artifactBody strong { font-size: 15px; }
+  .artifactMeta, .artifactProgress, .artifactError { font-size: 12px; }
+}

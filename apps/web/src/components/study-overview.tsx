@@ -106,7 +106,7 @@ export function StudyOverview({ username, documents, conversations, streak, stre
             <section className={styles.panel} aria-labelledby="overview-sessions">
               <div className={styles.heading}>
                 <h2 id="overview-sessions">Phiên học gần đây</h2>
-                <button className={styles.textAction} onClick={onHistory}>Xem ở thanh bên</button>
+                <button className={styles.textAction} onClick={onHistory}>Xem tất cả</button>
               </div>
               {loading ? <p className={styles.empty} role="status">Đang tải phiên học…</p>
                 : unavailable ? <p className={styles.empty}>Chưa tải được phiên học. Hãy thử tải lại trang.</p>

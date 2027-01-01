@@ -262,3 +262,8 @@
     width: 56px;
   }
 }
+
+@media (max-width: 640px) {
+  .inlineStrip:not([data-severity="warning"]):not([data-severity="critical"]) .inlineHint { display: none; }
+  .inlineHint { white-space: normal; }
+}

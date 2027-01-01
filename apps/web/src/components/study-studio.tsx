@@ -24,6 +24,8 @@ import { MindMapViewer } from "./mindmap-viewer";
 import { StudyModal } from "./study-modal";
 import { StudioVideoPlayer } from "./studio-video-player";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./study-studio.module.css";
 
 export const MAX_STUDIO_CARDS = 50;
@@ -273,6 +275,7 @@ export function StudyStudio({
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
 
   const [viewerItem, setViewerItem] = useState<StudioItem | null>(initialViewerItem);
+  useBackLayer(viewerItem !== null, BACK_LEVEL.dialog, () => setViewerItem(null));
   const [cardIndex, setCardIndex] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<(number | null)[]>(() => {

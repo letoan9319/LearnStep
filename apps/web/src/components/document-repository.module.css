@@ -194,3 +194,15 @@
 @media (prefers-reduced-motion: reduce) {
   .row { transition: none; }
 }
+
+@media (max-width: 760px) {
+  .choose, .actions :is(a, button) { min-height: 40px; padding-inline: 11px; font-size: 13px; }
+  .choose input { width: 20px; height: 20px; }
+  .description, .rowError { font-size: 12px; }
+  .error button { min-height: 40px; }
+}
+
+@media (max-width: 760px) {
+  .rowMain > .actions { grid-column: 1 / -1; }
+  .metadata :global(.pill) { font-size: 11px; }
+}

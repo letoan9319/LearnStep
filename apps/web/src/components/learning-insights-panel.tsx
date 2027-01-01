@@ -390,7 +390,7 @@ export function LearningInsightsPanel({
         footer={
           <>
             {aiBusy ? (
-              <button type="button" onClick={() => void stopAnalysis()}>Dừng AI</button>
+              <button type="button" className="button secondary small" onClick={() => void stopAnalysis()}>Dừng AI</button>
             ) : (
               <button
                 type="button"
@@ -401,7 +401,7 @@ export function LearningInsightsPanel({
                 Phân tích mẫu nhầm lẫn bằng AI
               </button>
             )}
-            <button type="button" disabled={aiBusy} onClick={() => setModalOpen(false)}>Đóng</button>
+            <button type="button" className="button secondary small" disabled={aiBusy} onClick={() => setModalOpen(false)}>Đóng</button>
           </>
         }
       >
@@ -490,6 +490,7 @@ export function LearningInsightsPanel({
                     <div>
                       <button
                         type="button"
+                        className="button secondary small"
                         onClick={() => {
                           setModalOpen(false);
                           onAskMistake(mistakeTutorPrompt(entry), entry.subject);

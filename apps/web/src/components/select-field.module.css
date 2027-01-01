@@ -49,7 +49,7 @@
 }
 .option { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-family: var(--font-body); font-size: 13px; line-height: 1.4; }
 .option > span { min-width: 0; overflow-wrap: anywhere; }
-.option small { flex-shrink: 0; font-size: 10px; font-weight: 700; }
+.option small { flex-shrink: 0; font-size: 11px; font-weight: 700; }
 .option[aria-selected="true"] { background: var(--primary-soft); color: var(--primary-edge); font-weight: 800; }
 .option[data-active="true"] { border-color: var(--green-strong-line); background: var(--neutral-hover); }
 .option[aria-selected="true"][data-active="true"] { background: var(--primary-soft); }
@@ -57,3 +57,7 @@
   .trigger:hover:not(:disabled) { border-color: var(--green-strong-line); }
 }
 @keyframes menu-enter { from { opacity: 0; translate: 0 -3px; } to { opacity: 1; translate: 0 0; } }
+
+@media (max-width: 760px) {
+  .trigger { min-height: 42px; }
+}

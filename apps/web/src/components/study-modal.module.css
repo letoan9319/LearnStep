@@ -181,3 +181,7 @@
     transition: none;
   }
 }
+
+@media (max-width: 640px) {
+  .closeButton { min-height: 42px; padding-inline: 14px; font-size: 14px; }
+}

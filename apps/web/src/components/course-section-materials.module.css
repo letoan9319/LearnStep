@@ -334,4 +334,9 @@
   .filters {
     grid-template-columns: 1fr;
   }
+  .tagChip, .tagPreset, .choose, .openLink, .actionBtn, .dangerBtn, .primaryBtn {
+    min-height: 40px;
+    padding-inline: 13px;
+    font-size: 0.85rem;
+  }
 }

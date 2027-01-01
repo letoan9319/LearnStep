@@ -19,7 +19,7 @@ thư viện mở khi người dùng yêu cầu. Nút “Phiên mới” luôn kh
 Mục Kho tài liệu có hai tab: Tài liệu chung dùng cho RAG và Tài liệu của tôi cho
 file cá nhân. Tìm theo tên/môn không phân biệt dấu, lọc môn/trạng thái, sắp xếp
 và mở tệp gốc. Upload, thử lại và xóa nằm trong tab cá nhân. Lịch sử mở riêng từ
-sidebar hoặc nút Lịch sử trong kho trên mobile. Giới hạn file và chọn tối đa
+sidebar; trên điện thoại, mở bằng nút đồng hồ ở góc trái thanh trên. Giới hạn file và chọn tối đa
 5 tài liệu giữ nguyên. [Chi tiết kho và quyền truy cập](document-repository.md).
 
 Trích dẫn dẫn đến trang chi tiết trong kho, hiển thị đúng đoạn nguồn và nút mở
@@ -49,6 +49,25 @@ không cho chọn chữ bằng CSS. Không xóa hoặc thay đổi `Selection` c
 trong trình xử lý nhấp chuột. Lời giải, đoạn nguồn và ô nhập vẫn cho chọn/sao chép
 nội dung. Các ô ngày trong lịch streak chỉ hiển thị trạng thái, không chọn ngày
 hoặc gửi yêu cầu tới server khi nhấp.
+
+## Điện thoại và ứng dụng cài đặt
+
+Từ 760 px trở xuống, `--app-scale` bằng 1 (máy tính dùng 0.75), ô nhập từ 16 px để iOS
+không tự phóng to, nút bấm cao khoảng 40 px trở lên. Trạng thái AI, hạn mức, sáng/tối và
+hướng dẫn nằm trong menu tài khoản, kể cả trên máy tính bảng dọc. Vùng tai thỏ dùng
+`env(safe-area-inset-*)`. Khi đang gõ mà màn hình còn thấp (bàn phím mở), thanh điều hướng
+dưới tạm ẩn; form nhập tin cần có `data-typing-area`.
+
+Website cài được như ứng dụng nhờ `app/manifest.ts`, `public/sw.js` và `public/icons`.
+Menu tài khoản có mục Cài ứng dụng khi trình duyệt cho phép; iPhone hiện các bước cài bằng
+Safari. Service worker chỉ lưu `offline.html` và một biểu tượng. Không lưu trang, API hay
+tài liệu vào cache vì đó là dữ liệu riêng của người học. Service worker chỉ đăng ký ở bản
+production.
+
+Trên điện thoại và trong ứng dụng đã cài, nút Back đóng lớp trên cùng (hộp thoại, ngăn
+lịch sử, phòng chat, bài học) rồi mới về Tổng quan và thoát. Lớp mới cần gọi
+`useBackLayer` trong `components/back-layer.tsx`. Trên máy tính, lịch sử trình duyệt giữ
+nguyên. Khi gọi `history.replaceState`, truyền `keepBackDepth()` để không mất số lớp.
 
 ## Cài đặt
 

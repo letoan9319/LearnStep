@@ -96,3 +96,7 @@
   gap: 8px;
   justify-content: flex-end;
 }
+
+@media (max-width: 760px) {
+  .rateBtn { min-height: 38px; padding-inline: 14px; font-size: 13px; }
+}

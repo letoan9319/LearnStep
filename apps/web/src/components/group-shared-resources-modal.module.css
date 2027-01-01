@@ -185,3 +185,7 @@
   color: var(--primary-edge);
   font-size: 12px;
 }
+
+@media (max-width: 760px) {
+  .btn, .primary, .danger { min-height: 40px; font-size: 13px; }
+}

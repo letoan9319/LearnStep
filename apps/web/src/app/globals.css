@@ -115,6 +115,14 @@
   --purple-muted: #cbb3da;
 }
 
+/* The compact desktop scale makes text and touch targets too small on phones. */
+@media (max-width: 760px) {
+  :root { --app-scale: 1; }
+}
+@media (min-width: 761px) and (pointer: coarse) {
+  :root { --app-scale: 0.9; }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -206,6 +214,20 @@ input,
 select,
 textarea {
   touch-action: manipulation;
+}
+@media (pointer: coarse) {
+  body {
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  }
+}
+
+/* iOS zooms the page when a focused field renders below 16px, so this must win over component styles. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: calc(16px / var(--app-scale)) !important;
+  }
 }
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -1872,7 +1894,7 @@ label {
 }
 @media (max-width: 400px) {
   .site-header {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     padding-block: 16px;
   }
   .site-header nav {
@@ -2025,3 +2047,9 @@ label {
 
 .learning-plans-panel { flex: 1; min-height: 0; overflow: auto; }
 .learning-plans-panel[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .site-header .brand span { white-space: nowrap; }
+  .streak-weekday { font-size: 11px; }
+  .streak-help summary { min-height: 40px; align-content: center; }
+}

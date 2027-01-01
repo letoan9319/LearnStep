@@ -625,3 +625,10 @@
     animation: none;
   }
 }
+
+@media (max-width: 760px) {
+  .zoomButton, .zoomReset { min-height: 40px; }
+  .zoomButton { width: 40px; }
+  .controlButton, .checkButton { min-height: 40px; padding-inline: 13px; font-size: 14px; }
+  .branchToggle { min-width: 36px; height: 36px; }
+}

@@ -7,15 +7,18 @@ import type { UserPermissions } from "@/core/roles";
 import type { AvatarId } from "@/core/pixel-packs";
 import { AiQuotaBar } from "./ai-quota-bar";
 import { PixelAvatar } from "./pixel-avatar";
-import { ThemeToggle } from "./theme-provider";
+import { ThemeToggle, useTheme } from "./theme-provider";
 import { StreakFlame, StudyStreakCard } from "./study-streak";
 import { NotificationCenter } from "./notification-center";
+import { InstallAppButton } from "./install-app";
 import { SidebarIcon } from "./sidebar-icon";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./study-workspace.module.css";
 
 type Panel = "streak" | "status" | "quota" | "account";
 
-export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch, onOpenSupport, onStreakAction }: {
+export function StudyToolbar({ username, avatar, permissions, online, localWorkerOnline, directDeployAvailable, loading, provider, quota = null, quotaError = "", streak, streakError, title, shortTitle = title, subtitle, showStreak = true, leadingAction, onSignOut, onOpenConversation, onOpenGroup, onOpenDirectThread, onOpenSettings, onOpenGuide, onOpenSearch, onOpenSupport, onStreakAction }: {
   username: string;
   avatar: AvatarId | null;
   permissions: UserPermissions;
@@ -29,6 +32,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
   streak: StudyStreak | null;
   streakError: string;
   title: string;
+  shortTitle?: string;
   subtitle: string;
   showStreak?: boolean;
   leadingAction?: ReactNode;
@@ -45,6 +49,8 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
   const [panel, setPanel] = useState<Panel | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const header = useRef<HTMLElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const { theme, toggle: toggleTheme } = useTheme();
   const status = loading ? "Đang kết nối" : online ? "AI sẵn sàng" : "AI tạm dừng";
 
   useEffect(() => {
@@ -67,6 +73,8 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
     };
   }, [panel]);
 
+  useBackLayer(panel !== null, BACK_LEVEL.drawer, () => setPanel(null));
+
   function toggle(next: Panel) {
     setPanel((current) => current === next ? null : next);
   }
@@ -74,7 +82,9 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
   return (
     <header className={styles.topbar} ref={header}>
       {leadingAction}
-      <div className={styles.pageHeading}><h1 id="study-workspace-heading" tabIndex={-1}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      <div className={styles.pageHeading}><h1 id="study-workspace-heading" tabIndex={-1} aria-label={title}>
+        <span className={styles.desktopLabel}>{title}</span><span className={styles.phoneLabel}>{shortTitle}</span>
+      </h1>{subtitle && <p>{subtitle}</p>}</div>
       <div className={styles.toolbarActions}>
         {onOpenSearch && (
           <button
@@ -88,7 +98,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
             }}
           >
             <span className={styles.topSearchPlaceholder}>Tìm tài liệu hoặc phiên học…</span>
-            <span className={styles.topSearchShort} aria-hidden="true">Tìm</span>
+            <SidebarIcon name="search" className={styles.topSearchShort} />
             <kbd className={styles.topSearchShortcut} aria-hidden="true">Ctrl+K</kbd>
           </button>
         )}
@@ -122,7 +132,7 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
             onOpenGuide(event.currentTarget);
           }}>Hướng dẫn</button>
         <ThemeToggle />
-        <button type="button" className={styles.accountButton} id="toolbar-account"
+        <button ref={accountButton} type="button" className={styles.accountButton} id="toolbar-account"
           aria-label={`Tài khoản ${username}`} aria-expanded={panel === "account"}
           aria-controls="toolbar-account-panel" onClick={() => toggle("account")}>
           <PixelAvatar className={styles.avatar} avatar={avatar} username={username} />
@@ -161,6 +171,20 @@ export function StudyToolbar({ username, avatar, permissions, online, localWorke
           onOpenSettings();
           document.getElementById("toolbar-account")?.focus();
         }}><SidebarIcon name="settings" /> Hồ sơ và cài đặt</button>
+        <div className={styles.phoneMenu}>
+          <button type="button" className={styles.menuAction} onClick={() => toggle("quota")}>Hạn mức AI</button>
+          <button type="button" className={styles.menuAction} onClick={() => toggle("status")}>
+            <span className={styles.statusDot} data-online={online && !loading} aria-hidden="true" /> {status}
+          </button>
+          <button type="button" className={styles.menuAction} onClick={toggleTheme}>
+            {theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+          </button>
+          <button type="button" className={styles.menuAction} onClick={() => {
+            setPanel(null);
+            if (accountButton.current) onOpenGuide(accountButton.current);
+          }}>Hướng dẫn sử dụng</button>
+        </div>
+        <InstallAppButton className={styles.menuAction} />
         {onOpenSupport && (
           <button type="button" className={styles.menuAction} onClick={() => {
             setPanel(null);

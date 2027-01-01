@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PixelNavigationIcon } from "./sidebar-icon";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./notification-center.module.css";
 
 type NotificationSourceType = "group" | "class_section" | "class_announcement" | "direct";
@@ -85,6 +87,7 @@ export function NotificationCenter({ onOpenConversation, onOpenGroup, onOpenDire
   onOpenDirectThread?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  useBackLayer(open, BACK_LEVEL.drawer, () => setOpen(false));
   const [snapshot, setSnapshot] = useState<NotificationSnapshot | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);

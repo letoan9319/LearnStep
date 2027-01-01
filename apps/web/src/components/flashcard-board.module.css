@@ -392,3 +392,7 @@
     order: -1;
   }
 }
+
+@media (max-width: 660px) {
+  .board .indexDot { min-width: 40px; min-height: 40px; }
+}

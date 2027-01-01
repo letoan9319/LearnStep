@@ -273,3 +273,7 @@
 @container (max-width: 350px) {
   .metric { display: grid; align-content: space-between; padding-inline: 12px; }
 }
+
+@media (max-width: 760px) {
+  .row :global(.pill) { font-size: 11px; }
+}

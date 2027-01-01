@@ -97,3 +97,25 @@
     padding: 20px;
   }
 }
+
+@media (max-width: 640px) {
+  .headerInner {
+    gap: 8px;
+  }
+  .nav {
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav > * {
+    flex: none;
+  }
+  .nav > :not(.navLink) {
+    order: -1;
+  }
+  .navLink {
+    padding-inline: 8px;
+  }
+}

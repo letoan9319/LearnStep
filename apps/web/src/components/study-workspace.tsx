@@ -59,6 +59,8 @@ import { StudyStudio } from "./study-studio";
 import { FeatureUnavailableNotice, useFeatureFlag } from "./feature-flag-provider";
 import { FEATURE_FLAG_META } from "@/core/feature-flags";
 import { WorkspaceApiError, workspaceApi as api } from "@/core/workspace-api";
+import { BackLayerScope, useBackLayer } from "./back-layer";
+import { BACK_LEVEL, keepBackDepth } from "@/core/back-stack";
 import styles from "./study-workspace.module.css";
 import "@fontsource-variable/google-sans-flex";
 async function fileToDirectImage(file: File): Promise<{
@@ -97,6 +99,7 @@ const location = (source: Source) =>
 
 const ignoreReveal = () => {};
 
+const PHONE_LAYOUT = "(max-width: 760px)";
 const SIDEBAR_LAYOUT_KEY = "learnstep-sidebar-layout-v1";
 const DEFAULT_LEFT_WIDTH = 224;
 const MIN_LEFT_WIDTH = 180;
@@ -316,6 +319,9 @@ export function StudyWorkspace({
     () => (studioEnabled ? "studio" : null),
   );
   const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyClose = useRef<HTMLButtonElement>(null);
+  const historyReturnFocus = useRef<HTMLElement | null>(null);
   const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT_WIDTH);
   const [rightWidth, setRightWidth] = useState(DEFAULT_RIGHT_WIDTH);
   const [resizingSide, setResizingSide] = useState<"left" | "right" | null>(null);
@@ -1071,6 +1077,7 @@ export function StudyWorkspace({
     if (temporary && previousId && previousId !== id) {
       void api(`conversations/${previousId}`, "DELETE").then(() => latestRefresh.current()).catch(() => {});
     }
+    setHistoryOpen(false);
     setTemporary(nextTemporary);
     setDocked(Boolean(id));
     ++conversationEpoch.current;
@@ -1117,7 +1124,33 @@ export function StudyWorkspace({
     setTab("documents");
     setRightPanel((current) => (current === "sources" ? null : current));
   }
+  function openHistoryDrawer() {
+    historyReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setHistoryOpen(true);
+  }
+  function closeHistoryDrawer() {
+    setConversationMenu(null);
+    setHistoryOpen(false);
+    historyReturnFocus.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!historyOpen) return;
+    historyClose.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) closeHistoryDrawer();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [historyOpen]);
+  useBackLayer(view !== "overview", BACK_LEVEL.view, () => setView("overview"));
+  useBackLayer(view === "study" && (tab === "sources" || tab === "studio"), BACK_LEVEL.panel, closeSources);
+  useBackLayer(historyOpen, BACK_LEVEL.drawer, closeHistoryDrawer);
+  useBackLayer(previewImage !== null, BACK_LEVEL.dialog, closePreviewImage);
   function focusSidebarHistory() {
+    if (window.matchMedia(PHONE_LAYOUT).matches) {
+      openHistoryDrawer();
+      return;
+    }
     setLeftCollapsed(false);
     setView("study");
     setTab("chat");
@@ -1156,7 +1189,7 @@ export function StudyWorkspace({
   function finishWelcome(next: StudyGuideMode | null) {
     const url = new URL(window.location.href);
     url.searchParams.delete("welcome");
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(keepBackDepth(), "", url);
     setGuide(next);
   }
   function closeGuide(navigating = false) {
@@ -1219,6 +1252,7 @@ export function StudyWorkspace({
       data-answer-font-size={preferences.answerFontSize}
       data-view={view}
       data-left-collapsed={leftCollapsed}
+      data-history-open={historyOpen}
       data-resizing={Boolean(resizingSide)}
       style={{
         "--left-sidebar-width": `${leftWidth}px`,
@@ -1258,7 +1292,15 @@ export function StudyWorkspace({
                 }} title={label}><PixelNavigationIcon name={key} className={styles.navigationIcon} /><span>{label}</span></button>
             ))}
           </div>
-          <section className={styles.sidebarRecent} aria-label="Hội thoại gần đây">
+          {historyOpen && <div className={styles.historyBackdrop} onClick={closeHistoryDrawer} />}
+          <section id="conversation-history" className={styles.sidebarRecent} aria-label="Hội thoại gần đây">
+            <div className={styles.historyHeader}>
+              <strong>Phiên học</strong>
+              <button ref={historyClose} type="button" aria-label="Đóng danh sách phiên học" onClick={closeHistoryDrawer}>Đóng</button>
+            </div>
+            <button type="button" className={styles.historyNew} onClick={() => openConversation(null)}>
+              <PixelNavigationIcon name="new" className={styles.navigationIcon} /><span>Trò chuyện mới</span>
+            </button>
             <h2>Gần đây</h2>
             <label className="sr-only" htmlFor="sidebar-history-search">Tìm trong tên phiên học</label>
             <div className={styles.sidebarSearch}>
@@ -1386,8 +1428,12 @@ export function StudyWorkspace({
           onOpenConversation={openConversation} onOpenGroup={openGroup} onOpenDirectThread={openDirectThread} onOpenSettings={() => setView("settings")} onOpenGuide={openGuide} onOpenSearch={() => setPaletteOpen(true)}
           onOpenSupport={(tab = "report") => setSupportModal({ open: true, tab, category: "bug", traceId: null })}
           showStreak={view !== "overview"}
-          leadingAction={leftCollapsed ? (
-            <button
+          leadingAction={<>
+            <button type="button" className={styles.historyTrigger} aria-label="Mở danh sách phiên học"
+              aria-expanded={historyOpen} aria-controls="conversation-history" onClick={openHistoryDrawer}>
+              <PixelNavigationIcon name="history" className={styles.navigationIcon} />
+            </button>
+            {leftCollapsed && <button
               type="button"
               className={styles.sidebarExpandButton}
               aria-label="Mở thanh bên trái"
@@ -1398,8 +1444,9 @@ export function StudyWorkspace({
                 <rect x="3" y="4" width="18" height="16" rx="3" />
                 <path d="M9 4v16" />
               </svg>
-            </button>
-          ) : undefined}
+            </button>}
+          </>}
+          shortTitle={view === "plans" ? "Kế hoạch" : view === "groups" ? "Nhóm học" : view === "study" ? "Trợ giảng" : undefined}
           title={view === "plans" ? "Kế hoạch học tập" : view === "groups" ? "Nhóm học tập" : view === "settings" ? "Cài đặt" : view === "overview" ? "Tổng quan" : view === "study" ? "Trợ giảng LearnStep" : "Kho tài liệu"}
           subtitle={view === "plans" ? "Đặt mục tiêu, chọn tài liệu và theo dõi tiến độ của bạn." : view === "groups" ? "Thảo luận cùng người học cùng môn." : view === "settings" ? "Tùy chỉnh góc học tập theo cách của bạn." : view === "overview" ? "" : view === "study" ? "Đặt câu hỏi, đọc lời giải và đối chiếu với nguồn." : "Tài liệu học tập được lưu cho bạn."} />
         <SystemAnnouncementBanner mode="study" />
@@ -1447,7 +1494,7 @@ export function StudyWorkspace({
           )
         )}
         {plansOpened && <div className="learning-plans-panel" hidden={view !== "plans"}>
-          <LearningPlans documents={Array.from(new Map([
+          <BackLayerScope visible={view === "plans"}><LearningPlans documents={Array.from(new Map([
             ...documents,
             ...knowledge,
             ...sectionDocuments.map((doc) => ({
@@ -1484,7 +1531,7 @@ export function StudyWorkspace({
               setSelected([]);
               setChatSubject(subject);
               setQuestion(customPrompt || tutorPrompt(lessonId));
-            }} />
+            }} /></BackLayerScope>
         </div>}
         <div
           className={styles.contentGrid}
@@ -2094,7 +2141,7 @@ export function StudyWorkspace({
                 </button>
               )}
             </div>
-            <form ref={composer} className={styles.composer} onSubmit={send}>
+            <form ref={composer} className={styles.composer} data-typing-area onSubmit={send}>
               <label className="sr-only" htmlFor="question">Câu hỏi của bạn</label>
               <ChatMascot docked={docked} sending={busy} />
               <ChatPromptBox inactive={activeChatHere ? stopping

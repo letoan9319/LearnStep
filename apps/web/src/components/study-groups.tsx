@@ -49,6 +49,8 @@ import { Markdown } from "./markdown";
 import { SectionAssignmentsModal } from "./section-assignments-modal";
 import { SectionInsightsModal } from "./section-insights-modal";
 import { SelectField } from "./select-field";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./study-groups.module.css";
 
 type Subject = keyof typeof subjects;
@@ -729,6 +731,9 @@ export function StudyGroups({
   const [selectedGroup, setSelectedGroup] = useState<StudyGroup | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [mobileRoom, setMobileRoom] = useState(Boolean(initialGroupId || initialDirectThreadId));
+  // Wider screens show the list and the room side by side, so Back has nothing to close there.
+  const singleColumn = typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 680px)").matches);
+  useBackLayer(mobileRoom && singleColumn, BACK_LEVEL.page, () => setMobileRoom(false));
   const [creating, setCreating] = useState(false);
   const [createSubject, setCreateSubject] = useState<Subject>("calculus");
   const [name, setName] = useState("");
@@ -888,6 +893,10 @@ export function StudyGroups({
     };
   }, [image]);
 
+  useBackLayer(lightboxImage !== null, BACK_LEVEL.dialog, () => {
+    setLightboxImage(null);
+    lightboxReturnFocus.current?.focus();
+  });
   useEffect(() => {
     if (!lightboxImage) return;
     lightboxCloseBtn.current?.focus();
@@ -2867,7 +2876,7 @@ export function StudyGroups({
               )}
             </div>
 
-            <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); if (!composerLocked) void sendMessage(); }}>
+            <form className={styles.composer} data-typing-area onSubmit={(event) => { event.preventDefault(); if (!composerLocked) void sendMessage(); }}>
               <label className="sr-only" htmlFor={`${formId}-message`}>
                 {activeRoomKind === "direct" ? "Gửi tin nhắn riêng" : "Gửi tin nhắn cho nhóm"}
               </label>

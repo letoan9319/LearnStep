@@ -59,6 +59,8 @@ import { PlanPractice } from "./plan-practice";
 import { PomodoroTimer } from "./pomodoro-timer";
 import { StudyModal } from "./study-modal";
 import { GenerationCancelled, generateWithTutor, stopGeneration } from "./tutor-generation";
+import { useBackLayer } from "./back-layer";
+import { BACK_LEVEL } from "@/core/back-stack";
 import styles from "./learning-plans.module.css";
 
 type Content = PlanInput["content"];
@@ -1063,6 +1065,9 @@ export function LearningPlans({
   const remainingNoteSlots = content ? Math.max(0, MAX_PLAN_NOTES - content.notes.length) : 0;
   const selectedAiDraftCount = aiNoteDrafts.filter(item => item.selected && item.text.trim()).length;
   const wizardOpen = Boolean(draft && content && step !== null);
+  useBackLayer(Boolean(draft) && step === null && (mode === "self" || legacy), BACK_LEVEL.page, () => {
+    if (!busy) select(null);
+  });
   const goalChapterOptions = goalDraft ? subjectChapterTopics(goalDraft.subject) : [];
   const goalSelectedChapter = goalDraft ? findChapterByTopic(goalDraft.subject, goalDraft.topic) : null;
 

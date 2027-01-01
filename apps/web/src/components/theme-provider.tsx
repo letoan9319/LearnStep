@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { savedTheme, THEME_STORAGE_KEY, type Theme, type ThemePreference } from "@/core/theme";
+import { BROWSER_BAR_COLORS, savedTheme, THEME_STORAGE_KEY, type Theme, type ThemePreference } from "@/core/theme";
 import { PixelNavigationIcon } from "./sidebar-icon";
 
 const ThemeContext = createContext<{
@@ -49,6 +49,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("storage", storageChanged);
     };
   }, []);
+
+  useEffect(() => {
+    document.querySelectorAll('meta[name="theme-color"]')
+      .forEach((meta) => meta.setAttribute("content", BROWSER_BAR_COLORS[theme]));
+  }, [theme]);
 
   function setPreference(next: ThemePreference) {
     preferenceRef.current = next === "system" ? null : next;
